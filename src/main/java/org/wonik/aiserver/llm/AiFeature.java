@@ -5,5 +5,7 @@ public enum AiFeature {
 	WBS_DRAFT,
 	WORKLOG_SUMMARY,
 	/** 회의록 정리(FR-DOC-02) */
-	MEETING_SUMMARY
+	MEETING_SUMMARY,
+	/** 업무일지 요약(FR-PSN-04). 개인 업무일지라 사내 모델로 고정 */
+	WORKLOG_SUMMARY
 }

@@ -33,6 +33,7 @@ public record AiGovernanceProperties(
 			case WBS_DRAFT -> wbsDraft;
 			case WORKLOG_SUMMARY -> "INTERNAL";
 			case MEETING_SUMMARY -> meetingSummary;
+			case WORKLOG_SUMMARY -> "INTERNAL";
 		};
 		if (raw == null || raw.isBlank()) {
 			return AiModelScope.INTERNAL;
