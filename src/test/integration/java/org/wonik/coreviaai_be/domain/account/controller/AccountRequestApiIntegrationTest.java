@@ -113,6 +113,20 @@ class AccountRequestApiIntegrationTest extends ApiIntegrationTestSupport {
 	}
 
 	@Test
+	@DisplayName("신청 화면은 로그인 없이 활성 부서만 고를 수 있다")
+	void anonymousApplicantCanListActiveDepartments() throws Exception {
+		final Department inactive = saveDepartment("휴직", null);
+		inactive.deactivate();
+		departmentRepository.save(inactive);
+
+		final JsonNode departments = readResponse(mockMvc.perform(get(AccountRequestController.DEPARTMENTS_PATH)));
+
+		assertThat(departments).extracting(node -> node.get("name").asString()).containsExactly("개발팀");
+		assertThat(departments.get(0).get("id").asLong()).isEqualTo(devTeam.getId());
+		assertThat(departments.get(0).has("status")).isFalse();
+	}
+
+	@Test
 	@DisplayName("일반 사용자와 비로그인 사용자는 승인 API를 쓰지 못한다")
 	void reviewRequiresSystemAdmin() throws Exception {
 		saveUser("user01", USER_PASSWORD, SystemRole.USER, devTeam.getId());
