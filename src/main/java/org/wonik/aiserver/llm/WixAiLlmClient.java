@@ -37,7 +37,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 기능 코드는 HTTP나 재시도를 몰라도 되게 한다.
  */
 @Component
-@EnableConfigurationProperties(AiLlmProperties.class)
+@EnableConfigurationProperties({ AiLlmProperties.class, AiGovernanceProperties.class })
 public class WixAiLlmClient implements LlmClient {
 
 	private static final Logger log = LoggerFactory.getLogger(WixAiLlmClient.class);
@@ -51,28 +51,42 @@ public class WixAiLlmClient implements LlmClient {
 	private final HttpClient httpClient;
 	private final Sleeper sleeper;
 	private final RandomGenerator random;
+	private final PromptGovernance governance;
 
 	@Autowired
-	public WixAiLlmClient(final AiLlmProperties properties, final JsonMapper jsonMapper,
-		final Clock clock) {
+	public WixAiLlmClient(final AiLlmProperties properties, final AiGovernanceProperties governanceProperties,
+		final JsonMapper jsonMapper, final Clock clock) {
 		// 서버에서는 하나의 객체를 여러 요청이 함께 쓰므로, 스레드마다 안전한 무작위 값을 쓴다
 		this(properties, jsonMapper, clock, newHttpClient(properties), Sleeper.SYSTEM,
-			() -> ThreadLocalRandom.current().nextLong());
+			() -> ThreadLocalRandom.current().nextLong(), new PromptGovernance(governanceProperties));
 	}
 
-	/** 테스트에서 가짜 쉬기·가짜 무작위를 끼우기 위한 생성자. */
+	/** 테스트에서 가짜 쉬기·가짜 무작위를 끼우기 위한 생성자. 정책이 없으면 사내 모델만 쓴다. */
 	WixAiLlmClient(final AiLlmProperties properties, final JsonMapper jsonMapper, final Clock clock,
 		final HttpClient httpClient, final Sleeper sleeper, final RandomGenerator random) {
+		this(properties, jsonMapper, clock, httpClient, sleeper, random,
+			new PromptGovernance(AiGovernanceProperties.internalOnly()));
+	}
+
+	WixAiLlmClient(final AiLlmProperties properties, final JsonMapper jsonMapper, final Clock clock,
+		final HttpClient httpClient, final Sleeper sleeper, final RandomGenerator random,
+		final PromptGovernance governance) {
 		this.properties = properties;
 		this.jsonMapper = jsonMapper;
 		this.clock = clock;
 		this.httpClient = httpClient;
 		this.sleeper = sleeper;
 		this.random = random;
+		this.governance = governance;
 	}
 
 	@Override
 	public String chat(final String systemPrompt, final String userPrompt) {
+		return chat(AiFeature.WBS_DRAFT, systemPrompt, userPrompt);
+	}
+
+	@Override
+	public String chat(final AiFeature feature, final String systemPrompt, final String userPrompt) {
 		if (systemPrompt == null || userPrompt == null || userPrompt.isBlank()) {
 			throw new IllegalArgumentException("지시문과 처리할 내용은 비어 있을 수 없다");
 		}
@@ -80,8 +94,9 @@ public class WixAiLlmClient implements LlmClient {
 			throw new CustomException(ErrorCode.AI_NOT_READY);
 		}
 
+		final PreparedPrompt prepared = governance.prepare(feature, properties.model(), systemPrompt, userPrompt);
 		final URI endpoint = endpoint();
-		final String body = requestBody(systemPrompt, userPrompt);
+		final String body = requestBody(prepared.model(), prepared.systemPrompt(), prepared.userPrompt());
 		final Instant deadline = clock.instant().plus(properties.overallDeadline());
 		Throwable lastFailure = null;
 
@@ -100,7 +115,7 @@ public class WixAiLlmClient implements LlmClient {
 					request(endpoint, body, readLimit), HttpResponse.BodyHandlers.ofString());
 				final int status = response.statusCode();
 				if (status >= 200 && status < 300) {
-					return extractContent(response.body());
+					return extractContent(response.body(), prepared.model());
 				}
 				if (!RETRYABLE_STATUS.contains(status)) {
 					// 요청 오류·인증 오류는 다시 보내도 결과가 같다. 응답 본문은 남기지 않는다.
@@ -173,9 +188,9 @@ public class WixAiLlmClient implements LlmClient {
 		return builder.build();
 	}
 
-	private String requestBody(final String systemPrompt, final String userPrompt) {
+	private String requestBody(final String model, final String systemPrompt, final String userPrompt) {
 		final Map<String, Object> payload = new LinkedHashMap<>();
-		payload.put("model", properties.model());
+		payload.put("model", model);
 		payload.put("stream", false);
 		payload.put("messages", List.of(
 			Map.of("role", "system", "content", systemPrompt),
@@ -184,7 +199,7 @@ public class WixAiLlmClient implements LlmClient {
 	}
 
 	/** 응답 JSON에서 choices[0].message.content만 꺼낸다. 모양이 다르면 생성 실패(502)로 본다. */
-	private String extractContent(final String responseBody) {
+	private String extractContent(final String responseBody, final String model) {
 		try {
 			final JsonNode root = jsonMapper.readTree(responseBody);
 			final JsonNode content = root.path("choices").path(0).path("message").path("content");
@@ -195,7 +210,7 @@ public class WixAiLlmClient implements LlmClient {
 			if (text == null || text.isBlank()) {
 				throw new CustomException(ErrorCode.AI_GENERATION_FAILED);
 			}
-			logUsage(root.path("usage"));
+			logUsage(model, root.path("usage"));
 			return text;
 		} catch (JacksonException e) {
 			throw new CustomException(ErrorCode.AI_GENERATION_FAILED, e);
@@ -203,9 +218,9 @@ public class WixAiLlmClient implements LlmClient {
 	}
 
 	/** 사용한 토큰 수만 남긴다. 질문·답 내용이나 키는 남기지 않는다. 서버가 값을 안 주면 ?로 표시한다. */
-	private void logUsage(final JsonNode usage) {
+	private void logUsage(final String model, final JsonNode usage) {
 		log.info("LLM 사용량: model={}, promptTokens={}, completionTokens={}, totalTokens={}",
-			properties.model(),
+			model,
 			tokenCount(usage.path("prompt_tokens")),
 			tokenCount(usage.path("completion_tokens")),
 			tokenCount(usage.path("total_tokens")));
