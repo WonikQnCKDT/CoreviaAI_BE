@@ -1,5 +1,7 @@
 package org.wonik.coreviaai_be.domain.account.controller;
 
+import java.util.List;
+
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -10,6 +12,8 @@ import org.wonik.coreviaai_be.domain.account.dto.request.SubmitAccountRequest;
 import org.wonik.coreviaai_be.domain.account.dto.response.AccountRequestStatusResponse;
 import org.wonik.coreviaai_be.domain.account.dto.response.SubmittedAccountRequestResponse;
 import org.wonik.coreviaai_be.domain.account.service.AccountRequestService;
+import org.wonik.coreviaai_be.domain.department.dto.response.DepartmentResponse;
+import org.wonik.coreviaai_be.domain.department.service.DepartmentQueryService;
 import org.wonik.global.common.response.ApiResponse;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -28,8 +32,11 @@ public class AccountRequestController {
 
 	public static final String PATH = "/api/account-requests";
 	public static final String STATUS_PATH = PATH + "/status";
+	/** 로그인 전 신청 화면이 소속을 고를 때 쓰는 활성 부서 목록. 이름·상위 부서만 돌려준다. */
+	public static final String DEPARTMENTS_PATH = PATH + "/departments";
 
 	private final AccountRequestService accountRequestService;
+	private final DepartmentQueryService departmentQueryService;
 
 	@PostMapping
 	public ApiResponse<SubmittedAccountRequestResponse> submit(
@@ -39,6 +46,13 @@ public class AccountRequestController {
 		return ApiResponse.success(SubmittedAccountRequestResponse.from(
 			accountRequestService.submit(httpRequest.getRemoteAddr(), request.toCommand())
 		));
+	}
+
+	@GetMapping("/departments")
+	public ApiResponse<List<DepartmentResponse>> departments() {
+		return ApiResponse.success(
+			departmentQueryService.findActive().stream().map(DepartmentResponse::from).toList()
+		);
 	}
 
 	@GetMapping("/status")
