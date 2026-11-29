@@ -289,6 +289,68 @@ class WixAiLlmClientTest {
 		return client(props(server.baseUrl(), API_KEY, maxRetries, Duration.ofSeconds(2), Duration.ofSeconds(10)));
 	}
 
+	@Test
+	@DisplayName("사내 모델은 소스 본문을 보내고, 이메일만 가린다")
+	void internalModelKeepsSourceAndMasksEmail() {
+		server.reply(200, OK_BODY);
+
+		defaultClient(0).chat("역할", "연락처 user@example.com\n```java\npublic class Secret {}\n```");
+
+		final String sent = server.requestBodies().get(0);
+		assertThat(sent).contains("public class Secret");
+		assertThat(sent).doesNotContain("user@example.com");
+		assertThat(sent).contains("****");
+		assertThat(jsonMapper.readTree(sent).path("model").asString()).isEqualTo("model-a");
+	}
+
+	@Test
+	@DisplayName("외부 모델에는 소스 본문 대신 메타데이터만 보내고 이메일은 가린다")
+	void externalModelOmitsSourceBody() {
+		server.reply(200, OK_BODY);
+		final WixAiLlmClient client = governedClient(AiGovernanceProperties.external("external-claude"));
+
+		client.chat(AiFeature.WBS_DRAFT, "역할", "연락처 user@example.com\n```java\npublic class Secret {}\n```");
+
+		final String sent = server.requestBodies().get(0);
+		assertThat(sent).doesNotContain("public class Secret").doesNotContain("user@example.com");
+		assertThat(sent).contains("source-omitted").contains("language=java").contains("external-claude");
+	}
+
+	@Test
+	@DisplayName("닫히지 않은 코드 블록은 외부 모델로 전송하지 않는다")
+	void unclosedSourceFenceIsNotSent() {
+		final WixAiLlmClient client = governedClient(AiGovernanceProperties.external("external-claude"));
+
+		assertErrorCode(
+			() -> client.chat("역할", "```java\npublic class Secret {}"),
+			ErrorCode.AI_SOURCE_EXPORT_BLOCKED
+		);
+		assertThat(server.calls()).isZero();
+	}
+
+	@Test
+	@DisplayName("외부 모델 이름이 없으면 사내 모델로 보내고 소스 본문을 유지한다")
+	void blankExternalModelFallsBackToInternal() {
+		server.reply(200, OK_BODY);
+		final WixAiLlmClient client = governedClient(new AiGovernanceProperties("", "EXTERNAL"));
+
+		client.chat("역할", "```java\npublic class Secret {}\n```");
+
+		final String sent = server.requestBodies().get(0);
+		assertThat(sent).contains("public class Secret");
+		assertThat(jsonMapper.readTree(sent).path("model").asString()).isEqualTo("model-a");
+	}
+
+	private WixAiLlmClient governedClient(final AiGovernanceProperties governance) {
+		final AiLlmProperties properties = props(server.baseUrl(), API_KEY, 0, Duration.ofSeconds(2), Duration.ofSeconds(10));
+		final HttpClient httpClient = HttpClient.newBuilder()
+			.connectTimeout(properties.connectTimeout())
+			.version(HttpClient.Version.HTTP_1_1)
+			.build();
+		return new WixAiLlmClient(properties, jsonMapper, clock, httpClient, sleeper, () -> 0L,
+			new PromptGovernance(governance));
+	}
+
 	private static int freePort() throws IOException {
 		try (ServerSocket socket = new ServerSocket(0, 0, InetAddress.getLoopbackAddress())) {
 			return socket.getLocalPort();

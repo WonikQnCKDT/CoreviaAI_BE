@@ -22,6 +22,7 @@ import org.wonik.aiserver.domain.wbs.api.AiWbsTeamMember;
 import org.wonik.aiserver.domain.wbs.policy.WbsDraftResponseParser;
 import org.wonik.aiserver.domain.wbs.policy.WbsDraftResultNormalizer;
 import org.wonik.aiserver.domain.wbs.policy.WbsDraftResultValidator;
+import org.wonik.aiserver.llm.AiGovernanceProperties;
 import org.wonik.aiserver.llm.AiLlmProperties;
 import org.wonik.aiserver.llm.LlmClient;
 import org.wonik.aiserver.llm.WixAiLlmClient;
@@ -96,7 +97,7 @@ class LlmWbsDraftGeneratorLiveTest {
 
 		AiLlmProperties properties = new AiLlmProperties(baseUrl, model, apiKey, Duration.ofSeconds(5),
 			Duration.ofSeconds(120), Duration.ofSeconds(180), 2, Duration.ofMillis(500), Duration.ofSeconds(4));
-		return new WixAiLlmClient(properties, jsonMapper, clock);
+		return new WixAiLlmClient(properties, AiGovernanceProperties.internalOnly(), jsonMapper, clock);
 	}
 
 	private static AiWbsGenerateRequest sampleRequest() {

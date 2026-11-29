@@ -132,6 +132,7 @@ public enum ErrorCode {
 	BOARD_COLUMN_LAST_OF_STATUS(409, "상태마다 컬럼이 하나 이상 있어야 합니다. 같은 상태의 컬럼을 먼저 추가해 주세요"),
 
 	ACCOUNT_LOCKED(423, "로그인에 5회 연속 실패해 계정이 잠겼습니다. 시스템 관리자에게 비밀번호 초기화를 요청해 주세요"),
+	AI_SOURCE_EXPORT_BLOCKED(422, "소스코드 본문은 외부 모델로 보낼 수 없습니다. 코드 블록을 빼고 다시 시도해 주세요"),
 
 	AI_GENERATION_FAILED(502, "AI 초안을 만들지 못했습니다. 잠시 후 다시 시도해 주세요"),
 	EXTERNAL_SERVICE_UNAVAILABLE(503, "외부 서비스에 일시적으로 연결할 수 없습니다"),
