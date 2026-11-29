@@ -62,6 +62,29 @@ class ProjectTemplateApiIntegrationTest extends ProjectApiTestSupport {
 		}
 	}
 
+	@Test
+	@DisplayName("빈 템플릿에는 단계를 둘 수 없다(SCRUM-173): 단계가 있는 기본값으로 저장하면 400 INVALID_TEMPLATE_CONFIG")
+	void emptyTemplateCannotHavePhases() throws Exception {
+		final Cookie admin = loginOk(
+			saveUser("tplempty", "Adm1n-pass!", SystemRole.SYSTEM_ADMIN, null).getLoginId(),
+			"Adm1n-pass!"
+		);
+
+		expectError(putJson(admin, emptyTemplateWithPhase("분석"), TEMPLATES + "/EMPTY"), ErrorCode.INVALID_TEMPLATE_CONFIG);
+	}
+
+	private Map<String, Object> emptyTemplateWithPhase(final String phase) {
+		return body(
+			"version", 0,
+			"name", "빈 템플릿",
+			"methodology", "NONE",
+			"phases", List.of(phase),
+			"actors", List.of("PM"),
+			"features", List.of("MEETING", "FILE"),
+			"requiredDeliverables", List.of()
+		);
+	}
+
 	private Map<String, Object> changedItTemplate() {
 		return body(
 			"version", 0,
