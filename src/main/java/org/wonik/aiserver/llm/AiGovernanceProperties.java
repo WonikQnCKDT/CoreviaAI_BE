@@ -29,6 +29,7 @@ public record AiGovernanceProperties(
 	public AiModelScope scope(final AiFeature feature) {
 		final String raw = switch (feature) {
 			case WBS_DRAFT -> wbsDraft;
+			case WORKLOG_SUMMARY -> "INTERNAL";
 		};
 		if (raw == null || raw.isBlank()) {
 			return AiModelScope.INTERNAL;
