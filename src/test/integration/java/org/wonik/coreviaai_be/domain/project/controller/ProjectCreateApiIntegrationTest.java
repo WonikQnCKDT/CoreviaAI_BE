@@ -109,7 +109,7 @@ class ProjectCreateApiIntegrationTest extends ProjectApiTestSupport {
 	@DisplayName("방법론 미지정 프로젝트도 생성 요청의 이름·순서대로 사용자 정의 단계를 만들 수 있다")
 	void createCustomPhasesWithoutMethodology() throws Exception {
 		final Map<String, Object> body = validCreateBody("CUS-1");
-		body.put("template", "EMPTY");
+		body.put("template", "IT_PROJECT");
 		body.put("methodology", "NONE");
 		body.put("phases", List.of("준비", "실행", "검토"));
 
@@ -117,6 +117,19 @@ class ProjectCreateApiIntegrationTest extends ProjectApiTestSupport {
 
 		assertThat(phasesOf(loginAs(creator), projectId).valueStream()
 			.map(phase -> phase.get("name").asString()).toList()).containsExactly("준비", "실행", "검토");
+	}
+
+	@Test
+	@DisplayName("빈 템플릿은 요청으로 단계를 넣으면 거부한다(SCRUM-173)")
+	void emptyTemplateRejectsRequestPhases() throws Exception {
+		final Map<String, Object> body = validCreateBody("CUS-3");
+		body.put("template", "EMPTY");
+		body.put("methodology", "NONE");
+		body.put("features", List.of("KANBAN", "MEETING", "FILE"));
+		body.put("gateApproverUserId", null);
+		body.put("phases", List.of("분석"));
+
+		expectError(create(loginAs(creator), body), ErrorCode.EMPTY_TEMPLATE_PHASES_NOT_ALLOWED);
 	}
 
 	@Test

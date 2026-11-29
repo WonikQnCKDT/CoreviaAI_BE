@@ -7,6 +7,7 @@ import java.util.Set;
 import org.springframework.stereotype.Component;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectTemplate;
 import org.wonik.coreviaai_be.domain.project.service.command.CreateProjectCommand;
 import org.wonik.coreviaai_be.domain.project.service.command.InitialMember;
 import org.wonik.global.common.exception.CustomException;
@@ -26,6 +27,7 @@ public class ProjectCreationPolicy {
 		validatePeriod(command);
 		validateDepartments(command);
 		validateMethodology(command);
+		validateTemplatePhases(command);
 		validateActors(command);
 		validateFeatures(command);
 		validateMembers(command, creatorUserId);
@@ -54,6 +56,16 @@ public class ProjectCreationPolicy {
 	}
 
 	/** PM은 필수 액터이고, 나머지는 선택한 부서 유형에서 선택 가능한 액터여야 한다. */
+	/**
+	 * 빈 템플릿(EMPTY)은 단계를 가질 수 없다(SCRUM-173). 요청에 단계를 넣으면 거부한다.
+	 * 단계를 생략한 빈 템플릿 생성은 ProjectCreationService가 단계 없이 처리한다.
+	 */
+	private void validateTemplatePhases(final CreateProjectCommand command) {
+		if (command.template() == ProjectTemplate.EMPTY && !command.phases().isEmpty()) {
+			throw new CustomException(ErrorCode.EMPTY_TEMPLATE_PHASES_NOT_ALLOWED);
+		}
+	}
+
 	private void validateActors(final CreateProjectCommand command) {
 		if (!command.departmentType().isEnabled()) {
 			throw new CustomException(ErrorCode.DEPARTMENT_TYPE_NOT_AVAILABLE);
