@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -144,6 +145,34 @@ class WbsAiDraftApiIntegrationTest extends ProjectApiTestSupport {
 		assertThat(logs.get(0).getDetails())
 			.contains("\"aiDraftId\":" + aiDraft.getId(), "\"outcome\":\"SUCCESS\"", "\"proposedTaskCount\":2", "\"proposedMilestoneCount\":1")
 			.doesNotContain("구매 발주를 전산화한다");
+	}
+
+	@Test
+	@DisplayName("생성: 같은 요청을 재사용 기간 안에 다시 보내면 AI를 다시 부르지 않고 저장된 초안을 새 토큰으로 돌려준다")
+	void generateSameInputReusesStoredDraft() throws Exception {
+		final var input = body("projectPurpose", "구매 발주를 전산화한다", "requirementsText", "발주 등록, 승인, 조회");
+
+		final JsonNode first = readResponse(generate(pm, input));
+		final JsonNode second = readResponse(generate(pm, input));
+
+		verify(aiClient, times(1)).generate(any());
+		assertThat(second.get("draftToken").asString()).isNotEqualTo(first.get("draftToken").asString());
+		assertThat(second.get("stages").get(0).get("phaseName").asString()).isEqualTo("분석");
+		assertThat(second.get("milestones").get(0).get("tempId").asString()).isEqualTo("M-001");
+		assertThat(singleAiDraft().getStatus()).isEqualTo(AiDraftStatus.DRAFT);
+
+		final List<AuditLog> logs = auditLogs(AuditAction.AI_WBS_DRAFT_REQUESTED);
+		assertThat(logs).hasSize(2);
+		assertThat(logs).filteredOn(log -> log.getDetails().contains("\"outcome\":\"REUSED\"")).hasSize(1);
+	}
+
+	@Test
+	@DisplayName("생성: 입력이 조금이라도 다르면 재사용하지 않고 AI를 다시 부른다")
+	void generateDifferentInputCallsAiAgain() throws Exception {
+		readResponse(generate(pm, body("projectPurpose", "구매 발주를 전산화한다", "requirementsText", "발주 등록, 승인, 조회")));
+		readResponse(generate(pm, body("projectPurpose", "구매 발주를 전산화한다", "requirementsText", "발주 등록, 승인, 조회, 반품")));
+
+		verify(aiClient, times(2)).generate(any());
 	}
 
 	@Test
