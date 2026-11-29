@@ -7,6 +7,7 @@ import org.wonik.aiserver.domain.wbs.api.WbsDraftGenerator;
 import org.wonik.aiserver.domain.wbs.policy.WbsDraftResponseParser;
 import org.wonik.aiserver.domain.wbs.policy.WbsDraftResultNormalizer;
 import org.wonik.aiserver.domain.wbs.policy.WbsDraftResultValidator;
+import org.wonik.aiserver.llm.AiFeature;
 import org.wonik.aiserver.llm.LlmClient;
 
 /**
@@ -41,7 +42,7 @@ public class LlmWbsDraftGenerator implements WbsDraftGenerator {
 		String systemPrompt = promptBuilder.systemPrompt();
 		String userPrompt = promptBuilder.userPrompt(request);
 
-		String answer = llmClient.chat(systemPrompt, userPrompt);
+		String answer = llmClient.chat(AiFeature.WBS_DRAFT, systemPrompt, userPrompt);
 
 		AiWbsDraftResult parsed = responseParser.parse(request.projectId(), answer);
 		AiWbsDraftResult normalized = resultNormalizer.normalize(parsed);

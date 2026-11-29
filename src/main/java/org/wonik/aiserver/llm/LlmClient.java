@@ -17,4 +17,11 @@ public interface LlmClient {
 	 *         준비 안 됨·연결 실패 503, 시간 초과 504, 응답 형식 이상 502
 	 */
 	String chat(String systemPrompt, String userPrompt);
+
+	/**
+	 * 기능별 모델 정책을 적용해 호출한다. 구현이 없으면 기능 구분 없이 {@link #chat(String, String)}로 보낸다.
+	 */
+	default String chat(AiFeature feature, String systemPrompt, String userPrompt) {
+		return chat(systemPrompt, userPrompt);
+	}
 }
