@@ -20,6 +20,7 @@ import org.wonik.coreviaai_be.domain.project.entity.ProjectPhase;
 import org.wonik.coreviaai_be.domain.project.entity.type.Methodology;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectTemplate;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectCreationPolicy;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectActorAssignmentRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectDepartmentRepository;
@@ -133,7 +134,10 @@ public class ProjectCreationService {
 		if (command.phases() != null) {
 			return command;
 		}
-		final List<String> phases = templateService.defaultPhases(command.template());
+		// 빈 템플릿은 저장된 기본값과 관계없이 단계를 만들지 않는다(SCRUM-173). 기본값은 관리 화면에서 바뀔 수 있다.
+		final List<String> phases = ProjectTemplate.EMPTY == command.template()
+			? List.of()
+			: templateService.defaultPhases(command.template());
 		return new CreateProjectCommand(
 			command.name(),
 			command.code(),

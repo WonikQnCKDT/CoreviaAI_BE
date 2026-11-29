@@ -119,6 +119,10 @@ public class ProjectTemplateService {
 			}
 		}
 		final List<String> phases = normalizePhases(command.phases());
+		// 빈 템플릿은 단계를 가질 수 없다. 저장된 단계가 있으면 그 뒤 생성되는 빈 템플릿 프로젝트에 단계가 생긴다(SCRUM-173).
+		if (command.templateKey() == ProjectTemplate.EMPTY && !phases.isEmpty()) {
+			throw new CustomException(ErrorCode.INVALID_TEMPLATE_CONFIG);
+		}
 		final boolean hasPhases = !phases.isEmpty();
 		for (final ProjectFeature feature : command.features()) {
 			if (!feature.selectableFor(hasPhases)) {
