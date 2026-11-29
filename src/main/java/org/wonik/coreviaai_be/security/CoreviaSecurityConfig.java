@@ -22,7 +22,8 @@ import org.wonik.global.security.ApiSecuritySupport;
  * global 타입(ApiSecuritySupport, LoginSessionResolver)만 쓰고 authserver를 import하지 않는다.
  * 비밀번호 변경이 강제된 세션은 화면 문구 조회 외의 업무 API를 쓸 수 없다.
  * <p>
- * 공개 경로는 화면용 다국어 라벨 조회와 계정 신청·본인 상태 조회다. 신청자는 승인 전이라 로그인할 수 없다(FR-ADM-10).
+	 * 공개 경로는 화면용 다국어 라벨 조회, 계정 신청·본인 상태 조회, 신청용 활성 부서 목록이다.
+	 * 신청자는 승인 전이라 로그인할 수 없다(FR-ADM-10).
  * 상태 조회는 아이디와 이름이 모두 일치하는 신청만 돌려주고, 그 외는 없는 신청과 같은 404다.
  * 승인·반려(/api/admin/account-requests)는 시스템 관리자만 가능하다.
  * 일반 사용자용 사용자 이름 검색(/api/users/search)·부서 목록(/api/departments)은 프로젝트 API와 같이 시스템 관리자를 막는다.
@@ -47,6 +48,7 @@ public class CoreviaSecurityConfig {
 			.requestMatchers(HttpMethod.GET, LabelController.PATH).permitAll()
 			.requestMatchers(HttpMethod.POST, AccountRequestController.PATH).permitAll()
 			.requestMatchers(HttpMethod.GET, AccountRequestController.STATUS_PATH).permitAll()
+			.requestMatchers(HttpMethod.GET, AccountRequestController.DEPARTMENTS_PATH).permitAll()
 			.requestMatchers("/api/admin/**").hasRole(SystemRole.SYSTEM_ADMIN.name())
 			// 시스템 관리자는 프로젝트 데이터에 접근할 수 없다(요구사항 명세서 3.1). PM 재지정 예외는 FR-PRJ-04에서 다룬다.
 			.requestMatchers("/api/projects/**").hasAnyRole(SystemRole.USER.name(), SystemRole.EXECUTIVE.name())
