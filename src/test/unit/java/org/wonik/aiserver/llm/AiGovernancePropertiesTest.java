@@ -26,11 +26,21 @@ class AiGovernancePropertiesTest {
 	}
 
 	@Test
-	@DisplayName("internalOnly는 모든 기능을 사내 모델로, external은 모든 기능을 외부 모델로 둔다")
-	void factoriesCoverEveryFeature() {
+	@DisplayName("internalOnly는 모든 기능을 사내 모델로 둔다")
+	void internalOnlyCoversEveryFeature() {
 		for (final AiFeature feature : AiFeature.values()) {
 			assertThat(AiGovernanceProperties.internalOnly().scope(feature)).isEqualTo(AiModelScope.INTERNAL);
-			assertThat(AiGovernanceProperties.external("m").scope(feature)).isEqualTo(AiModelScope.EXTERNAL);
+		}
+	}
+
+	@Test
+	@DisplayName("external은 설정 가능한 기능을 외부 모델로 두고, 개인 업무일지 요약은 사내 모델로 고정한다")
+	void externalCoversConfigurableFeaturesOnly() {
+		for (final AiFeature feature : AiFeature.values()) {
+			final AiModelScope expected = feature == AiFeature.WORKLOG_SUMMARY
+				? AiModelScope.INTERNAL
+				: AiModelScope.EXTERNAL;
+			assertThat(AiGovernanceProperties.external("m").scope(feature)).isEqualTo(expected);
 		}
 	}
 }
