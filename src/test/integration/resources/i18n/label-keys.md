@@ -10,10 +10,74 @@
 - 등록하지 않은 키도 FE는 한국어 기본 문구로 표시하므로 화면이 깨지지 않습니다.
 - `{name}`처럼 중괄호로 감싼 부분은 FE가 값을 넣는 자리입니다. 번역문에도 같은 이름으로 남겨 주세요.
 
-## 등록 필요 (2678개)
+## 등록 필요
 
 | 라벨 키 | 한국어 기본 문구 | 구분 |
 | --- | --- | --- |
+| `account.adminDescription` | 소속과 사용 목적을 확인한 뒤 역할·부서·직무를 지정해 승인하거나, 사유를 적어 반려합니다. | account |
+| `account.adminTitle` | 계정 신청 | account |
+| `account.alreadyReviewed` | 이미 처리된 신청입니다. | account |
+| `account.applyDescription` | 이름, 소속, 사용 목적을 남기면 시스템 관리자가 확인한 뒤 승인합니다. 승인 전에는 로그인할 수 없습니다. | account |
+| `account.applyTitle` | 계정 신청 | account |
+| `account.approve` | 승인 | account |
+| `account.approved` | 승인했습니다. 로그인하려면 사용자 화면에서 비밀번호를 초기화해 주세요. | account |
+| `account.approvedNeedsPassword` | 계정이 만들어졌습니다. 로그인하려면 시스템 관리자의 비밀번호 초기화가 필요합니다. | account |
+| `account.approving` | 승인 중 | account |
+| `account.backToLogin` | 로그인으로 돌아가기 | account |
+| `account.department` | 소속 | account |
+| `account.departmentEmpty` | 소속 없음 | account |
+| `account.departmentFailed` | 소속 목록을 불러오지 못했습니다. 소속 없이 신청하거나 다시 시도해 주세요. | account |
+| `account.departmentLoading` | 소속 목록을 불러오는 중입니다 | account |
+| `account.departmentOptional` | 소속 (선택) | account |
+| `account.departmentRequired` | 시스템 관리자가 아닌 역할은 부서를 선택해 주세요. | account |
+| `account.duplicate` | 같은 아이디로 대기 중인 신청이 있습니다. | account |
+| `account.duplicateLoginId` | 이미 등록된 아이디입니다. | account |
+| `account.empty` | 대기 중인 계정 신청이 없습니다. | account |
+| `account.failed` | 요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요. | account |
+| `account.historyNote` | 신청·승인·반려·활성화 처리자와 일시는 감사 로그에 남습니다. | account |
+| `account.jobTitle` | 직무 | account |
+| `account.jobTitleHint` | 50자 이하. 비워 둘 수 있습니다. | account |
+| `account.loadFailed` | 신청 목록을 불러오지 못했습니다. | account |
+| `account.loading` | 신청 목록을 불러오는 중입니다 | account |
+| `account.loginId` | 아이디 | account |
+| `account.loginIdHint` | 영문, 숫자, 마침표(.), 밑줄(_), 하이픈(-)만 사용할 수 있습니다. | account |
+| `account.loginIdInvalid` | 아이디는 영문, 숫자, 마침표(.), 밑줄(_), 하이픈(-)만 사용할 수 있습니다. | account |
+| `account.loginIdRequired` | 아이디를 입력해 주세요. | account |
+| `account.loginIdTooLong` | 아이디는 50자 이하로 입력해 주세요. | account |
+| `account.lookingUp` | 조회 중 | account |
+| `account.lookup` | 조회 | account |
+| `account.name` | 이름 | account |
+| `account.nameRequired` | 이름을 입력해 주세요. | account |
+| `account.nameTooLong` | 이름은 50자 이하로 입력해 주세요. | account |
+| `account.network` | 네트워크에 연결할 수 없습니다. | account |
+| `account.notFound` | 일치하는 신청이 없습니다. 아이디와 이름을 다시 확인해 주세요. | account |
+| `account.openApply` | 계정 신청 | account |
+| `account.openStatus` | 신청 상태 조회 | account |
+| `account.pendingCannotLogin` | 승인 전에는 로그인할 수 없습니다. | account |
+| `account.purpose` | 사용 목적 | account |
+| `account.purposeLabel` | 사용 목적 | account |
+| `account.purposeRequired` | 사용 목적을 입력해 주세요. | account |
+| `account.purposeTooLong` | 사용 목적은 500자 이하로 입력해 주세요. | account |
+| `account.reject` | 반려 | account |
+| `account.rejected` | 반려했습니다. 신청자는 상태 조회에서 사유를 볼 수 있습니다. | account |
+| `account.rejecting` | 반려 중 | account |
+| `account.rejectReason` | 반려 사유 | account |
+| `account.rejectReasonRequired` | 반려 사유를 입력해 주세요. | account |
+| `account.rejectReasonTooLong` | 반려 사유는 500자 이하로 입력해 주세요. | account |
+| `account.retry` | 다시 시도 | account |
+| `account.reviewer` | 처리자 | account |
+| `account.role` | 시스템 역할 | account |
+| `account.statusAppliedAt` | 신청 일시 | account |
+| `account.statusApproved` | 승인됨 | account |
+| `account.statusDescription` | 신청할 때 적은 아이디와 이름이 모두 같아야 상태를 볼 수 있습니다. | account |
+| `account.statusPending` | 승인 대기 | account |
+| `account.statusRejected` | 반려됨 | account |
+| `account.statusReviewedAt` | 처리 일시 | account |
+| `account.statusTitle` | 신청 상태 조회 | account |
+| `account.submit` | 신청 | account |
+| `account.submitted` | 신청을 접수했습니다. 승인 전에는 로그인할 수 없습니다. | account |
+| `account.submitting` | 신청 중 | account |
+| `account.versionConflict` | 다른 관리자가 먼저 처리했습니다. 목록을 다시 불러 주세요. | account |
 | `admin.activateConfirmBody` | 활성화하면 다시 로그인할 수 있습니다. | admin |
 | `admin.activateConfirmTitle` | 계정 활성화 | admin |
 | `admin.activateDepartmentLead` | {name} 부서를 활성화합니다. | admin |
@@ -195,6 +259,27 @@
 | `admin.loginIdFormat` | 아이디는 50자 이하의 영문·숫자·마침표(.)·밑줄(_)·하이픈(-)만 쓸 수 있습니다. | admin |
 | `admin.loginIdRequired` | 아이디를 입력해 주세요. | admin |
 | `admin.memberCountUnit` | {count}명 | admin |
+| `admin.menu.active` | 사용 | admin.menu |
+| `admin.menu.colMenu` | 메뉴 | admin.menu |
+| `admin.menu.colPath` | 경로 | admin.menu |
+| `admin.menu.colRole` | 노출 대상 | admin.menu |
+| `admin.menu.colStatus` | 상태 | admin.menu |
+| `admin.menu.description` | 주 메뉴에 보이는 문구를 언어별로 바꿉니다. 메뉴 키·경로·노출 역할은 바꿀 수 없습니다. 바꾼 문구는 재배포 없이 반영됩니다. | admin.menu |
+| `admin.menu.edit` | 메뉴 문구 수정 | admin.menu |
+| `admin.menu.editAria` | {key} 메뉴 문구 수정 | admin.menu |
+| `admin.menu.empty` | 등록된 메뉴가 없습니다. | admin.menu |
+| `admin.menu.fixedFields` | 메뉴 키 {menuKey} · 라벨 키 {labelKey} · 경로 {path} | admin.menu |
+| `admin.menu.historyAria` | {key} 메뉴 문구 변경 이력 | admin.menu |
+| `admin.menu.historyLoading` | 이력을 찾는 중 | admin.menu |
+| `admin.menu.historyNotFound` | 이 메뉴의 라벨 이력을 찾지 못했습니다. 다국어 라벨 탭에서 {key}를 검색해 확인해 주세요. | admin.menu |
+| `admin.menu.inactive` | 숨김 | admin.menu |
+| `admin.menu.loadFailed` | 메뉴 목록을 불러오지 못했습니다. | admin.menu |
+| `admin.menu.roleAll` | 로그인한 전원 | admin.menu |
+| `admin.menu.roleExecutive` | 경영진 | admin.menu |
+| `admin.menu.roleSystemAdmin` | 시스템 관리자 | admin.menu |
+| `admin.menu.roleUser` | 일반 사용자 | admin.menu |
+| `admin.menu.saved` | {key} 메뉴 문구를 저장했습니다. 다른 사용자 화면에는 다음에 문구를 불러올 때 반영됩니다. | admin.menu |
+| `admin.menu.title` | 메뉴 관리 | admin.menu |
 | `admin.nameRequired` | 이름을 입력해 주세요. | admin |
 | `admin.nameTooLong` | 이름은 50자 이하로 입력해 주세요. | admin |
 | `admin.neverLoggedIn` | 로그인 기록 없음 | admin |
@@ -253,6 +338,56 @@
 | `admin.serverAppliedNote` | 변경 사항은 서버에 바로 반영되고 감사 로그에 기록됩니다. | admin |
 | `admin.showInactive` | 비활성 부서 보기 | admin |
 | `admin.statusChangeConfirmLead` | {name} 계정을 {status} 상태로 바꿉니다. | admin |
+| `admin.template.actorNotAvailable` | 이 부서 유형에서 고를 수 없는 액터가 있습니다. | admin.template |
+| `admin.template.actors` | 액터 | admin.template |
+| `admin.template.actorsHint` | PM은 항상 포함됩니다. 부서 유형이 없으면 공통 액터(PM)만 고를 수 있습니다. | admin.template |
+| `admin.template.addDeliverable` | 산출물 추가 | admin.template |
+| `admin.template.addPhase` | 단계 추가 | admin.template |
+| `admin.template.concurrent` | 다른 관리자가 먼저 수정했습니다. 최신 내용을 다시 불러왔으니 확인한 뒤 다시 저장해 주세요. | admin.template |
+| `admin.template.controlCharacter` | 줄바꿈·탭 같은 제어 문자는 쓸 수 없습니다. | admin.template |
+| `admin.template.deliverableDuplicate` | 같은 단계에 같은 이름의 산출물이 있습니다. | admin.template |
+| `admin.template.deliverableName` | 산출물 {index} 이름 | admin.template |
+| `admin.template.deliverableNameRequired` | 산출물 이름을 입력해 주세요. | admin.template |
+| `admin.template.deliverableNameTooLong` | 산출물 이름은 100자 이하로 입력해 주세요. | admin.template |
+| `admin.template.deliverablePhase` | 산출물 {index} 단계 | admin.template |
+| `admin.template.deliverablePhaseRequired` | 산출물이 속한 단계를 골라 주세요. | admin.template |
+| `admin.template.deliverables` | 단계별 필수 산출물 | admin.template |
+| `admin.template.deliverablesTooMany` | 필수 산출물은 최대 {max}개까지 지정할 수 있습니다. | admin.template |
+| `admin.template.departmentNone` | 없음(공통 액터만) | admin.template |
+| `admin.template.departmentSw` | SW 부서 | admin.template |
+| `admin.template.departmentType` | 부서 유형 | admin.template |
+| `admin.template.description` | 프로젝트를 만들 때 템플릿을 고르면 채워지는 기본값입니다. 바꾸면 이후에 만드는 프로젝트에만 적용되고, 이미 만든 프로젝트는 바뀌지 않습니다. | admin.template |
+| `admin.template.edit` | 템플릿 수정 | admin.template |
+| `admin.template.editAria` | {name} 템플릿 수정 | admin.template |
+| `admin.template.empty` | 사용 중인 템플릿이 없습니다. | admin.template |
+| `admin.template.emptyTemplateNoPhases` | 빈 템플릿에는 단계를 둘 수 없습니다. 단계를 지워 주세요. | admin.template |
+| `admin.template.featureNeedsPhases` | 단계가 있어야 쓸 수 있습니다 | admin.template |
+| `admin.template.featureNotAvailable` | 단계가 없으면 산출물·게이트 기능을 쓸 수 없습니다. | admin.template |
+| `admin.template.features` | 기능 모듈 | admin.template |
+| `admin.template.loadFailed` | 템플릿을 불러오지 못했습니다. | admin.template |
+| `admin.template.methodology` | 운영 방식 | admin.template |
+| `admin.template.moveDown` | 단계 {index} 아래로 | admin.template |
+| `admin.template.moveUp` | 단계 {index} 위로 | admin.template |
+| `admin.template.name` | 템플릿 이름 | admin.template |
+| `admin.template.nameRequired` | 템플릿 이름을 입력해 주세요. | admin.template |
+| `admin.template.nameTooLong` | 템플릿 이름은 100자 이하로 입력해 주세요. | admin.template |
+| `admin.template.noDeliverables` | 필수 산출물 없음 | admin.template |
+| `admin.template.noPhases` | 기본 단계 없음 | admin.template |
+| `admin.template.notFound` | 템플릿을 찾을 수 없습니다. 목록을 다시 불러왔습니다. | admin.template |
+| `admin.template.phaseDuplicate` | 단계 이름이 겹칩니다. | admin.template |
+| `admin.template.phaseName` | 단계 이름 {index} | admin.template |
+| `admin.template.phaseRequired` | 단계 이름을 입력해 주세요. | admin.template |
+| `admin.template.phases` | 기본 단계 | admin.template |
+| `admin.template.phasesHint` | 단계 순서대로 프로젝트에 만들어집니다. 단계가 없으면 산출물·게이트 기능을 쓸 수 없습니다. | admin.template |
+| `admin.template.phasesTooMany` | 단계는 최대 {max}개까지 지정할 수 있습니다. | admin.template |
+| `admin.template.phaseTooLong` | 단계 이름은 100자 이하로 입력해 주세요. | admin.template |
+| `admin.template.pmRequired` | PM은 반드시 포함해야 합니다. | admin.template |
+| `admin.template.removeDeliverable` | 산출물 {index} 삭제 | admin.template |
+| `admin.template.removePhase` | 단계 {index} 삭제 | admin.template |
+| `admin.template.saved` | {name} 템플릿을 저장했습니다. 이후에 만드는 프로젝트부터 적용됩니다. | admin.template |
+| `admin.template.summaryDeliverables` | 필수 산출물 {count}개 | admin.template |
+| `admin.template.summaryPhases` | 단계 {count}개 | admin.template |
+| `admin.template.title` | 프로젝트 템플릿 | admin.template |
 | `admin.topLevel` | 최상위 | admin |
 | `admin.topLevelDepartment` | 최상위 부서 | admin |
 | `admin.userCreateDescription` | 계정만 만들어집니다. 만든 뒤 임시 비밀번호를 발급해야 로그인할 수 있습니다. | admin |
@@ -662,32 +797,36 @@
 | `meeting.server.unavailable` | 이 프로젝트에서는 회의록을 사용할 수 없습니다. 기능 구성에서 회의록을 끈 프로젝트이거나 볼 수 없는 프로젝트입니다. | meeting.server |
 | `meeting.server.unknown` | 요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요. | meeting.server |
 | `meeting.server.updated` | '{name}' 회의록을 수정했습니다. | meeting.server |
-| `menu.admin` | 시스템 관리 | menu |
+| `menu.admin.accountRequests` | 계정 신청 | menu.admin |
 | `menu.admin.adminOnly` | 시스템 관리자 | menu.admin |
 | `menu.admin.audit` | 보안 · 접속 로그 | menu.admin |
 | `menu.admin.codes` | 공통 코드 | menu.admin |
 | `menu.admin.departments` | 부서 | menu.admin |
 | `menu.admin.errorLogs` | 에러 로그 | menu.admin |
+| `menu.admin.hintAccountRequests` | 승인·반려 | menu.admin |
 | `menu.admin.hintAudit` | 읽기 전용 감사 로그 | menu.admin |
 | `menu.admin.hintCodes` | 정렬 순서 | menu.admin |
 | `menu.admin.hintDemoData` | 데모 데이터 | menu.admin |
 | `menu.admin.hintDepartments` | 조직 트리 | menu.admin |
 | `menu.admin.hintErrorLogs` | 미처리 예외 조회 | menu.admin |
 | `menu.admin.hintLabels` | 문구·번역 | menu.admin |
+| `menu.admin.hintMenus` | 메뉴 문구 | menu.admin |
 | `menu.admin.hintPmReassign` | 활성 PM 없는 프로젝트 | menu.admin |
 | `menu.admin.hintRisk` | 임계값·가중치·이력 | menu.admin |
+| `menu.admin.hintTemplates` | 생성 기본값 | menu.admin |
 | `menu.admin.hintUsers` | 계정·부서·역할 | menu.admin |
 | `menu.admin.labels` | 다국어 라벨 | menu.admin |
+| `menu.admin.menus` | 메뉴 | menu.admin |
 | `menu.admin.nav` | 시스템 관리 | menu.admin |
 | `menu.admin.pmReassign` | PM 재지정 | menu.admin |
 | `menu.admin.risk` | AI · 리스크 설정 | menu.admin |
+| `menu.admin.templates` | 프로젝트 템플릿 | menu.admin |
 | `menu.admin.users` | 사용자 | menu.admin |
 | `menu.admin.usersAndOrg` | 사용자 · 조직 | menu.admin |
 | `menu.demoEnvironment` | 데모 환경 | menu |
 | `menu.demoSettings` | 데모 설정 | menu |
 | `menu.hintResizeMenu` | 드래그해서 메뉴 폭 조절 | menu |
 | `menu.home` | CoreviaAI 홈 | menu |
-| `menu.knowledge` | 지식 허브 | menu |
 | `menu.knowledge.docs` | 지식 문서 | menu.knowledge |
 | `menu.knowledge.glossary` | 용어집 | menu.knowledge |
 | `menu.knowledge.qa` | AI 질문 | menu.knowledge |
@@ -698,13 +837,16 @@
 | `menu.missing.overdue` | 마감 경과 | menu.missing |
 | `menu.missing.stale` | 진척 기록 없음 | menu.missing |
 | `menu.missing.unassigned` | 담당자·기한 미지정 | menu.missing |
-| `menu.myWork` | 내 업무 | menu |
 | `menu.mywork.approval` | 승인 요청 | menu.mywork |
 | `menu.mywork.calendar` | 캘린더 | menu.mywork |
 | `menu.mywork.journal` | 업무일지 | menu.mywork |
 | `menu.mywork.todo` | TODO | menu.mywork |
 | `menu.mywork.views` | 내 업무 보기 | menu.mywork |
-| `menu.portfolio` | 전체 현황 | menu |
+| `menu.nav.admin` | 시스템 관리 | menu.nav |
+| `menu.nav.knowledge` | 지식 허브 | menu.nav |
+| `menu.nav.myWork` | 내 업무 | menu.nav |
+| `menu.nav.portfolio` | 전체 현황 | menu.nav |
+| `menu.nav.projects` | 프로젝트 | menu.nav |
 | `menu.project.board` | 게시판 | menu.project |
 | `menu.project.collab` | 협업 문서 | menu.project |
 | `menu.project.deliverables` | 산출물·검수 | menu.project |
@@ -723,7 +865,6 @@
 | `menu.project.workPlan` | 업무 계획 | menu.project |
 | `menu.project.workPlanViews` | 업무 보기 전환 | menu.project |
 | `menu.projectCreate` | 프로젝트 생성 | menu |
-| `menu.projects` | 프로젝트 | menu |
 | `menu.resizeMenu` | 메뉴 폭 조절 | menu |
 | `menu.view.day` | 일 | menu.view |
 | `menu.view.month` | 월 | menu.view |
@@ -751,12 +892,14 @@
 | `mywork.schedule.more` | +{count} | mywork.schedule |
 | `mywork.schedule.network` | 서버에 연결하지 못했습니다. 네트워크를 확인한 뒤 다시 시도해 주세요. | mywork.schedule |
 | `mywork.schedule.nextMonth` | 다음 달 | mywork.schedule |
+| `mywork.schedule.nextPeriod` | 다음 기간 | mywork.schedule |
 | `mywork.schedule.noDelete` | 개인 일정 삭제는 아직 지원하지 않습니다(정책 보류). | mywork.schedule |
 | `mywork.schedule.notFound` | 일정을 찾을 수 없습니다. 목록을 새로 불러왔습니다. | mywork.schedule |
 | `mywork.schedule.openProject` | 프로젝트에서 보기 | mywork.schedule |
 | `mywork.schedule.periodInvalid` | 종료는 시작보다 뒤여야 합니다. | mywork.schedule |
 | `mywork.schedule.personal` | 개인 일정 | mywork.schedule |
 | `mywork.schedule.prevMonth` | 이전 달 | mywork.schedule |
+| `mywork.schedule.prevPeriod` | 이전 기간 | mywork.schedule |
 | `mywork.schedule.retry` | 다시 시도 | mywork.schedule |
 | `mywork.schedule.save` | 저장 | mywork.schedule |
 | `mywork.schedule.saving` | 저장 중 | mywork.schedule |
@@ -772,9 +915,14 @@
 | `mywork.schedule.titleLabel` | 제목 | mywork.schedule |
 | `mywork.schedule.titleRequired` | 제목을 입력해 주세요. | mywork.schedule |
 | `mywork.schedule.titleTooLong` | 제목은 200자 이하로 입력해 주세요. | mywork.schedule |
+| `mywork.schedule.today` | 오늘 | mywork.schedule |
 | `mywork.schedule.truncated` | 항목이 많아 일부만 표시합니다. | mywork.schedule |
 | `mywork.schedule.unknown` | 요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요. | mywork.schedule |
 | `mywork.schedule.updated` | '{name}' 일정을 수정했습니다. | mywork.schedule |
+| `mywork.schedule.viewDay` | 일 | mywork.schedule |
+| `mywork.schedule.viewLabel` | 보기 단위 | mywork.schedule |
+| `mywork.schedule.viewMonth` | 월 | mywork.schedule |
+| `mywork.schedule.viewWeek` | 주 | mywork.schedule |
 | `mywork.todo.add` | 할 일 추가 | mywork.todo |
 | `mywork.todo.addTitle` | 개인 할 일 추가 | mywork.todo |
 | `mywork.todo.approvalPendingDesc` | 승인 요청 목록은 후속 서버 연동 후 표시됩니다. | mywork.todo |
@@ -837,6 +985,7 @@
 | `mywork.worklog.contentTooLong` | 내용은 10,000자 이하로 입력해 주세요. | mywork.worklog |
 | `mywork.worklog.counter` | {count} / 10,000자 | mywork.worklog |
 | `mywork.worklog.date` | 날짜 | mywork.worklog |
+| `mywork.worklog.editTab` | 입력 | mywork.worklog |
 | `mywork.worklog.loadFailed` | 업무일지를 불러오지 못했습니다. | mywork.worklog |
 | `mywork.worklog.loading` | 업무일지를 불러오는 중입니다 | mywork.worklog |
 | `mywork.worklog.minutesInvalid` | 소요 시간은 0~1440분 사이의 정수로 입력해 주세요. | mywork.worklog |
@@ -846,8 +995,11 @@
 | `mywork.worklog.notePlaceholder` | 오늘 한 일, 진행 상황, 문제 해결 과정을 기록하세요. | mywork.worklog |
 | `mywork.worklog.noteSaved` | {date} 업무 노트를 저장했습니다. | mywork.worklog |
 | `mywork.worklog.noteTitle` | {date} 업무 노트 | mywork.worklog |
+| `mywork.worklog.openCalendar` | 캘린더에서 이 날 보기 | mywork.worklog |
 | `mywork.worklog.openProject` | 프로젝트에서 보기 | mywork.worklog |
 | `mywork.worklog.prevDay` | 전날 | mywork.worklog |
+| `mywork.worklog.previewEmpty` | 미리볼 내용이 없습니다. | mywork.worklog |
+| `mywork.worklog.previewTab` | 미리보기 | mywork.worklog |
 | `mywork.worklog.progress` | 진척률(%) | mywork.worklog |
 | `mywork.worklog.progressInvalid` | 진척률은 0~100 사이의 정수로 입력해 주세요. | mywork.worklog |
 | `mywork.worklog.recentEmpty` | 최근 30일 동안 기록한 날이 없습니다. | mywork.worklog |
@@ -1034,6 +1186,9 @@
 | `project.feature.kanban` | 칸반 | project.feature |
 | `project.feature.meeting` | 회의록 | project.feature |
 | `project.feature.wbs` | WBS·간트 | project.feature |
+| `project.featureOff.description` | '{feature}' 기능이 꺼져 있습니다. PM이 설정에서 다시 켜면 기존 데이터가 그대로 보입니다. | project.featureOff |
+| `project.featureOff.goOverview` | 프로젝트 개요로 | project.featureOff |
+| `project.featureOff.title` | 이 프로젝트에서 사용하지 않는 기능입니다 | project.featureOff |
 | `project.list.allDepartments` | 부서 전체 | project.list |
 | `project.list.allPms` | PM 전체 | project.list |
 | `project.list.allRisks` | 리스크 전체 | project.list |
@@ -1142,7 +1297,7 @@
 | `project.settings.approverBadge` | 승인자 | project.settings |
 | `project.settings.approverCandidatesHint` | 승인자 후보는 이 중 PM을 제외한 멤버입니다. | project.settings |
 | `project.settings.approverNoAutoAssign` | · 승인자로 지정해도 업무 담당자로 자동 배정되지 않습니다. | project.settings |
-| `project.settings.approverNotConnected` | 게이트 승인자 변경은 서버 API가 아직 없어 이 화면에서 바꿀 수 없습니다(FR-PRJ-05). | project.settings |
+| `project.settings.approverNotConnected` | 서버 프로젝트의 게이트 승인자는 아래 '프로젝트 설정'에서 모든 단계에 한 번에 지정합니다. 단계별 지정은 서버 API가 없어 이 화면에서 바꿀 수 없습니다. | project.settings |
 | `project.settings.approverRoleDesc` | · 게이트 승인자: 산출물 검수와 단계 전환을 판정하는 사람 (승인 요청에 표시) | project.settings |
 | `project.settings.assigneeRoleDesc` | · 업무 담당자: 업무를 수행하는 사람 (내 업무·업무 목록에 표시) | project.settings |
 | `project.settings.assigneeVsApproverTitle` | 업무 담당자와 승인자는 다릅니다 | project.settings |
@@ -1172,6 +1327,45 @@
 | `project.settings.selectNewPmRequired` | 새 PM으로 위임할 멤버를 선택해 주세요. | project.settings |
 | `project.settings.serverMembers` | 서버 멤버 목록 기준 | project.settings |
 | `project.settings.title` | 멤버·설정 | project.settings |
+| `project.settingsEdit.actorRequired` | 필수 | project.settingsEdit |
+| `project.settingsEdit.actorsTitle` | 액터 | project.settingsEdit |
+| `project.settingsEdit.basicInfoTitle` | 기본 정보 | project.settingsEdit |
+| `project.settingsEdit.endDate` | 종료일 | project.settingsEdit |
+| `project.settingsEdit.featureNeedsPhases` | 단계가 있어야 사용할 수 있습니다 | project.settingsEdit |
+| `project.settingsEdit.featureRemoveNote` | 기능을 끄면 기존 데이터는 지워지지 않습니다. | project.settingsEdit |
+| `project.settingsEdit.featuresTitle` | 기능 모듈 | project.settingsEdit |
+| `project.settingsEdit.gateHint` | 승인자는 PM을 제외한 멤버 중에서 지정합니다. 모든 단계에 같은 승인자가 지정됩니다. | project.settingsEdit |
+| `project.settingsEdit.gateNone` | 지정 안 함 | project.settingsEdit |
+| `project.settingsEdit.gateNoPhases` | 단계가 없는 운영 방식에서는 게이트 승인자를 지정할 수 없습니다. | project.settingsEdit |
+| `project.settingsEdit.gateTitle` | 게이트 승인자 (전체 단계) | project.settingsEdit |
+| `project.settingsEdit.loadFailed` | 설정을 불러오지 못했습니다 | project.settingsEdit |
+| `project.settingsEdit.loading` | 설정을 불러오는 중입니다 | project.settingsEdit |
+| `project.settingsEdit.methodologyLocked` | 업무가 있는 프로젝트의 운영 방식은 바꿀 수 없습니다. 업무를 모두 지운 뒤 다시 시도해 주세요. | project.settingsEdit |
+| `project.settingsEdit.methodologyNote` | 업무가 있는 프로젝트의 운영 방식은 바꿀 수 없습니다. | project.settingsEdit |
+| `project.settingsEdit.methodologyTitle` | 운영 방식 | project.settingsEdit |
+| `project.settingsEdit.methodologyUnavailable` | 준비 중 | project.settingsEdit |
+| `project.settingsEdit.noChange` | 바뀐 항목이 없습니다 | project.settingsEdit |
+| `project.settingsEdit.periodOptional` | 기간은 비워 둘 수 있습니다 | project.settingsEdit |
+| `project.settingsEdit.readOnlyNote` | 읽기 전용 · 설정 변경은 PM만 할 수 있습니다 | project.settingsEdit |
+| `project.settingsEdit.retry` | 다시 시도 | project.settingsEdit |
+| `project.settingsEdit.save` | 변경 저장 | project.settingsEdit |
+| `project.settingsEdit.saved` | 설정을 저장했습니다 | project.settingsEdit |
+| `project.settingsEdit.saving` | 저장 중 | project.settingsEdit |
+| `project.settingsEdit.startAfterEnd` | 시작일은 종료일보다 늦을 수 없습니다. | project.settingsEdit |
+| `project.settingsEdit.startDate` | 시작일 | project.settingsEdit |
+| `project.settingsEdit.title` | 프로젝트 설정 | project.settingsEdit |
+| `project.settingsEdit.visibility` | 공개 범위 | project.settingsEdit |
+| `project.settingsHistory.by` | 처리자 {name} | project.settingsHistory |
+| `project.settingsHistory.description` | 기본 정보·운영 방식·액터·기능·게이트 승인자 변경 전후 값과 처리자, 일시를 보여 줍니다. | project.settingsHistory |
+| `project.settingsHistory.empty` | 아직 설정 변경 이력이 없습니다 | project.settingsHistory |
+| `project.settingsHistory.failed` | 설정 변경 이력을 불러오지 못했습니다 | project.settingsHistory |
+| `project.settingsHistory.loading` | 이력을 불러오는 중입니다 | project.settingsHistory |
+| `project.settingsHistory.loadingMore` | 불러오는 중 | project.settingsHistory |
+| `project.settingsHistory.loadMore` | 더 보기 | project.settingsHistory |
+| `project.settingsHistory.noValue` | 없음 | project.settingsHistory |
+| `project.settingsHistory.retry` | 다시 시도 | project.settingsHistory |
+| `project.settingsHistory.title` | 설정 변경 이력 | project.settingsHistory |
+| `project.settingsHistory.unknownName` | 알 수 없음 | project.settingsHistory |
 | `project.template.empty` | 빈 템플릿 | project.template |
 | `project.template.itProject` | IT 프로젝트 템플릿 | project.template |
 | `project.userSearch.empty` | '{keyword}'(으)로 초대할 수 있는 사용자를 찾지 못했습니다. | project.userSearch |
@@ -1182,6 +1376,37 @@
 | `project.userSearch.placeholder` | 이름으로 찾기 (2자 이상) | project.userSearch |
 | `project.userSearch.resultCount` | {count}명을 찾았습니다. | project.userSearch |
 | `project.userSearch.tooShort` | 이름을 2자 이상 입력하면 찾습니다. | project.userSearch |
+| `risk.overload.availableValue` | {days}일 | risk.overload |
+| `risk.overload.colAvailable` | 가용 인일 | risk.overload |
+| `risk.overload.colCount` | 편중 인원 | risk.overload |
+| `risk.overload.colDepartment` | 부서 | risk.overload |
+| `risk.overload.colEffort` | 할당 공수 | risk.overload |
+| `risk.overload.colName` | 담당자 | risk.overload |
+| `risk.overload.colRate` | 할당률 | risk.overload |
+| `risk.overload.countValue` | {count}명 | risk.overload |
+| `risk.overload.description` | 담당 업무의 할당 공수를 가용 인일(평일, 투입률 100%)로 나눈 값이 임계값 {threshold}%를 넘은 사람입니다. | risk.overload |
+| `risk.overload.descriptionDepartments` | 임계값 {threshold}%를 넘은 인원 수를 부서별로 봅니다. 경영진에게는 개인 단위 업무량을 보여 주지 않습니다. | risk.overload |
+| `risk.overload.effortValue` | {effort}인일 | risk.overload |
+| `risk.overload.emptyDepartments` | 임계값을 넘은 인원이 있는 부서가 없습니다. | risk.overload |
+| `risk.overload.emptyPm` | 임계값을 넘은 담당자가 없습니다. | risk.overload |
+| `risk.overload.emptySelf` | 본인의 할당 공수는 임계값 이내입니다. | risk.overload |
+| `risk.overload.forbidden` | 인력 편중은 PM, 본인 담당 개발자·QA, 소속 범위의 경영진만 볼 수 있습니다. | risk.overload |
+| `risk.overload.loadFailed` | 인력 편중을 불러오지 못했습니다. | risk.overload |
+| `risk.overload.loading` | 인력 편중을 불러오는 중입니다 | risk.overload |
+| `risk.overload.network` | 서버에 연결하지 못했습니다. 네트워크를 확인한 뒤 다시 시도해 주세요. | risk.overload |
+| `risk.overload.notFound` | 프로젝트를 찾을 수 없습니다. | risk.overload |
+| `risk.overload.notRunYet` | 아직 계산된 결과가 없습니다. 하루 한 번 자동으로 계산됩니다. | risk.overload |
+| `risk.overload.overBy` | 임계값보다 {over}%p 많음 | risk.overload |
+| `risk.overload.pageDescription` | 서버가 매일 계산한 리스크를 봅니다. 일정 지연·병목 감지와 대응 제안은 준비 중입니다. | risk.overload |
+| `risk.overload.pageTitle` | AI 리스크 | risk.overload |
+| `risk.overload.rateValue` | {rate}% | risk.overload |
+| `risk.overload.retry` | 다시 시도 | risk.overload |
+| `risk.overload.runDate` | 기준일 {date} · 매일 계산 | risk.overload |
+| `risk.overload.selfOnly` | 개발자·QA는 본인 결과만 봅니다. | risk.overload |
+| `risk.overload.serverError` | 서버 오류로 불러오지 못했습니다. 잠시 후 다시 시도해 주세요. | risk.overload |
+| `risk.overload.timeout` | 응답이 늦어 요청을 멈췄습니다. 잠시 후 다시 시도해 주세요. | risk.overload |
+| `risk.overload.title` | 인력 편중 | risk.overload |
+| `risk.overload.unknown` | 요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요. | risk.overload |
 | `screen.admin.adminAudit.aiYocheong` | AI 요청 | screen.admin.adminAudit |
 | `screen.admin.adminAudit.boanJeopsokRogeu` | 보안 · 접속 로그 | screen.admin.adminAudit |
 | `screen.admin.adminAudit.bonHwamyeoneunGasangRogeuipnidaSiljeUnye` | 본 화면은 가상 로그입니다. 실제 운영 로그로 오인되지 않도록 표시하며, 수정·삭제 버튼을 제공하지 않습니다. | screen.admin.adminAudit |
@@ -2494,6 +2719,34 @@
 | `task.server.title` | 업무 상세 | task.server |
 | `task.server.typeDefect` | 결함 | task.server |
 | `task.server.typeTask` | 작업 | task.server |
+| `wbs.dependency.cancel` | 취소 | wbs.dependency |
+| `wbs.dependency.close` | 닫기 | wbs.dependency |
+| `wbs.dependency.current` | 연결된 선행 작업 | wbs.dependency |
+| `wbs.dependency.delayDays` | {days}일 지연 | wbs.dependency |
+| `wbs.dependency.description` | 선행 작업이 끝나야 이 작업을 시작할 수 있습니다(완료→시작). | wbs.dependency |
+| `wbs.dependency.endDate` | 종료일 {date} | wbs.dependency |
+| `wbs.dependency.forbidden` | 선행 작업을 바꿀 권한이 없습니다. 권한이 바뀌었을 수 있어 WBS를 새로 불러왔습니다. | wbs.dependency |
+| `wbs.dependency.impact` | 후행 영향 | wbs.dependency |
+| `wbs.dependency.impactSummary` | 늦어진 선행 작업 {count}건이 이 작업에 영향을 줍니다(최대 {days}일 지연). | wbs.dependency |
+| `wbs.dependency.impactTitle` | 선행 작업이 늦어 이 작업의 시작이 밀릴 수 있습니다. | wbs.dependency |
+| `wbs.dependency.invalid` | 선행 작업을 확인해 주세요. | wbs.dependency |
+| `wbs.dependency.limitReached` | 선행 작업은 최대 {max}개까지 고를 수 있습니다. | wbs.dependency |
+| `wbs.dependency.loadFailed` | 선행 작업을 불러오지 못했습니다. | wbs.dependency |
+| `wbs.dependency.loading` | 선행 작업을 불러오는 중입니다 | wbs.dependency |
+| `wbs.dependency.noCandidates` | 고를 수 있는 작업이 없습니다. | wbs.dependency |
+| `wbs.dependency.none` | 연결된 선행 작업이 없습니다. | wbs.dependency |
+| `wbs.dependency.note` | 작업 행의 '선행 작업'에서 완료→시작 관계를 보고 바꿀 수 있습니다. 늦어진 선행 작업이 있으면 후행 영향을 표시합니다. | wbs.dependency |
+| `wbs.dependency.notFound` | 작업을 찾을 수 없습니다. 다른 사용자가 삭제했을 수 있어 WBS를 새로 불러왔습니다. | wbs.dependency |
+| `wbs.dependency.open` | 선행 작업 | wbs.dependency |
+| `wbs.dependency.pick` | 선행 작업 선택 | wbs.dependency |
+| `wbs.dependency.pickHint` | 같은 프로젝트의 작업·하위작업에서 고르세요. 자기 작업과 상위·하위 작업은 고를 수 없고, 최대 {max}개까지 연결할 수 있습니다. | wbs.dependency |
+| `wbs.dependency.readOnly` | 선행 작업은 PM이나 이 작업의 담당자만 바꿀 수 있습니다. | wbs.dependency |
+| `wbs.dependency.retry` | 다시 시도 | wbs.dependency |
+| `wbs.dependency.saved` | '{name}'의 선행 작업을 저장했습니다. | wbs.dependency |
+| `wbs.dependency.selected` | {count}개 선택 | wbs.dependency |
+| `wbs.dependency.submit` | 저장 | wbs.dependency |
+| `wbs.dependency.submitting` | 저장 중 | wbs.dependency |
+| `wbs.dependency.title` | '{name}' 선행 작업 | wbs.dependency |
 | `wbs.draft.aiBadge` | AI 초안 | wbs.draft |
 | `wbs.draft.aiFailed` | AI 초안을 만들지 못했습니다. 잠시 후 다시 시도해 주세요. | wbs.draft |
 | `wbs.draft.aiTimeout` | AI 응답 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요. | wbs.draft |
@@ -2513,6 +2766,8 @@
 | `wbs.draft.feasible` | 실현 가능 | wbs.draft |
 | `wbs.draft.generate` | 초안 만들기 | wbs.draft |
 | `wbs.draft.generating` | AI가 초안을 만드는 중입니다 | wbs.draft |
+| `wbs.draft.governanceExternal` | 이 기능은 외부 모델로 보낼 수 있습니다. 소스 본문은 빼고 언어와 줄 수만 전송합니다. | wbs.draft |
+| `wbs.draft.governanceInternal` | 사내 모델로 전송합니다. 비밀값·이메일·전화번호는 보내기 전에 가리고, 소스 본문은 외부 모델로 보내지 않습니다. | wbs.draft |
 | `wbs.draft.goWbs` | WBS로 이동 | wbs.draft |
 | `wbs.draft.infeasible` | 실현 어려움 | wbs.draft |
 | `wbs.draft.inputRequired` | 프로젝트 목적이나 요구사항 중 하나 이상 입력해 주세요. | wbs.draft |
@@ -2532,6 +2787,7 @@
 | `wbs.draft.reviewNote` | AI가 만든 결과입니다. 반드시 검토한 뒤 반영할 항목만 고르세요. | wbs.draft |
 | `wbs.draft.selectAll` | 전체 선택 | wbs.draft |
 | `wbs.draft.selectNone` | 전체 해제 | wbs.draft |
+| `wbs.draft.sourceBlocked` | 소스코드 본문은 외부 모델로 보낼 수 없습니다. 코드 블록을 빼고 다시 시도해 주세요. | wbs.draft |
 | `wbs.draft.subtaskCount` | 하위작업 {count}개 | wbs.draft |
 | `wbs.draft.suggestions` | 제안 | wbs.draft |
 | `wbs.draft.targetDate` | 목표일 | wbs.draft |
@@ -2642,7 +2898,6 @@
 | `wbs.server.created` | '{name}'을(를) 등록했습니다. | wbs.server |
 | `wbs.server.delete` | 삭제 | wbs.server |
 | `wbs.server.deleted` | '{name}'을(를) 삭제했습니다. | wbs.server |
-| `wbs.server.dependencyNote` | 선후행 관계 편집은 아직 서버와 연결하지 않았습니다. | wbs.server |
 | `wbs.server.derivedProgress` | 하위작업 공수 가중 평균 | wbs.server |
 | `wbs.server.derivedSchedule` | 하위작업 기간으로 산출 | wbs.server |
 | `wbs.server.derivedStatus` | 하위 작업 상태 기준 자동 계산 | wbs.server |
@@ -2693,7 +2948,7 @@
 | `wbs.server.updated` | '{name}'을(를) 수정했습니다. | wbs.server |
 | `wbs.server.viewerNote` | 현재 역할로는 WBS를 조회만 할 수 있습니다. | wbs.server |
 
-## BE에 이미 시드됨 (18개, V9 공통 코드 라벨)
+## BE에 이미 시드됨 (V9 공통 코드 라벨)
 
 FE가 공통 코드와 같은 값을 표시할 때 이 키를 그대로 씁니다. 등록할 필요가 없습니다.
 
