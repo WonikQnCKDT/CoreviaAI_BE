@@ -2,6 +2,8 @@ package org.wonik.coreviaai_be.domain.aidraft.service;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.Optional;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -31,7 +33,7 @@ public class AiDraftRecorder {
 	private final JsonMapper jsonMapper;
 	private final Clock clock;
 
-	/** AI 결과를 DRAFT로 저장하고 ID를 돌려준다. output은 JSON으로 저장한다. */
+	/** AI 결과를 DRAFT로 저장하고 ID를 돌려준다. output은 JSON으로 저장한다. 입력 지문이 없어 재사용 대상이 아니다. */
 	@Transactional
 	public Long recordDraft(
 		final AiDraftFeature feature,
@@ -40,9 +42,40 @@ public class AiDraftRecorder {
 		final Object output,
 		final Duration latency
 	) {
+		return recordDraft(feature, projectId, requestedBy, output, latency, null);
+	}
+
+	/**
+	 * AI 결과를 DRAFT로 저장하고 ID를 돌려준다. inputHash가 있으면 같은 입력이 다시 올 때 재사용할 수 있다(findReusableDraft).
+	 */
+	@Transactional
+	public Long recordDraft(
+		final AiDraftFeature feature,
+		final Long projectId,
+		final Long requestedBy,
+		final Object output,
+		final Duration latency,
+		final String inputHash
+	) {
 		final AiDraft draft = AiDraft.draft(feature, projectId, requestedBy, jsonMapper.writeValueAsString(output),
-			toMillis(latency));
+			toMillis(latency), inputHash);
 		return repository.save(draft).getId();
+	}
+
+	/**
+	 * 같은 요청자·프로젝트·입력 지문의 DRAFT 초안 중 createdAfter 이후에 만든 가장 최근 것을 찾는다.
+	 * 결정된 초안(ACCEPTED 등)과 실패(FAILED)는 대상이 아니다. 다른 요청자나 프로젝트의 초안은 찾지 않는다.
+	 */
+	@Transactional(readOnly = true)
+	public Optional<AiDraft> findReusableDraft(
+		final AiDraftFeature feature,
+		final Long projectId,
+		final Long requestedBy,
+		final String inputHash,
+		final Instant createdAfter
+	) {
+		return repository.findFirstByFeatureAndProjectIdAndRequestedByAndInputHashAndStatusAndCreatedAtAfterOrderByCreatedAtDesc(
+			feature, projectId, requestedBy, inputHash, AiDraftStatus.DRAFT, createdAfter);
 	}
 
 	/** AI 생성 실패를 FAILED로 저장한다. */

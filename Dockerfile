@@ -16,6 +16,7 @@ WORKDIR /app
 COPY --from=builder --chown=app:app /workspace/build/libs/*-SNAPSHOT.jar app.jar
 
 USER app
-EXPOSE 8080
+ARG BE_PORT=8001
+EXPOSE ${BE_PORT}
 
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

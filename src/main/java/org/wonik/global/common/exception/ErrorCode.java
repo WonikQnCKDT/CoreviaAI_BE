@@ -42,6 +42,7 @@ public enum ErrorCode {
 	FEATURE_NOT_AVAILABLE(400, "선택한 운영 방식에서 사용할 수 없는 기능 모듈입니다"),
 	TEMPLATE_NOT_FOUND(404, "프로젝트 템플릿을 찾을 수 없습니다"),
 	INVALID_TEMPLATE_CONFIG(400, "템플릿 기본값을 확인해 주세요. 단계 이름·액터·기능 모듈·필수 산출물이 서로 맞아야 합니다"),
+	EMPTY_TEMPLATE_PHASES_NOT_ALLOWED(400, "빈 템플릿에는 단계를 만들 수 없습니다"),
 	GATE_APPROVER_NOT_AVAILABLE(400, "단계가 없는 운영 방식에서는 게이트 승인자를 지정할 수 없습니다"),
 	INVALID_PROJECT_SETTINGS(400, "바꿀 프로젝트 설정을 지정해 주세요"),
 	INVALID_PM_TARGET(400, "PM은 활성 멤버만 지정할 수 있습니다"),

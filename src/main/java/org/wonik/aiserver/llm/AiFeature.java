@@ -4,4 +4,6 @@ package org.wonik.aiserver.llm;
 public enum AiFeature {
 	WBS_DRAFT,
 	WORKLOG_SUMMARY
+	/** 회의록 정리(FR-DOC-02) */
+	MEETING_SUMMARY
 }
