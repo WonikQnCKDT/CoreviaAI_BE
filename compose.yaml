@@ -27,7 +27,7 @@ services:
     container_name: corevia-be
     restart: unless-stopped
     ports:
-      - "${BE_PORT:-8080}:8080"
+      - "${BE_PORT:-8001}:8001"
     environment:
       DB_URL: ${DB_URL:?DB_URL is required}
       DB_USERNAME: ${DB_USERNAME:?DB_USERNAME is required}
