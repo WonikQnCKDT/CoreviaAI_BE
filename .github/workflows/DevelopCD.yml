@@ -39,8 +39,8 @@ jobs:
           port: ${{ secrets.SERVER_PORT }}
           script: |
             set -euo pipefail
+            : "${DOPPLER_TOKEN:?서버에 DOPPLER_TOKEN이 설정되어 있어야 합니다}"
             cd /home/corevia/dockers/CoreviaAI_BE/service
-            ENV_FILE=/home/corevia/dockers/CoreviaAI_BE/.env
-            docker compose -p corevia-be --env-file "$ENV_FILE" config --quiet
-            docker compose -p corevia-be --env-file "$ENV_FILE" up -d --build --remove-orphans
-            docker compose -p corevia-be --env-file "$ENV_FILE" ps
+            doppler run -- docker compose -p corevia-be config --quiet
+            doppler run -- docker compose -p corevia-be up -d --build --remove-orphans
+            doppler run -- docker compose -p corevia-be ps
