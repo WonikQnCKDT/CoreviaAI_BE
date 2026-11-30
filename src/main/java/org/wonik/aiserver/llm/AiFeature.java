@@ -3,6 +3,7 @@ package org.wonik.aiserver.llm;
 /** LLM을 쓰는 기능. 기능마다 사내·외부 모델을 서버 설정으로 고정한다(NFR-09, FR-ADM-05는 후속). */
 public enum AiFeature {
 	WBS_DRAFT,
+	WORKLOG_SUMMARY,
 	/** 회의록 정리(FR-DOC-02) */
 	MEETING_SUMMARY
 }
