@@ -70,6 +70,10 @@ public class AiDraft extends BaseTimeEntity {
 	@Column(name = "latency_ms", updatable = false)
 	private Integer latencyMs;
 
+	/** 생성 입력 지문(SHA-256 16진수). 같은 입력을 다시 받았을 때 DRAFT를 재사용하는 판단에만 쓴다. 입력 원문은 저장하지 않는다. */
+	@Column(name = "input_hash", updatable = false, length = 64)
+	private String inputHash;
+
 	@Column(name = "decided_by")
 	private Long decidedBy;
 
@@ -82,7 +86,8 @@ public class AiDraft extends BaseTimeEntity {
 		final Long requestedBy,
 		final AiDraftStatus status,
 		final String output,
-		final Integer latencyMs
+		final Integer latencyMs,
+		final String inputHash
 	) {
 		this.feature = feature;
 		this.projectId = projectId;
@@ -90,6 +95,7 @@ public class AiDraft extends BaseTimeEntity {
 		this.status = status;
 		this.output = output;
 		this.latencyMs = latencyMs;
+		this.inputHash = inputHash;
 	}
 
 	/** 생성 성공. output은 AI 결과 JSON이다(사용자 입력 원문은 넣지 않는다). */
@@ -100,7 +106,19 @@ public class AiDraft extends BaseTimeEntity {
 		final String output,
 		final int latencyMs
 	) {
-		return new AiDraft(feature, projectId, requestedBy, AiDraftStatus.DRAFT, output, latencyMs);
+		return draft(feature, projectId, requestedBy, output, latencyMs, null);
+	}
+
+	/** 생성 성공. inputHash는 같은 입력의 초안을 재사용하기 위한 지문이며, 지문이 없으면 null이다. */
+	public static AiDraft draft(
+		final AiDraftFeature feature,
+		final Long projectId,
+		final Long requestedBy,
+		final String output,
+		final int latencyMs,
+		final String inputHash
+	) {
+		return new AiDraft(feature, projectId, requestedBy, AiDraftStatus.DRAFT, output, latencyMs, inputHash);
 	}
 
 	/** 생성 실패. 결과가 없어 output은 비운다. 실패 사유(ErrorCode)는 감사 로그에 남는다. */
@@ -110,7 +128,7 @@ public class AiDraft extends BaseTimeEntity {
 		final Long requestedBy,
 		final int latencyMs
 	) {
-		return new AiDraft(feature, projectId, requestedBy, AiDraftStatus.FAILED, null, latencyMs);
+		return new AiDraft(feature, projectId, requestedBy, AiDraftStatus.FAILED, null, latencyMs, null);
 	}
 
 	/**

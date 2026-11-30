@@ -27,8 +27,9 @@ services:
     container_name: corevia-be
     restart: unless-stopped
     ports:
-      - "${BE_PORT:-8080}:8080"
+      - "${BE_PORT:-8001}:${BE_PORT:-8001}"
     environment:
+      BE_PORT: ${BE_PORT:-8001}
       DB_URL: ${DB_URL:?DB_URL is required}
       DB_USERNAME: ${DB_USERNAME:?DB_USERNAME is required}
       DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
@@ -46,6 +47,12 @@ services:
       redis:
         condition: service_healthy
     stop_grace_period: 40s
+    networks:
+      - default
+      - corevia-net
 
 volumes:
   redis_data:
+networks:
+  corevia-net:
+    external: true
