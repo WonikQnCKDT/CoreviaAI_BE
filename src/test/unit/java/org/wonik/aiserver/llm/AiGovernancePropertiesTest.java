@@ -43,4 +43,13 @@ class AiGovernancePropertiesTest {
 			assertThat(AiGovernanceProperties.external("m").scope(feature)).isEqualTo(expected);
 		}
 	}
+
+	@Test
+	@DisplayName("업무일지 요약은 외부 모델 설정과 무관하게 사내 모델로 고정한다(개인 업무일지)")
+	void worklogSummaryStaysInternalEvenWhenExternal() {
+		assertThat(AiGovernanceProperties.external("m").scope(AiFeature.WORKLOG_SUMMARY))
+			.isEqualTo(AiModelScope.INTERNAL);
+		assertThat(new AiGovernanceProperties("m", "EXTERNAL", "EXTERNAL").scope(AiFeature.WORKLOG_SUMMARY))
+			.isEqualTo(AiModelScope.INTERNAL);
+	}
 }
