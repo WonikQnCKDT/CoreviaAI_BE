@@ -16,6 +16,6 @@ WORKDIR /app
 COPY --from=builder --chown=app:app /workspace/build/libs/*-SNAPSHOT.jar app.jar
 
 USER app
-EXPOSE 8081
+EXPOSE 8001
 
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]
