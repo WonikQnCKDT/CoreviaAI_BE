@@ -40,6 +40,7 @@ jobs:
           script: |
             set -euo pipefail
             cd /home/corevia/dockers/CoreviaAI_BE/service
-            docker compose -p corevia-be config --quiet
-            docker compose -p corevia-be up -d --build --remove-orphans
-            docker compose -p corevia-be ps
+            ENV_FILE=/home/corevia/dockers/CoreviaAI_BE/.env
+            docker compose -p corevia-be --env-file "$ENV_FILE" config --quiet
+            docker compose -p corevia-be --env-file "$ENV_FILE" up -d --build --remove-orphans
+            docker compose -p corevia-be --env-file "$ENV_FILE" ps
