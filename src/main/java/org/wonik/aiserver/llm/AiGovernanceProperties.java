@@ -31,7 +31,6 @@ public record AiGovernanceProperties(
 	public AiModelScope scope(final AiFeature feature) {
 		final String raw = switch (feature) {
 			case WBS_DRAFT -> wbsDraft;
-			case WORKLOG_SUMMARY -> "INTERNAL";
 			case MEETING_SUMMARY -> meetingSummary;
 			case WORKLOG_SUMMARY -> "INTERNAL";
 		};
