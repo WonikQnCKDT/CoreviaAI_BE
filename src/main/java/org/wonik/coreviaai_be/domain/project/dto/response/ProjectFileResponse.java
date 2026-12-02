@@ -19,7 +19,7 @@ public record ProjectFileResponse(
 			file.getOriginalName(),
 			file.getContentType(),
 			file.getSizeBytes(),
-			file.getUploaderId(),
+			file.getUploadedBy(),
 			file.getCreatedAt()
 		);
 	}
