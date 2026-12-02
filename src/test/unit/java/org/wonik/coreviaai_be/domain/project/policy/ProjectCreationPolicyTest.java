@@ -137,7 +137,8 @@ class ProjectCreationPolicyTest {
 		@Test
 		@DisplayName("IT 프로젝트 템플릿 기본 모듈은 폭포수에서 모두 켤 수 있다")
 		void itTemplateDefaults() {
-			assertPasses(base().features(ProjectTemplate.IT_PROJECT.getDefaultFeatures()).build());
+			assertPasses(base().actors(Set.of(ProjectActor.PM, ProjectActor.DEVELOPER))
+				.features(ProjectTemplate.IT_PROJECT.getDefaultFeatures()).build());
 		}
 
 		@Test
@@ -145,14 +146,30 @@ class ProjectCreationPolicyTest {
 		void deliverableNeedsPhases() {
 			assertError(base().phases(List.of()).features(Set.of(ProjectFeature.DELIVERABLE)).build(),
 				ErrorCode.FEATURE_NOT_AVAILABLE);
-			assertPasses(base().methodology(Methodology.NONE).phases(List.of("준비")).features(
-				Set.of(ProjectFeature.DELIVERABLE)).build());
+			assertPasses(base().methodology(Methodology.NONE).phases(List.of("준비"))
+				.actors(Set.of(ProjectActor.PM, ProjectActor.DEVELOPER))
+				.features(Set.of(ProjectFeature.DELIVERABLE)).build());
 		}
 
 		@Test
-		@DisplayName("Git 연동은 MVP에서 비활성이라 켤 수 없다")
-		void gitDisabled() {
+		@DisplayName("산출물·게이트는 PM만 있는 프로젝트에서 켤 수 없다")
+		void deliverableNeedsNonPmActor() {
+			assertError(base().features(Set.of(ProjectFeature.DELIVERABLE)).build(), ErrorCode.FEATURE_ACTOR_REQUIRED);
+		}
+
+		@Test
+		@DisplayName("Git·캘린더는 MVP에서 비활성이라 켤 수 없다")
+		void disabledModules() {
 			assertError(base().features(Set.of(ProjectFeature.GIT)).build(), ErrorCode.FEATURE_NOT_AVAILABLE);
+			assertError(base().features(Set.of(ProjectFeature.CALENDAR)).build(), ErrorCode.FEATURE_NOT_AVAILABLE);
+		}
+
+		@Test
+		@DisplayName("단계는 있어도 산출물·게이트를 끄면 게이트 승인자를 지정할 수 없다")
+		void approverRequiresDeliverable() {
+			assertError(base().actors(Set.of(ProjectActor.PM, ProjectActor.DEVELOPER))
+				.members(List.of(new InitialMember(DEVELOPER, ProjectActor.DEVELOPER)))
+				.gateApprover(DEVELOPER).build(), ErrorCode.DELIVERABLE_FEATURE_REQUIRED);
 		}
 	}
 
@@ -182,9 +199,11 @@ class ProjectCreationPolicyTest {
 		@Test
 		@DisplayName("폭포수에서는 초대한 PM 아닌 멤버만 지정할 수 있다")
 		void waterfall() {
-			assertPasses(base().actors(actors).members(members).gateApprover(OWNER).build());
-			assertError(base().actors(actors).members(members).gateApprover(CREATOR).build(), ErrorCode.GATE_APPROVER_CANNOT_BE_PM);
-			assertError(base().actors(actors).members(members).gateApprover(DEVELOPER).build(), ErrorCode.GATE_APPROVER_NOT_MEMBER);
+			assertPasses(withDeliverable(base()).actors(actors).members(members).gateApprover(OWNER).build());
+			assertError(withDeliverable(base()).actors(actors).members(members).gateApprover(CREATOR).build(),
+				ErrorCode.GATE_APPROVER_CANNOT_BE_PM);
+			assertError(withDeliverable(base()).actors(actors).members(members).gateApprover(DEVELOPER).build(),
+				ErrorCode.GATE_APPROVER_NOT_MEMBER);
 		}
 
 		@Test
@@ -192,9 +211,13 @@ class ProjectCreationPolicyTest {
 		void noPhases() {
 			assertError(base().phases(List.of()).actors(actors).members(members).gateApprover(OWNER).build(),
 				ErrorCode.GATE_APPROVER_NOT_AVAILABLE);
-			assertPasses(base().methodology(Methodology.NONE).phases(List.of("준비"))
+			assertPasses(withDeliverable(base()).methodology(Methodology.NONE).phases(List.of("준비"))
 				.actors(actors).members(members).gateApprover(OWNER).build());
 		}
+	}
+
+	private static CommandBuilder withDeliverable(final CommandBuilder builder) {
+		return builder.features(Set.of(ProjectFeature.DELIVERABLE));
 	}
 
 	private void assertPasses(final CreateProjectCommand command) {

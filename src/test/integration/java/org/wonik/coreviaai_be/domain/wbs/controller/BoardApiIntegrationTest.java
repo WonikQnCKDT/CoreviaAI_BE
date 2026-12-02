@@ -199,6 +199,7 @@ class BoardApiIntegrationTest extends ProjectApiTestSupport {
 
 		final Map<String, Object> noKanban = validCreateBody("NOKB-2026");
 		noKanban.put("features", List.of("WBS"));
+		noKanban.put("gateApproverUserId", null);
 		final long noKanbanId = createProject(noKanban);
 		expectError(getAs(pm, BOARD, noKanbanId), ErrorCode.FEATURE_DISABLED);
 		expectError(postJson(COLUMNS.replace("{projectId}", String.valueOf(noKanbanId)), pm,
@@ -213,6 +214,7 @@ class BoardApiIntegrationTest extends ProjectApiTestSupport {
 	void kanbanOnlyProject() throws Exception {
 		final Map<String, Object> kanbanOnly = validCreateBody("KB-2026");
 		kanbanOnly.put("features", List.of("KANBAN"));
+		kanbanOnly.put("gateApproverUserId", null);
 		final long kanbanId = createProject(kanbanOnly);
 		jdbcTemplate.update("""
 			INSERT INTO wbs_tasks (project_id, sort_order, name, start_date, end_date, status, source, created_by,

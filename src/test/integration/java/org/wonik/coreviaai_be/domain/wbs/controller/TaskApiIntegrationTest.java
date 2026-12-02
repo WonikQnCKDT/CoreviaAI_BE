@@ -197,6 +197,7 @@ class TaskApiIntegrationTest extends ProjectApiTestSupport {
 		// WBS·칸반을 모두 끈 프로젝트만 기능 404(둘 중 하나만 켜져 있어도 업무 상세를 연다, SCRUM-110)
 		final Map<String, Object> noTaskModule = validCreateBody("NOWBS-2026");
 		noTaskModule.put("features", List.of("BOARD"));
+		noTaskModule.put("gateApproverUserId", null);
 		final long noTaskModuleId = createProject(noTaskModule);
 		expectError(getAs(pm, TASK, noTaskModuleId, taskId), ErrorCode.FEATURE_DISABLED);
 

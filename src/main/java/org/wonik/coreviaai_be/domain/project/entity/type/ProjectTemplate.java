@@ -24,14 +24,14 @@ public enum ProjectTemplate {
 		List.of(),
 		EnumSet.of(ProjectActor.PM),
 		EnumSet.of(ProjectFeature.KANBAN, ProjectFeature.BOARD, ProjectFeature.MEETING, ProjectFeature.ISSUE,
-			ProjectFeature.FILE)
+			ProjectFeature.FILE, ProjectFeature.NOTE)
 	),
 	IT_PROJECT(
 		Methodology.WATERFALL,
 		List.of("분석", "설계", "개발", "테스트", "이행"),
 		EnumSet.of(ProjectActor.PM, ProjectActor.BUSINESS_OWNER, ProjectActor.DEVELOPER, ProjectActor.QA),
 		EnumSet.of(ProjectFeature.WBS, ProjectFeature.KANBAN, ProjectFeature.BOARD, ProjectFeature.MEETING,
-			ProjectFeature.DELIVERABLE, ProjectFeature.ISSUE, ProjectFeature.FILE)
+			ProjectFeature.DELIVERABLE, ProjectFeature.ISSUE, ProjectFeature.FILE, ProjectFeature.NOTE)
 	);
 
 	private final Methodology defaultMethodology;
