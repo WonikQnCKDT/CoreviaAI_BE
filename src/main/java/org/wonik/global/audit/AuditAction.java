@@ -66,5 +66,15 @@ public enum AuditAction {
 	/** 칸반 컬럼 순서 변경. 대상은 프로젝트. */
 	BOARD_COLUMNS_REORDERED,
 	/** 칸반 컬럼 삭제(데이터 삭제 감사). 카드가 있는 컬럼은 지울 수 없다. */
-	BOARD_COLUMN_DELETED
+	BOARD_COLUMN_DELETED,
+	/** 프로젝트 기본 정보(기간·부서·공개 범위) 변경(FR-PRJ-14, SCRUM-139). 변경 전·후 값을 남긴다. */
+	PROJECT_BASIC_INFO_CHANGED,
+	/** 프로젝트 액터 배정(PM·업무 주관자·개발자·QA 등) 변경(SCRUM-139). 변경 전·후 액터 목록을 남긴다. */
+	PROJECT_ACTOR_PERMISSION_CHANGED,
+	/** 프로젝트 파일 업로드(FR-DOC-09, NFR-07). 파일명·내용은 남기지 않고 파일 ID와 크기만 남긴다. */
+	FILE_UPLOADED,
+	/** 프로젝트 파일 다운로드(FR-DOC-09, NFR-07). */
+	FILE_DOWNLOADED,
+	/** 프로젝트 파일 삭제(FR-DOC-09, 데이터 삭제 감사). */
+	FILE_DELETED
 }

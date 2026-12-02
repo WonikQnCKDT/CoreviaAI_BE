@@ -12,6 +12,6 @@ public class FileStorageConfig {
 
 	@Bean
 	FileStorage fileStorage(final FileStorageProperties properties) {
-		return new LocalFileStorage(Path.of(properties.root()));
+		return new EncryptedFileStorage(new LocalFileStorage(Path.of(properties.root())), properties.encryptionKey());
 	}
 }
