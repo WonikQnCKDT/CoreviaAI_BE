@@ -58,7 +58,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * 생성 후 프로젝트 설정 변경(FR-PRJ-14). PM만 바꿀 수 있고, 바뀐 구역마다 변경 전후 이력을 남긴다.
- * 기능 모듈을 꺼도 모듈 데이터는 지우지 않는다. 운영 방식은 업무가 없을 때만 바꾼다.
+ * 기능 구성은 생성 시 확정한다. 운영 방식은 업무가 없을 때만 바꾼다.
  */
 @Service
 @RequiredArgsConstructor
@@ -89,6 +89,9 @@ public class ProjectSettingsService {
 		if (project.getVersion() != command.version()) {
 			throw new CustomException(ErrorCode.CONCURRENT_MODIFICATION);
 		}
+		if (command.features() != null) {
+			requireUnchangedFeatures(projectId, command.features());
+		}
 		final List<ProjectSettingChangeType> changed = new ArrayList<>();
 		if (command.basicInfo() != null && changeBasicInfo(project, command.basicInfo(), actor)) {
 			changed.add(ProjectSettingChangeType.BASIC_INFO);
@@ -98,9 +101,6 @@ public class ProjectSettingsService {
 		}
 		if (command.actors() != null && changeActors(project, command.actors(), actor)) {
 			changed.add(ProjectSettingChangeType.ACTORS);
-		}
-		if (command.features() != null && changeFeatures(project, command.features(), actor)) {
-			changed.add(ProjectSettingChangeType.FEATURES);
 		}
 		if (command.gateApproverPresent() && changeGateApprover(project, command.gateApproverUserId(), actor)) {
 			changed.add(ProjectSettingChangeType.GATE_APPROVER);
@@ -218,31 +218,14 @@ public class ProjectSettingsService {
 		return true;
 	}
 
-	private boolean changeFeatures(final Project project, final Set<ProjectFeature> features, final AuditActor actor) {
-		final boolean hasPhases = phaseRepository.countByProjectId(project.getId()) > 0;
-		for (final ProjectFeature feature : features) {
-			if (!feature.selectableFor(hasPhases)) {
-				throw new CustomException(ErrorCode.FEATURE_NOT_AVAILABLE);
-			}
-		}
-		final Set<ProjectFeature> current = featureRepository.findAllByProjectIdOrderById(project.getId()).stream()
+	private void requireUnchangedFeatures(final Long projectId, final Set<ProjectFeature> features) {
+		final Set<ProjectFeature> current = featureRepository.findAllByProjectIdOrderById(projectId).stream()
 			.map(ProjectFeatureAssignment::getFeature)
 			.collect(Collectors.toSet());
-		if (current.equals(features)) {
-			return false;
+		// 기존 설정 클라이언트가 현재 기능 목록을 함께 보내도 다른 설정은 저장할 수 있다.
+		if (!current.equals(features)) {
+			throw new CustomException(ErrorCode.PROJECT_FEATURES_IMMUTABLE);
 		}
-		final List<String> before = names(current);
-		final List<ProjectFeatureAssignment> removed = featureRepository.findAllByProjectIdOrderById(project.getId()).stream()
-			.filter(assignment -> !features.contains(assignment.getFeature()))
-			.toList();
-		featureRepository.deleteAll(removed);
-		features.stream()
-			.filter(feature -> !current.contains(feature))
-			.map(feature -> ProjectFeatureAssignment.of(project.getId(), feature))
-			.forEach(featureRepository::save);
-		saveHistory(project.getId(), ProjectSettingChangeType.FEATURES,
-			Map.of("features", before), Map.of("features", names(features)), actor);
-		return true;
 	}
 
 	private boolean changeGateApprover(final Project project, final Long userId, final AuditActor actor) {

@@ -30,11 +30,14 @@ import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
 import org.wonik.global.common.pagination.CursorPage;
 import org.wonik.global.common.pagination.CursorPageRequest;
+import org.wonik.global.common.type.AdditionalRole;
 import org.wonik.global.common.type.SystemRole;
 import org.wonik.global.security.InitialPasswordIssuer;
 import org.wonik.global.security.UserSessionTerminator;
 import org.wonik.global.user.entity.User;
+import org.wonik.global.user.entity.UserAdditionalRoleAssignment;
 import org.wonik.global.user.entity.UserStatus;
+import org.wonik.global.user.repository.UserAdditionalRoleRepository;
 import org.wonik.global.user.repository.UserRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -54,6 +57,7 @@ import lombok.RequiredArgsConstructor;
 public class AdminUserService {
 
 	private final UserRepository userRepository;
+	private final UserAdditionalRoleRepository additionalRoleRepository;
 	private final DepartmentRepository departmentRepository;
 	private final AuditLogRepository auditLogRepository;
 	private final AuditLogger auditLogger;
@@ -81,7 +85,12 @@ public class AdminUserService {
 		);
 		final CursorPage<User> users = CursorPage.of(fetched, page.size(), User::getId);
 		final Map<Long, String> departmentNames = departmentNamesOf(users.items());
-		return users.map(user -> new AdminUserResult(user, departmentNames.get(user.getDepartmentId())));
+		final Map<Long, Set<AdditionalRole>> additionalRoles = additionalRolesOf(users.items());
+		return users.map(user -> new AdminUserResult(
+			user,
+			departmentNames.get(user.getDepartmentId()),
+			additionalRoles.getOrDefault(user.getId(), Set.of())
+		));
 	}
 
 	@Transactional(readOnly = true)
@@ -219,6 +228,40 @@ public class AdminUserService {
 		return result;
 	}
 
+	/** 같은 역할 집합 재전송은 변경·감사 이력을 만들지 않는다. 사용자 행 잠금으로 동시 전체 교체를 직렬화한다. */
+	@Transactional
+	public AdminUserResult changeAdditionalRoles(
+		final AuditActor actor,
+		final Long userId,
+		final Set<AdditionalRole> roles
+	) {
+		// 세션의 시스템 역할이 오래된 경우에도 현재 관리자만 추가 역할을 바꿀 수 있다.
+		if (!userRepository.existsByIdAndSystemRoleAndStatus(actor.userId(), SystemRole.SYSTEM_ADMIN, UserStatus.ACTIVE)) {
+			throw new CustomException(ErrorCode.NOT_FOUND);
+		}
+		final User user = userRepository.findByIdForUpdate(userId)
+			.orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
+		final List<UserAdditionalRoleAssignment> assignments =
+			additionalRoleRepository.findAllByUserIdOrderByRole(userId);
+		final Set<AdditionalRole> current = assignments.stream()
+			.map(UserAdditionalRoleAssignment::getRole)
+			.collect(Collectors.toSet());
+		if (current.equals(roles)) {
+			return toResult(user, current);
+		}
+
+		additionalRoleRepository.deleteAll(assignments.stream()
+			.filter(assignment -> !roles.contains(assignment.getRole()))
+			.toList());
+		roles.stream()
+			.filter(role -> !current.contains(role))
+			.map(role -> UserAdditionalRoleAssignment.of(userId, role))
+			.forEach(additionalRoleRepository::save);
+		auditLogger.record(actor, AuditAction.USER_ADDITIONAL_ROLES_CHANGED, AuditTargetType.USER, userId,
+			AuditChanges.create().change("additionalRoles", sortedNames(current), sortedNames(roles)));
+		return toResult(user, roles);
+	}
+
 	/** 세션 저장소 장애는 DB 변경이 이미 커밋된 뒤라 되돌리지 않고 503으로 알려, 같은 요청 재전송으로 세션만 다시 끊게 한다. */
 	private void terminateSessions(final Long userId) {
 		try {
@@ -279,10 +322,33 @@ public class AdminUserService {
 	// ---- 변환 ----
 
 	private AdminUserResult toResult(final User user) {
+		final Set<AdditionalRole> roles = additionalRoleRepository.findAllByUserIdOrderByRole(user.getId()).stream()
+			.map(UserAdditionalRoleAssignment::getRole)
+			.collect(Collectors.toSet());
+		return toResult(user, roles);
+	}
+
+	private AdminUserResult toResult(final User user, final Set<AdditionalRole> roles) {
 		final String departmentName = user.getDepartmentId() == null
 			? null
 			: departmentRepository.findById(user.getDepartmentId()).map(Department::getName).orElse(null);
-		return new AdminUserResult(user, departmentName);
+		return new AdminUserResult(user, departmentName, Set.copyOf(roles));
+	}
+
+	private Map<Long, Set<AdditionalRole>> additionalRolesOf(final List<User> users) {
+		final Set<Long> userIds = users.stream().map(User::getId).collect(Collectors.toSet());
+		if (userIds.isEmpty()) {
+			return Map.of();
+		}
+		return additionalRoleRepository.findAllByUserIdIn(userIds).stream()
+			.collect(Collectors.groupingBy(
+				UserAdditionalRoleAssignment::getUserId,
+				Collectors.mapping(UserAdditionalRoleAssignment::getRole, Collectors.toUnmodifiableSet())
+			));
+	}
+
+	private static List<String> sortedNames(final Set<AdditionalRole> roles) {
+		return roles.stream().map(Enum::name).sorted().toList();
 	}
 
 	private Map<Long, String> departmentNamesOf(final List<User> users) {
