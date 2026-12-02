@@ -140,6 +140,13 @@ public enum ErrorCode {
 	AI_NOT_READY(503, "AI 기능을 준비 중입니다"),
 	AI_TIMEOUT(504, "AI 응답 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요"),
 
+	FILE_NOT_FOUND(404, "파일을 찾을 수 없습니다"),
+	FILE_STORAGE_ERROR(500, "파일 저장소 처리 중 오류가 발생했습니다"),
+	PROJECT_FILE_NOT_FOUND(404, "프로젝트 파일을 찾을 수 없습니다"),
+	PROJECT_FILE_FORBIDDEN(403, "프로젝트 멤버만 파일을 올리거나 받을 수 있습니다"),
+	PROJECT_FILE_DELETE_FORBIDDEN(403, "파일은 올린 사람 또는 PM만 삭제할 수 있습니다"),
+	PROJECT_FILE_EMPTY(400, "빈 파일은 올릴 수 없습니다"),
+	PROJECT_FILE_TOO_LARGE(413, "파일 크기가 허용 한도를 넘었습니다"),
 	JSON_PARSING_FAILURE(500, "JSON 매핑에 실패했습니다"),
 	INTERNAL_SERVER_ERROR(500, "서버에서 오류가 발생했습니다");
 

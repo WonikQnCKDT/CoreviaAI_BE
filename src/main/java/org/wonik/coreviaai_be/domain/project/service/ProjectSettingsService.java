@@ -318,6 +318,15 @@ public class ProjectSettingsService {
 			actor.userId(),
 			clock.instant()
 		));
+		final AuditAction auditAction = switch (changeType) {
+			case BASIC_INFO -> AuditAction.PROJECT_BASIC_INFO_CHANGED;
+			case ACTORS -> AuditAction.PROJECT_ACTOR_PERMISSION_CHANGED;
+			default -> null;
+		};
+		if (auditAction != null) {
+			auditLogger.record(actor, auditAction, AuditTargetType.PROJECT, projectId,
+				AuditChanges.create().change("changes", before, after));
+		}
 	}
 
 	private static Map<String, Object> basicInfoMap(
