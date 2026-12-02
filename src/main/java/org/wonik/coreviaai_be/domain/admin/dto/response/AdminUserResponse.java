@@ -1,8 +1,10 @@
 package org.wonik.coreviaai_be.domain.admin.dto.response;
 
 import java.time.Instant;
+import java.util.Set;
 
 import org.wonik.coreviaai_be.domain.admin.service.result.AdminUserResult;
+import org.wonik.global.common.type.AdditionalRole;
 import org.wonik.global.common.type.SystemRole;
 import org.wonik.global.user.entity.User;
 import org.wonik.global.user.entity.UserStatus;
@@ -17,6 +19,7 @@ public record AdminUserResponse(
 	String loginId,
 	String name,
 	SystemRole systemRole,
+	Set<AdditionalRole> additionalRoles,
 	UserStatus status,
 	Long departmentId,
 	String departmentName,
@@ -33,6 +36,7 @@ public record AdminUserResponse(
 			user.getLoginId(),
 			user.getName(),
 			user.getSystemRole(),
+			result.additionalRoles(),
 			user.getStatus(),
 			user.getDepartmentId(),
 			result.departmentName(),
