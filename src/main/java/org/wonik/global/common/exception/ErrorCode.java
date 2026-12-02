@@ -81,6 +81,7 @@ public enum ErrorCode {
 	WBS_TASK_ASSIGNEE_ONLY(403, "본인이 담당한 작업만 수정하거나 하위작업을 추가할 수 있습니다"),
 	MEETING_WRITE_FORBIDDEN(403, "회의록은 프로젝트 멤버가 작성하고 작성자 또는 PM이 수정·삭제할 수 있습니다"),
 	OVERLOAD_VIEW_FORBIDDEN(403, "인력 편중은 PM, 본인 담당 개발자·QA, 소속 범위의 경영진만 조회할 수 있습니다"),
+	KNOWLEDGE_HUB_ADMIN_REQUIRED(403, "지식 허브 관리자 역할이 필요합니다"),
 
 	USER_NOT_FOUND(404, "사용자를 찾을 수 없습니다"),
 	NOT_FOUND(404, "페이지를 찾을 수 없습니다"),
@@ -111,6 +112,8 @@ public enum ErrorCode {
 	DEPARTMENT_IN_USE(409, "소속 사용자나 활성 하위 부서가 있어 비활성화할 수 없습니다"),
 	LAST_SYSTEM_ADMIN(409, "마지막 시스템 관리자의 역할·상태는 변경할 수 없습니다"),
 	CONCURRENT_MODIFICATION(409, "다른 사용자가 먼저 수정했습니다. 새로고침한 뒤 다시 시도해 주세요"),
+	PROJECT_FEATURES_IMMUTABLE(409, "프로젝트 생성 후에는 기능 구성을 변경할 수 없습니다"),
+	PROJECT_PHASE_REQUIRED_BY_FEATURE(409, "산출물·게이트 기능에는 프로젝트 단계가 하나 이상 필요합니다"),
 	MEETING_ITEMS_PROTECTED(409, "연결된 회의록 항목은 이 기능에서 수정하거나 삭제할 수 없습니다"),
 	MEETING_REQUEST_CONFLICT(409, "같은 요청 ID로 다른 회의록을 등록할 수 없습니다"),
 	MEETING_REQUEST_DELETED(409, "삭제한 회의록의 등록 요청입니다. 새 요청 ID를 사용해 주세요"),

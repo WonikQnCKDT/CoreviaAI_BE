@@ -16,6 +16,8 @@ public enum AuditAction {
 	ACCOUNT_REQUEST_REJECTED,
 	USER_PROFILE_CHANGED,
 	USER_ROLE_CHANGED,
+	/** 시스템 역할과 중첩 가능한 추가 역할 지정·해제(FR-ADM-13). */
+	USER_ADDITIONAL_ROLES_CHANGED,
 	USER_ACTIVATED,
 	USER_DEACTIVATED,
 	/** 폐지: 프로젝트 생성 권한 부여(최종안에서 생성 권한 제한 폐지). 기존 로그 조회용. */
