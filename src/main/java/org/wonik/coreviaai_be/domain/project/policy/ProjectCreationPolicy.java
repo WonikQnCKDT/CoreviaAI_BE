@@ -80,13 +80,21 @@ public class ProjectCreationPolicy {
 		}
 	}
 
-	/** 비활성 모듈(Git 연동 등)과 단계가 필요한 모듈(산출물·게이트)의 구성을 검증한다. */
+	/**
+	 * 비활성 모듈(Git·캘린더)과 기능 의존성(산출물·게이트는 단계 필요), 그 기능에 필요한 액터를 검증한다(FR-PRJ-06).
+	 * 산출물·게이트의 승인자는 PM이 될 수 없으므로 PM 외 액터가 있어야 한다.
+	 */
 	private void validateFeatures(final CreateProjectCommand command) {
 		final boolean hasPhases = !command.phases().isEmpty();
 		for (final ProjectFeature feature : command.features()) {
 			if (!feature.selectableFor(hasPhases)) {
 				throw new CustomException(ErrorCode.FEATURE_NOT_AVAILABLE);
 			}
+		}
+		final boolean deliverable = command.features().contains(ProjectFeature.DELIVERABLE);
+		final boolean onlyPm = command.actors().stream().allMatch(actor -> actor == ProjectActor.PM);
+		if (deliverable && onlyPm) {
+			throw new CustomException(ErrorCode.FEATURE_ACTOR_REQUIRED);
 		}
 	}
 
@@ -112,6 +120,9 @@ public class ProjectCreationPolicy {
 		}
 		if (command.phases().isEmpty()) {
 			throw new CustomException(ErrorCode.GATE_APPROVER_NOT_AVAILABLE);
+		}
+		if (!command.features().contains(ProjectFeature.DELIVERABLE)) {
+			throw new CustomException(ErrorCode.DELIVERABLE_FEATURE_REQUIRED);
 		}
 		if (Objects.equals(approverId, creatorUserId)) {
 			throw new CustomException(ErrorCode.GATE_APPROVER_CANNOT_BE_PM);

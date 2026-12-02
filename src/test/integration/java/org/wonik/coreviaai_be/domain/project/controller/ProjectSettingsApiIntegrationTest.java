@@ -119,6 +119,9 @@ class ProjectSettingsApiIntegrationTest extends ProjectApiTestSupport {
 			final Map<String, Object> request = validCreateBody("ONE-PHASE-" + enabled);
 			request.put("phases", List.of("검토"));
 			request.put("features", enabled ? List.of("DELIVERABLE") : List.of("WBS"));
+			if (!enabled) {
+				request.put("gateApproverUserId", null);
+			}
 			final long projectId = readResponse(create(pm, request)).get("id").asLong();
 			final var phases = readResponse(getAs(pm, PROJECTS + "/{id}/phases", projectId));
 			final long phaseId = phases.get(0).get("id").asLong();
@@ -167,7 +170,7 @@ class ProjectSettingsApiIntegrationTest extends ProjectApiTestSupport {
 		expectError(patchJson(pm, body("version", version), PROJECTS + "/{id}/settings", projectId),
 			ErrorCode.INVALID_PROJECT_SETTINGS);
 		expectError(patchJson(pm, body("version", version, "gateApprover", body("userId", developer.getId())),
-			PROJECTS + "/{id}/settings", projectId), ErrorCode.GATE_APPROVER_NOT_AVAILABLE);
+			PROJECTS + "/{id}/settings", projectId), ErrorCode.FEATURE_DISABLED);
 		expectError(patchJson(pm, settings(version, "features", List.of("DELIVERABLE")),
 			PROJECTS + "/{id}/settings", projectId), ErrorCode.PROJECT_FEATURES_IMMUTABLE);
 	}
