@@ -46,7 +46,7 @@ public class DatabaseCleaner {
 		jdbcTemplate.update("DELETE FROM project_actors");
 		jdbcTemplate.update("DELETE FROM project_departments");
 		jdbcTemplate.update("DELETE FROM project_features");
-		jdbcTemplate.update("DELETE FROM user_additional_roles");
+		jdbcTemplate.update("DELETE FROM project_files");
 		jdbcTemplate.update("DELETE FROM notifications");
 		jdbcTemplate.update("DELETE FROM projects");
 		// project_templates는 V25 시드다. 테스트가 기본값을 바꾸면 그 테스트가 원래 값으로 되돌린다.
@@ -55,6 +55,7 @@ public class DatabaseCleaner {
 		jdbcTemplate.update("DELETE FROM login_history");
 		jdbcTemplate.update("DELETE FROM local_credentials");
 		jdbcTemplate.update("DELETE FROM account_requests");
+		jdbcTemplate.update("DELETE FROM user_additional_roles");
 		jdbcTemplate.update("DELETE FROM users");
 		// 부서는 상위 참조를 먼저 끊고 지운다.
 		jdbcTemplate.update("UPDATE departments SET parent_id = NULL");

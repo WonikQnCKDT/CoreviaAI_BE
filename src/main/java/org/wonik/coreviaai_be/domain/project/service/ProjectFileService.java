@@ -1,0 +1,176 @@
+package org.wonik.coreviaai_be.domain.project.service;
+
+import java.io.IOException;
+import java.io.InputStream;
+
+import org.springframework.http.InvalidMediaTypeException;
+import org.springframework.http.MediaType;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.multipart.MultipartFile;
+import org.wonik.coreviaai_be.domain.project.dto.response.ProjectFileResponse;
+import org.wonik.coreviaai_be.domain.project.entity.ProjectFile;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
+import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
+import org.wonik.coreviaai_be.domain.project.repository.ProjectFeatureAssignmentRepository;
+import org.wonik.coreviaai_be.domain.project.repository.ProjectFileRepository;
+import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberRepository;
+import org.wonik.global.audit.AuditActor;
+import org.wonik.global.audit.AuditChanges;
+import org.wonik.global.audit.AuditAction;
+import org.wonik.global.audit.AuditLogger;
+import org.wonik.global.audit.AuditTargetType;
+import org.wonik.global.common.exception.CustomException;
+import org.wonik.global.common.exception.ErrorCode;
+import org.wonik.global.common.pagination.CursorPage;
+import org.wonik.global.common.pagination.CursorPageRequest;
+import org.wonik.global.storage.FileStorage;
+import org.wonik.global.storage.FileStorageProperties;
+
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 프로젝트 파일 업로드·목록·다운로드·삭제(FR-DOC-09). 접근 규칙은 다음과 같다.
+ * <ul>
+ *   <li>올리기·받기·목록: 프로젝트 멤버(PM 포함). 기능 모듈 FILE이 꺼져 있으면 막는다.</li>
+ *   <li>삭제: 올린 사람 또는 PM.</li>
+ * </ul>
+ * 저장 내용은 FileStorage가 암호화하며, 다운로드·삭제·업로드는 감사 로그를 남긴다(NFR-07).
+ */
+@Service
+@RequiredArgsConstructor
+public class ProjectFileService {
+
+	private static final String DEFAULT_CONTENT_TYPE = "application/octet-stream";
+	private static final int NAME_MAX_LENGTH = 255;
+	private static final int CONTENT_TYPE_MAX_LENGTH = 100;
+
+	private final ProjectAccessPolicy accessPolicy;
+	private final ProjectMemberRepository memberRepository;
+	private final ProjectFeatureAssignmentRepository featureRepository;
+	private final ProjectFileRepository fileRepository;
+	private final FileStorage fileStorage;
+	private final FileStorageProperties properties;
+	private final AuditLogger auditLogger;
+
+	@Transactional
+	public ProjectFileResponse upload(final AuditActor actor, final Long projectId, final MultipartFile file) {
+		requireAccess(actor.userId(), projectId);
+		if (file.isEmpty()) {
+			throw new CustomException(ErrorCode.PROJECT_FILE_EMPTY);
+		}
+		if (file.getSize() > properties.maxSizeBytes()) {
+			throw new CustomException(ErrorCode.PROJECT_FILE_TOO_LARGE);
+		}
+		final String storageKey;
+		try (InputStream content = file.getInputStream()) {
+			storageKey = fileStorage.save(content);
+		} catch (final IOException e) {
+			throw new CustomException(ErrorCode.FILE_STORAGE_ERROR, e);
+		}
+		final ProjectFile saved;
+		try {
+			saved = fileRepository.save(ProjectFile.of(
+				projectId,
+				actor.userId(),
+				displayName(file.getOriginalFilename()),
+				contentType(file.getContentType()),
+				file.getSize(),
+				storageKey
+			));
+		} catch (final RuntimeException e) {
+			// 메타데이터 저장이 실패하면 방금 쓴 암호문도 지워 고아 파일을 남기지 않는다.
+			fileStorage.delete(storageKey);
+			throw e;
+		}
+		auditLogger.record(actor, AuditAction.FILE_UPLOADED, AuditTargetType.PROJECT_FILE, saved.getId(),
+			AuditChanges.create().value("projectId", projectId).value("sizeBytes", saved.getSizeBytes()));
+		return ProjectFileResponse.from(saved);
+	}
+
+	@Transactional(readOnly = true)
+	public CursorPage<ProjectFileResponse> findPage(final Long viewerId, final Long projectId, final CursorPageRequest page) {
+		requireAccess(viewerId, projectId);
+		return CursorPage.of(
+			fileRepository.findPageByProjectId(projectId, page.cursorId(), page.fetchPageable()),
+			page.size(),
+			ProjectFile::getId
+		).map(ProjectFileResponse::from);
+	}
+
+	@Transactional
+	public Download download(final AuditActor actor, final Long projectId, final Long fileId) {
+		requireAccess(actor.userId(), projectId);
+		final ProjectFile file = findFile(projectId, fileId);
+		final InputStream content = fileStorage.open(file.getStorageKey());
+		auditLogger.record(actor, AuditAction.FILE_DOWNLOADED, AuditTargetType.PROJECT_FILE, fileId,
+			AuditChanges.create().value("projectId", projectId).value("sizeBytes", file.getSizeBytes()));
+		return new Download(file.getOriginalName(), file.getContentType(), file.getSizeBytes(), content);
+	}
+
+	@Transactional
+	public void delete(final AuditActor actor, final Long projectId, final Long fileId) {
+		requireAccess(actor.userId(), projectId);
+		final ProjectFile file = findFile(projectId, fileId);
+		if (!file.getUploaderId().equals(actor.userId()) && !accessPolicy.isPm(actor.userId(), projectId)) {
+			throw new CustomException(ErrorCode.PROJECT_FILE_DELETE_FORBIDDEN);
+		}
+		fileRepository.delete(file);
+		// 저장 파일은 DB 커밋이 끝난 뒤에 지운다. 커밋이 실패했는데 파일만 사라지는 상황을 막는다.
+		final String storageKey = file.getStorageKey();
+		TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+			@Override
+			public void afterCommit() {
+				fileStorage.delete(storageKey);
+			}
+		});
+		auditLogger.record(actor, AuditAction.FILE_DELETED, AuditTargetType.PROJECT_FILE, fileId,
+			AuditChanges.create().value("projectId", projectId).value("sizeBytes", file.getSizeBytes()));
+	}
+
+	private void requireAccess(final Long userId, final Long projectId) {
+		accessPolicy.getVisibleProject(userId, projectId);
+		if (!memberRepository.existsByProjectIdAndUserId(projectId, userId)) {
+			throw new CustomException(ErrorCode.PROJECT_FILE_FORBIDDEN);
+		}
+		if (!featureRepository.existsByProjectIdAndFeature(projectId, ProjectFeature.FILE)) {
+			throw new CustomException(ErrorCode.FEATURE_DISABLED);
+		}
+	}
+
+	private ProjectFile findFile(final Long projectId, final Long fileId) {
+		return fileRepository.findByIdAndProjectId(fileId, projectId)
+			.orElseThrow(() -> new CustomException(ErrorCode.PROJECT_FILE_NOT_FOUND));
+	}
+
+	/** 경로 구분자와 제어 문자를 걷어낸 표시용 파일명. 저장 경로에는 쓰지 않는다. */
+	static String displayName(final String raw) {
+		final String source = raw == null ? "" : raw;
+		final String base = source.substring(Math.max(source.lastIndexOf('/'), source.lastIndexOf('\\')) + 1);
+		final String cleaned = base.replaceAll("\\p{Cntrl}", "").strip();
+		if (cleaned.isEmpty()) {
+			return "file";
+		}
+		return cleaned.length() > NAME_MAX_LENGTH ? cleaned.substring(0, NAME_MAX_LENGTH) : cleaned;
+	}
+
+	/** 형식이 잘못됐거나 너무 긴 Content-Type은 기본값(application/octet-stream)으로 바꾼다. */
+	static String contentType(final String raw) {
+		if (raw == null || raw.isBlank()) {
+			return DEFAULT_CONTENT_TYPE;
+		}
+		try {
+			final MediaType parsed = MediaType.parseMediaType(raw);
+			final String type = parsed.getType() + "/" + parsed.getSubtype();
+			return type.length() > CONTENT_TYPE_MAX_LENGTH ? DEFAULT_CONTENT_TYPE : type;
+		} catch (final InvalidMediaTypeException e) {
+			return DEFAULT_CONTENT_TYPE;
+		}
+	}
+
+	/** 다운로드 결과. content는 호출자가 닫는다. */
+	public record Download(String originalName, String contentType, long sizeBytes, InputStream content) {
+	}
+}
