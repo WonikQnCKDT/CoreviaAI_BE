@@ -8,7 +8,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.wonik.coreviaai_be.domain.project.dto.request.CreateProjectRequest;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectPhase;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
+import org.wonik.coreviaai_be.domain.project.repository.ProjectFeatureAssignmentRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectPhaseRepository;
 import org.wonik.coreviaai_be.domain.wbs.repository.WbsTaskRepository;
 import org.wonik.global.audit.AuditAction;
@@ -28,6 +30,7 @@ public class ProjectPhaseService {
 
 	private final ProjectAccessPolicy accessPolicy;
 	private final ProjectPhaseRepository phaseRepository;
+	private final ProjectFeatureAssignmentRepository featureRepository;
 	private final WbsTaskRepository taskRepository;
 	private final AuditLogger auditLogger;
 
@@ -91,6 +94,10 @@ public class ProjectPhaseService {
 		final ProjectPhase phase = getPhase(projectId, phaseId);
 		if (taskRepository.existsByPhaseId(phaseId)) {
 			throw new CustomException(ErrorCode.PROJECT_PHASE_IN_USE);
+		}
+		if (phaseRepository.countByProjectId(projectId) == 1
+			&& featureRepository.existsByProjectIdAndFeature(projectId, ProjectFeature.DELIVERABLE)) {
+			throw new CustomException(ErrorCode.PROJECT_PHASE_REQUIRED_BY_FEATURE);
 		}
 		final String name = phase.getName();
 		final int removedOrder = phase.getPhaseOrder();

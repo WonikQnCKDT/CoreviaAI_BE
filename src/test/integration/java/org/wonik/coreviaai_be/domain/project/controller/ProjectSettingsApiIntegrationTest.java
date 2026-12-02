@@ -33,8 +33,8 @@ class ProjectSettingsApiIntegrationTest extends ProjectApiTestSupport {
 	private WbsTaskRepository taskRepository;
 
 	@Test
-	@DisplayName("PM만 기본 정보·기능·게이트 승인자를 바꾸고, 기능 데이터와 변경 이력은 남긴다")
-	void pmChangesSettingsAndKeepsModuleData() throws Exception {
+	@DisplayName("PM만 프로젝트 설정을 바꾸고 같은 기능 목록을 보내면 기능 이력을 추가하지 않는다")
+	void pmChangesOtherSettingsWithUnchangedFeatures() throws Exception {
 		final Cookie pm = loginAs(creator);
 		final long projectId = readResponse(create(pm, validCreateBody("SET-1"))).get("id").asLong();
 		final long version = readResponse(getAs(pm, PROJECTS + "/{id}", projectId)).get("version").asLong();
@@ -55,13 +55,13 @@ class ProjectSettingsApiIntegrationTest extends ProjectApiTestSupport {
 				"departmentIds", List.of(devTeam.getId(), salesTeam.getId()),
 				"visibility", "DEPARTMENT"
 			),
-			"features", List.of("WBS", "MEETING"),
+			"features", List.of("DELIVERABLE", "KANBAN", "WBS"),
 			"actors", List.of("PM", "BUSINESS_OWNER", "DEVELOPER", "QA"),
 			"gateApprover", body("userId", developer.getId())
 		), PROJECTS + "/{id}/settings", projectId));
 		assertThat(updated.get("endDate").isNull()).isTrue();
 		assertThat(updated.get("visibility").asString()).isEqualTo("DEPARTMENT");
-		assertThat(updated.get("features")).hasSize(2);
+		assertThat(updated.get("features")).hasSize(3);
 		assertThat(updated.get("version").asLong()).isGreaterThan(version);
 
 		assertThat(jdbcTemplate.queryForObject(
@@ -71,7 +71,7 @@ class ProjectSettingsApiIntegrationTest extends ProjectApiTestSupport {
 
 		getAs(pm, PROJECTS + "/{id}/setting-histories", projectId)
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.response.items.length()").value(4))
+			.andExpect(jsonPath("$.response.items.length()").value(3))
 			.andExpect(jsonPath("$.response.items[0].changedByName").value(creator.getName()))
 			.andExpect(jsonPath("$.response.items[0].before").exists())
 			.andExpect(jsonPath("$.response.items[0].after").exists());
@@ -83,6 +83,53 @@ class ProjectSettingsApiIntegrationTest extends ProjectApiTestSupport {
 		), PROJECTS + "/{id}/settings", projectId), ErrorCode.ACTOR_HAS_MEMBERS);
 		expectError(patchJson(pm, body("version", version, "methodology", "NONE"),
 			PROJECTS + "/{id}/settings", projectId), ErrorCode.CONCURRENT_MODIFICATION);
+	}
+
+	@Test
+	@DisplayName("생성 후 기능 추가·제거를 거부하고 기존 데이터와 접근 상태를 유지한다")
+	void featureConfigurationIsFixedAfterCreation() throws Exception {
+		final Cookie pm = loginAs(creator);
+		final long projectId = readResponse(create(pm, validCreateBody("SET-FIXED"))).get("id").asLong();
+		final long version = readResponse(getAs(pm, PROJECTS + "/{id}", projectId)).get("version").asLong();
+		final int columnsBefore = jdbcTemplate.queryForObject(
+			"select count(*) from board_columns where project_id = ?", Integer.class, projectId);
+
+		for (final List<String> features : List.of(
+			List.of("WBS", "DELIVERABLE"),
+			List.of("WBS", "KANBAN", "DELIVERABLE", "MEETING"),
+			List.<String>of()
+		)) {
+			expectError(patchJson(pm, settings(version, "features", features), PROJECTS + "/{id}/settings", projectId),
+				ErrorCode.PROJECT_FEATURES_IMMUTABLE);
+		}
+		getAs(pm, PROJECTS + "/{id}/board", projectId)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.response.columns.length()").value(columnsBefore));
+		expectError(getAs(pm, PROJECTS + "/{id}/meetings", projectId), ErrorCode.FEATURE_DISABLED);
+		getAs(pm, PROJECTS + "/{id}", projectId)
+			.andExpect(jsonPath("$.response.version").value(version))
+			.andExpect(jsonPath("$.response.features.length()").value(3));
+		assertThat(auditLogs(AuditAction.PROJECT_SETTINGS_CHANGED)).isEmpty();
+	}
+
+	@Test
+	void lastPhaseCanOnlyBeDeletedWhenDeliverableIsDisabled() throws Exception {
+		final Cookie pm = loginAs(creator);
+		for (final boolean enabled : List.of(true, false)) {
+			final Map<String, Object> request = validCreateBody("ONE-PHASE-" + enabled);
+			request.put("phases", List.of("검토"));
+			request.put("features", enabled ? List.of("DELIVERABLE") : List.of("WBS"));
+			final long projectId = readResponse(create(pm, request)).get("id").asLong();
+			final var phases = readResponse(getAs(pm, PROJECTS + "/{id}/phases", projectId));
+			final long phaseId = phases.get(0).get("id").asLong();
+			final var result = deleteAs(pm, PROJECTS + "/{id}/phases/{phaseId}", projectId, phaseId);
+			if (enabled) {
+				expectError(result, ErrorCode.PROJECT_PHASE_REQUIRED_BY_FEATURE);
+				assertThat(readResponse(getAs(pm, PROJECTS + "/{id}/phases", projectId))).hasSize(1);
+			} else {
+				result.andExpect(status().isOk());
+			}
+		}
 	}
 
 	@Test
@@ -121,6 +168,8 @@ class ProjectSettingsApiIntegrationTest extends ProjectApiTestSupport {
 			ErrorCode.INVALID_PROJECT_SETTINGS);
 		expectError(patchJson(pm, body("version", version, "gateApprover", body("userId", developer.getId())),
 			PROJECTS + "/{id}/settings", projectId), ErrorCode.GATE_APPROVER_NOT_AVAILABLE);
+		expectError(patchJson(pm, settings(version, "features", List.of("DELIVERABLE")),
+			PROJECTS + "/{id}/settings", projectId), ErrorCode.PROJECT_FEATURES_IMMUTABLE);
 	}
 
 	private static Map<String, Object> settings(final long version, final String field, final Object value) {
