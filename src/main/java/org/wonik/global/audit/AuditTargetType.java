@@ -9,6 +9,8 @@ public enum AuditTargetType {
 	ACCOUNT_REQUEST,
 	DEPARTMENT,
 	PROJECT,
+	/** 프로젝트 파일(project_files.id) */
+	PROJECT_FILE,
 	/** 프로젝트 템플릿(project_templates.id) */
 	PROJECT_TEMPLATE,
 	PERSONAL_TODO,
