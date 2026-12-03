@@ -52,17 +52,12 @@ public class ProjectActionPolicy {
 	}
 
 	/**
-	 * NFR-05 순서로 행위 하나를 판정한다. 통과하면 아무것도 던지지 않고, 막히면 단계에 맞는 에러를 던진다.
-	 * <ol>
-	 *   <li>시스템 역할: 시스템 관리자는 프로젝트 상세 데이터에 접근할 수 없고(3.1), 경영진은 읽기 전용이라 행위를 할 수 없다.</li>
-	 *   <li>프로젝트 참여: 멤버가 아니면 PROJECT_ACTION_FORBIDDEN.</li>
-	 *   <li>기능 활성: 꺼진 기능이면 FEATURE_DISABLED.</li>
-	 *   <li>액터 권한: 합집합으로 ALL/OWN/NONE을 정한다. NONE이면 거부한다.</li>
-	 *   <li>소유 조건: OWN이면 작성자·담당자일 때만 통과한다.</li>
-	 * </ol>
-	 * 입력이 비어 있으면(역할·액터 목록·권한 맵·기능 목록 누락) 어느 단계도 통과시키지 않고 거부한다.
+	 * NFR-05 1~4단계(시스템 역할 → 프로젝트 참여 → 기능 활성 → 액터 권한)를 판정하고 최종 범위를 돌려준다.
+	 * 통과하면 ALL 또는 OWN이다. OWN이면 호출자가 5단계 업무 규칙(담당·작성자 여부)을 이어서 확인한다.
+	 * NONE이면 PROJECT_ACTION_FORBIDDEN, 기능이 꺼져 있으면 FEATURE_DISABLED를 던진다.
+	 * 입력이 비어 있으면 어느 단계도 통과시키지 않고 거부한다(기본 거부).
 	 */
-	public void authorizeInOrder(final ActionRequest request) {
+	public ProjectPermissionScope authorizeScope(final ActionRequest request) {
 		if (request.systemRole() == null
 			|| request.actors() == null
 			|| request.enabledFeatures() == null
@@ -75,8 +70,22 @@ public class ProjectActionPolicy {
 		if (!request.participant()) {
 			throw new CustomException(ErrorCode.PROJECT_ACTION_FORBIDDEN);
 		}
+		if (!isFeatureEnabled(request.action(), request.enabledFeatures())) {
+			throw new CustomException(ErrorCode.FEATURE_DISABLED);
+		}
 		final ProjectPermissionScope scope = resolve(
 			request.actors(), request.action(), request.enabledFeatures(), request.scopesByActor());
+		if (scope == ProjectPermissionScope.NONE) {
+			throw new CustomException(ErrorCode.PROJECT_ACTION_FORBIDDEN);
+		}
+		return scope;
+	}
+
+	/**
+	 * NFR-05 전 단계(1~5)를 한 번에 판정한다. OWN은 request.ownedByActor()가 true일 때만 통과한다.
+	 */
+	public void authorizeInOrder(final ActionRequest request) {
+		final ProjectPermissionScope scope = authorizeScope(request);
 		authorize(request.action(), request.enabledFeatures(), scope, request.ownedByActor());
 	}
 
