@@ -168,6 +168,6 @@ class ProjectMultiPmApiIntegrationTest extends ProjectApiTestSupport {
 	}
 
 	private ResultActions changeRole(final Cookie cookie, final User target, final String actor) throws Exception {
-		return patchJson(cookie, body("actor", actor), MEMBER_ROLE, projectId, target.getId());
+		return patchJson(cookie, body("actors", java.util.List.of(actor)), MEMBER_ROLE, projectId, target.getId());
 	}
 }

@@ -97,7 +97,8 @@ public class ProjectCreationPolicy {
 			if (Objects.equals(member.userId(), creatorUserId)) {
 				throw new CustomException(ErrorCode.CREATOR_ALREADY_PM);
 			}
-			ProjectMemberPolicy.requireInvitableRole(command.actors(), member.actor());
+			ProjectMemberActors.requireNonEmpty(member.actors());
+			member.actors().forEach(role -> ProjectMemberPolicy.requireInvitableRole(command.actors(), role));
 			if (!userIds.add(member.userId())) {
 				throw new CustomException(ErrorCode.DUPLICATE_PROJECT_MEMBER);
 			}
