@@ -32,10 +32,10 @@ public class MeetingAccessPolicy {
 
 	public Project getWritableProject(final Long viewerId, final Long projectId) {
 		final Project project = getReadableProject(viewerId, projectId);
-		projectActionGate.require(viewerId, projectId, ProjectAction.MEETING_EDIT);
 		if (!memberRepository.existsByProjectIdAndUserId(projectId, viewerId)) {
 			throw new CustomException(ErrorCode.MEETING_WRITE_FORBIDDEN);
 		}
+		projectActionGate.require(viewerId, projectId, ProjectAction.MEETING_EDIT);
 		return project;
 	}
 
