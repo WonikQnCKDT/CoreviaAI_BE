@@ -1,5 +1,6 @@
 package org.wonik.coreviaai_be.domain.menu.service;
 
+import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -37,8 +38,9 @@ public class AdminMenuService {
 		}
 		final var labels = labelRepository.findAllByLabelKeyIn(menus.stream().map(Menu::getLabelKey).toList()).stream()
 			.collect(Collectors.toMap(I18nLabel::getLabelKey, Function.identity()));
+		final Map<Long, Menu> byId = menus.stream().collect(Collectors.toMap(Menu::getId, Function.identity()));
 		return menus.stream()
-			.map(menu -> new AdminMenuView(menu, requireLabel(labels.get(menu.getLabelKey()))))
+			.map(menu -> new AdminMenuView(menu, requireLabel(labels.get(menu.getLabelKey())), parentMenuKey(byId, menu)))
 			.toList();
 	}
 
@@ -56,7 +58,18 @@ public class AdminMenuService {
 		final I18nLabel label = labelRepository.findByLabelKey(menu.getLabelKey())
 			.orElseThrow(() -> new CustomException(ErrorCode.LABEL_NOT_FOUND));
 		final I18nLabel updated = adminLabelService.update(actor, label.getId(), textKo, textEn, textZhTw, version);
-		return new AdminMenuView(menu, updated);
+		final String parentMenuKey = menu.getParentId() == null
+			? null
+			: menuRepository.findById(menu.getParentId()).map(Menu::getMenuKey).orElse(null);
+		return new AdminMenuView(menu, updated, parentMenuKey);
+	}
+
+	private static String parentMenuKey(final Map<Long, Menu> byId, final Menu menu) {
+		if (menu.getParentId() == null) {
+			return null;
+		}
+		final Menu parent = byId.get(menu.getParentId());
+		return parent == null ? null : parent.getMenuKey();
 	}
 
 	private static I18nLabel requireLabel(final I18nLabel label) {

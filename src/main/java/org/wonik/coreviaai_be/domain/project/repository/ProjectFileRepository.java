@@ -11,12 +11,14 @@ import org.wonik.coreviaai_be.domain.project.entity.ProjectFile;
 
 public interface ProjectFileRepository extends JpaRepository<ProjectFile, Long> {
 
-	Optional<ProjectFile> findByIdAndProjectId(Long id, Long projectId);
+	/** 삭제되지 않은 파일만 찾는다. */
+	Optional<ProjectFile> findByIdAndProjectIdAndDeletedAtIsNull(Long id, Long projectId);
 
-	/** 프로젝트 파일 목록(최신순, 커서 방식). */
+	/** 삭제되지 않은 프로젝트 파일 목록(최신순, 커서 방식). */
 	@Query("""
 		select f from ProjectFile f
 		where f.projectId = :projectId
+		  and f.deletedAt is null
 		  and (:cursorId is null or f.id < :cursorId)
 		order by f.id desc
 		""")

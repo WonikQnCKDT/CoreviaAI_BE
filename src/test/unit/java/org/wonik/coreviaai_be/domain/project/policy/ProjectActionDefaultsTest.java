@@ -16,7 +16,7 @@ import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 
 /**
  * 기본 IT 템플릿 행위 권한(요구사항 명세서 3.3)이 판정 규칙과 충돌하지 않는지 확인한다.
- * V37 백필 값과 같은 표를 쓰므로, 이 값을 바꾸면 마이그레이션도 함께 맞춰야 한다.
+ * V39 백필 값과 같은 표를 쓰므로, 이 값을 바꾸면 마이그레이션도 함께 맞춰야 한다.
  */
 class ProjectActionDefaultsTest {
 
