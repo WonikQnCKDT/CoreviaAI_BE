@@ -7,14 +7,13 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.wonik.coreviaai_be.domain.project.entity.Project;
-import org.wonik.coreviaai_be.domain.project.entity.ProjectMember;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectPermissionScope;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectActionGate;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectFeatureAssignmentRepository;
-import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectRepository;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
@@ -45,7 +44,6 @@ public class WbsTaskAccessPolicy {
 
 	private final ProjectAccessPolicy accessPolicy;
 	private final ProjectRepository projectRepository;
-	private final ProjectMemberRepository memberRepository;
 	private final ProjectFeatureAssignmentRepository featureRepository;
 	private final ProjectActionGate projectActionGate;
 
@@ -76,12 +74,10 @@ public class WbsTaskAccessPolicy {
 	public WbsEditor getEditor(final Long userId, final Long projectId, final ProjectAction action,
 		final Collection<ProjectFeature> features) {
 		getReadableProject(userId, projectId, features);
-		projectActionGate.require(userId, projectId, action);
+		final ProjectPermissionScope scope = projectActionGate.require(userId, projectId, action);
 		final Project locked = projectRepository.findByIdForUpdate(projectId)
 			.orElseThrow(() -> new CustomException(ErrorCode.PROJECT_NOT_FOUND));
-		final ProjectActor actor = memberRepository.findByProjectIdAndUserId(projectId, userId)
-			.map(ProjectMember::getActor)
-			.orElse(null);
-		return new WbsEditor(locked, userId, actor);
+		final Set<ProjectActor> actors = Set.copyOf(projectActionGate.actorsOf(userId, projectId));
+		return new WbsEditor(locked, userId, actors, scope);
 	}
 }

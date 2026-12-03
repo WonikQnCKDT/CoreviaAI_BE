@@ -57,6 +57,11 @@ public class ProjectActionGate {
 			role, member.isPresent(), actors, action, features, scopes, false));
 	}
 
+	/** 멤버의 액터 집합(복수 액터 행 우선, 없으면 단일 액터 컬럼). 멤버가 아니면 빈 목록. */
+	public List<ProjectActor> actorsOf(final Long userId, final Long projectId) {
+		return memberRepository.findByProjectIdAndUserId(projectId, userId).map(this::actorsOf).orElse(List.of());
+	}
+
 	/** 복수 액터 행을 우선하고, 행이 없으면 기존 단일 액터 컬럼을 쓴다. */
 	private List<ProjectActor> actorsOf(final ProjectMember member) {
 		final List<ProjectActor> assigned = memberActorRepository.findAllByProjectMemberIdIn(List.of(member.getId())).stream()
