@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectTemplate;
 import org.wonik.coreviaai_be.domain.project.entity.type.DepartmentType;
 import org.wonik.coreviaai_be.domain.project.entity.type.Methodology;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
@@ -136,7 +137,7 @@ class ProjectCreationPolicyTest {
 		@Test
 		@DisplayName("IT 프로젝트 템플릿 기본 모듈은 폭포수에서 모두 켤 수 있다")
 		void itTemplateDefaults() {
-			assertPasses(base().features("IT_PROJECT".getDefaultFeatures()).build());
+			assertPasses(base().features(ProjectTemplate.IT_PROJECT.getDefaultFeatures()).build());
 		}
 
 		@Test
@@ -218,7 +219,7 @@ class ProjectCreationPolicyTest {
 		private List<Long> departmentIds = List.of();
 		private String template = "IT_PROJECT";
 		private Methodology methodology = Methodology.WATERFALL;
-		private List<String> phases = "IT_PROJECT".getDefaultPhases();
+		private List<String> phases = ProjectTemplate.IT_PROJECT.getDefaultPhases();
 		private DepartmentType departmentType = DepartmentType.SW;
 		private Set<ProjectActor> actors = Set.of(ProjectActor.PM);
 		private Set<ProjectFeature> features = Set.of();
