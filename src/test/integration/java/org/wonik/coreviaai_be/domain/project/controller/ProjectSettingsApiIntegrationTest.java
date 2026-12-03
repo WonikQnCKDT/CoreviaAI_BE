@@ -114,7 +114,7 @@ class ProjectSettingsApiIntegrationTest extends ProjectApiTestSupport {
 			"version", updated.get("version").asLong(),
 			"actors", List.of("PM", "DEVELOPER")
 		), PROJECTS + "/{id}/settings", projectId), ErrorCode.ACTOR_HAS_MEMBERS);
-		expectError(patchJson(pm, body("version", version, "methodology", "NONE"),
+		expectError(patchJson(pm, body("version", version, "features", List.of("MEETING")),
 			PROJECTS + "/{id}/settings", projectId), ErrorCode.CONCURRENT_MODIFICATION);
 	}
 
@@ -210,21 +210,43 @@ class ProjectSettingsApiIntegrationTest extends ProjectApiTestSupport {
 	}
 
 	@Test
-	@DisplayName("업무가 없으면 운영 방식을 바꿀 수 있고, 업무가 있으면 거절한다")
-	void methodologyChangeRequiresZeroTasks() throws Exception {
+	@DisplayName("운영 방식은 설정 변경으로 바꿀 수 없다(별도 변경 항목 제거, 최종안 FR-PRJ-14)")
+	void methodologyIsNotAChangeableSettingSection() throws Exception {
 		final Cookie pm = loginAs(creator);
 		final long projectId = readResponse(create(pm, validCreateBody("SET-2"))).get("id").asLong();
+		final var before = readResponse(getAs(pm, PROJECTS + "/{id}", projectId));
+		final long version = before.get("version").asLong();
+
+		expectError(patchJson(pm, body("version", version, "methodology", "NONE"),
+			PROJECTS + "/{id}/settings", projectId), ErrorCode.INVALID_PROJECT_SETTINGS);
+		final var after = readResponse(getAs(pm, PROJECTS + "/{id}", projectId));
+		assertThat(after.get("methodology").asString()).isEqualTo(before.get("methodology").asString());
+	}
+
+	@Test
+	@DisplayName("멤버가 여러 액터를 맡고 있으면 그중 하나를 해제할 수 없다(FR-PRJ-04 복수 액터)")
+	void actorHeldThroughAdditionalRoleCannotBeRemoved() throws Exception {
+		final Cookie pm = loginAs(creator);
+		final Map<String, Object> body = validCreateBody("SET-4");
+		body.put("template", "EMPTY");
+		body.put("methodology", "NONE");
+		body.put("features", List.of("MEETING", "FILE"));
+		body.remove("gateApproverActor");
+		body.put("members", List.of(
+			member(developer.getId(), "DEVELOPER"),
+			member(businessOwner.getId(), "DEVELOPER")
+		));
+		final long projectId = readResponse(create(pm, body)).get("id").asLong();
 		final long version = readResponse(getAs(pm, PROJECTS + "/{id}", projectId)).get("version").asLong();
+		final long memberId = jdbcTemplate.queryForObject(
+			"select id from project_members where project_id = ? and user_id = ?", Long.class,
+			projectId, businessOwner.getId());
+		jdbcTemplate.update(
+			"insert into project_member_actors (project_member_id, actor, created_at, updated_at) "
+				+ "values (?, ?, now(), now())", memberId, "BUSINESS_OWNER");
 
-		final var changed = readResponse(patchJson(pm, body("version", version, "methodology", "NONE"),
-			PROJECTS + "/{id}/settings", projectId));
-		assertThat(changed.get("methodology").asString()).isEqualTo("NONE");
-
-		taskRepository.save(WbsTask.task(projectId, 1, new TaskDetails(
-			"분석", null, null, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 2), null),
-			WbsItemSource.MANUAL, creator.getId()));
-		expectError(patchJson(pm, body("version", changed.get("version").asLong(), "methodology", "WATERFALL"),
-			PROJECTS + "/{id}/settings", projectId), ErrorCode.METHODOLOGY_CHANGE_NOT_ALLOWED);
+		expectError(patchJson(pm, body("version", version, "actors", List.of("PM", "DEVELOPER")),
+			PROJECTS + "/{id}/settings", projectId), ErrorCode.ACTOR_HAS_MEMBERS);
 	}
 
 	@Test
