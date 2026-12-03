@@ -4,6 +4,8 @@ import org.springframework.stereotype.Component;
 import org.wonik.coreviaai_be.domain.meeting.entity.Meeting;
 import org.wonik.coreviaai_be.domain.project.entity.Project;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
+import org.wonik.coreviaai_be.domain.project.policy.ProjectActionGate;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectFeatureAssignmentRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberRepository;
@@ -18,6 +20,7 @@ import lombok.RequiredArgsConstructor;
 public class MeetingAccessPolicy {
 
 	private final ProjectAccessPolicy projectAccessPolicy;
+	private final ProjectActionGate projectActionGate;
 	private final ProjectFeatureAssignmentRepository featureRepository;
 	private final ProjectMemberRepository memberRepository;
 
@@ -29,6 +32,7 @@ public class MeetingAccessPolicy {
 
 	public Project getWritableProject(final Long viewerId, final Long projectId) {
 		final Project project = getReadableProject(viewerId, projectId);
+		projectActionGate.require(viewerId, projectId, ProjectAction.MEETING_EDIT);
 		if (!memberRepository.existsByProjectIdAndUserId(projectId, viewerId)) {
 			throw new CustomException(ErrorCode.MEETING_WRITE_FORBIDDEN);
 		}
