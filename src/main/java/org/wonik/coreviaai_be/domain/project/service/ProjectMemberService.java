@@ -135,8 +135,8 @@ public class ProjectMemberService {
 	 */
 	@Transactional
 	public List<ProjectMemberResult> invite(final AuditActor actor, final Long projectId, final List<InitialMember> members) {
-		projectActionGate.require(actor.userId(), projectId, ProjectAction.MEMBER_MANAGE);
 		final Project project = accessPolicy.getManagedProject(actor.userId(), projectId);
+		projectActionGate.require(actor.userId(), projectId, ProjectAction.MEMBER_MANAGE);
 		final Set<Long> userIds = members.stream().map(InitialMember::userId).collect(Collectors.toSet());
 		final List<Long> alreadyMembers = memberRepository.findAllByProjectIdAndUserIdIn(projectId, userIds).stream()
 			.map(ProjectMember::getUserId)
@@ -180,8 +180,8 @@ public class ProjectMemberService {
 		final Long userId,
 		final Set<ProjectActor> newActors
 	) {
-		projectActionGate.require(actor.userId(), projectId, ProjectAction.MEMBER_MANAGE);
 		final Project project = accessPolicy.getManagedProjectForUpdate(actor.userId(), projectId);
+		projectActionGate.require(actor.userId(), projectId, ProjectAction.MEMBER_MANAGE);
 		final ProjectMember member = getMember(projectId, userId);
 		final Set<ProjectActor> currentActors = Set.copyOf(currentActorsOf(member));
 		if (currentActors.equals(newActors)) {
@@ -213,8 +213,8 @@ public class ProjectMemberService {
 	/** 게이트 승인자는 제외할 수 없고(먼저 승인자 변경), PM은 다른 PM이 남아 있을 때만 제외할 수 있다. */
 	@Transactional
 	public void remove(final AuditActor actor, final Long projectId, final Long userId) {
-		projectActionGate.require(actor.userId(), projectId, ProjectAction.MEMBER_MANAGE);
 		final Project project = accessPolicy.getManagedProjectForUpdate(actor.userId(), projectId);
+		projectActionGate.require(actor.userId(), projectId, ProjectAction.MEMBER_MANAGE);
 		final ProjectMember member = getMember(projectId, userId);
 		memberPolicy.validateRemoval(
 			member,
