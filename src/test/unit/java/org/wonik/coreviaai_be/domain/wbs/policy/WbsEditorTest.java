@@ -4,12 +4,14 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalDate;
+import java.util.Set;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectPermissionScope;
 import org.wonik.coreviaai_be.domain.wbs.entity.TaskDetails;
 import org.wonik.coreviaai_be.domain.wbs.entity.WbsTask;
 import org.wonik.coreviaai_be.domain.wbs.entity.type.WbsItemSource;
@@ -17,7 +19,8 @@ import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
 
 /**
- * 3.3 권한 매트릭스 WBS-01의 역할별 허용·거부. 사용자 10이 판정 대상, 작업 담당자는 10(본인) 또는 20(다른 사람).
+ * 3.2 복수 액터 합집합 + 3.3 권한 매트릭스 WBS-01의 업무 규칙. 사용자 10이 판정 대상,
+ * 작업 담당자는 10(본인) 또는 20(다른 사람). scope는 게이트가 액터 합집합으로 구한 값이다.
  */
 class WbsEditorTest {
 
@@ -25,9 +28,9 @@ class WbsEditorTest {
 	private static final long OTHER = 20L;
 
 	@Test
-	@DisplayName("PM: 담당자와 관계없이 하위작업 추가·수정·배정·PM 전용 작업 모두 허용")
+	@DisplayName("PM: 범위와 관계없이 하위작업 추가·수정·배정·PM 전용 작업 모두 허용")
 	void pmCanDoEverything() {
-		final WbsEditor pm = editor(ProjectActor.PM);
+		final WbsEditor pm = editor(Set.of(ProjectActor.PM), ProjectPermissionScope.ALL);
 
 		assertThatCode(() -> {
 			pm.requirePm();
@@ -39,9 +42,9 @@ class WbsEditorTest {
 
 	@ParameterizedTest
 	@EnumSource(value = ProjectActor.class, names = {"DEVELOPER", "QA"})
-	@DisplayName("개발자·QA: 본인 담당 작업만 수정·하위작업 추가, 담당자는 비우거나 본인만, PM 전용 작업은 403")
-	void developerAndQa(final ProjectActor actor) {
-		final WbsEditor editor = editor(actor);
+	@DisplayName("개발자·QA(범위 OWN): 본인 담당 작업만 수정·하위작업 추가, 담당자는 비우거나 본인만, PM 전용 작업은 403")
+	void developerAndQaWithOwnScope(final ProjectActor actor) {
+		final WbsEditor editor = editor(Set.of(actor), ProjectPermissionScope.OWN);
 
 		assertThatCode(() -> {
 			editor.requireCanAddSubtaskUnder(taskAssignedTo(ME));
@@ -58,9 +61,31 @@ class WbsEditorTest {
 	}
 
 	@Test
-	@DisplayName("현업 담당자: 본인이 담당자로 지정돼 있어도 조회만(수정·하위작업 추가 403)")
-	void businessOwnerReadOnly() {
-		final WbsEditor owner = editor(ProjectActor.BUSINESS_OWNER);
+	@DisplayName("현업 담당자 + QA(합집합 OWN): 대표 액터와 무관하게 본인 담당 작업을 수정할 수 있다")
+	void multiActorUsesUnionScopeNotPrimaryActor() {
+		final WbsEditor editor = editor(Set.of(ProjectActor.BUSINESS_OWNER, ProjectActor.QA), ProjectPermissionScope.OWN);
+
+		assertThatCode(() -> {
+			editor.requireCanUpdate(taskAssignedTo(ME));
+			editor.requireCanAddSubtaskUnder(taskAssignedTo(ME));
+		}).doesNotThrowAnyException();
+
+		expectError(() -> editor.requireCanUpdate(taskAssignedTo(OTHER)), ErrorCode.WBS_TASK_ASSIGNEE_ONLY);
+	}
+
+	@Test
+	@DisplayName("매트릭스에서 현업 담당자 범위를 ALL로 바꾸면 담당이 아닌 작업도 수정할 수 있다(설정값 반영)")
+	void configuredAllScopeOverridesAssigneeCheck() {
+		final WbsEditor editor = editor(Set.of(ProjectActor.BUSINESS_OWNER), ProjectPermissionScope.ALL);
+
+		assertThatCode(() -> editor.requireCanUpdate(taskAssignedTo(OTHER))).doesNotThrowAnyException();
+		expectError(() -> editor.requireCanAssignOnCreate(OTHER), ErrorCode.PROJECT_PM_ONLY);
+	}
+
+	@Test
+	@DisplayName("현업 담당자(범위 NONE 이 판정까지 온 경우): 담당 작업이어도 수정·하위작업 추가 403")
+	void businessOwnerWithoutScopeIsReadOnly() {
+		final WbsEditor owner = editor(Set.of(ProjectActor.BUSINESS_OWNER), ProjectPermissionScope.NONE);
 
 		expectError(() -> owner.requireCanUpdate(taskAssignedTo(ME)), ErrorCode.WBS_TASK_ASSIGNEE_ONLY);
 		expectError(() -> owner.requireCanAddSubtaskUnder(taskAssignedTo(ME)), ErrorCode.WBS_TASK_ASSIGNEE_ONLY);
@@ -68,17 +93,17 @@ class WbsEditorTest {
 	}
 
 	@Test
-	@DisplayName("멤버가 아닌 열람자·경영진(역할 없음): 모든 변경 403")
+	@DisplayName("멤버가 아닌 열람자·경영진(액터 없음, 범위 NONE): 모든 변경 403")
 	void nonMemberReadOnly() {
-		final WbsEditor viewer = editor(null);
+		final WbsEditor viewer = editor(Set.of(), ProjectPermissionScope.NONE);
 
 		expectError(() -> viewer.requireCanUpdate(taskAssignedTo(ME)), ErrorCode.WBS_TASK_ASSIGNEE_ONLY);
 		expectError(() -> viewer.requireCanAddSubtaskUnder(taskAssignedTo(ME)), ErrorCode.WBS_TASK_ASSIGNEE_ONLY);
 		expectError(viewer::requirePm, ErrorCode.PROJECT_PM_ONLY);
 	}
 
-	private static WbsEditor editor(final ProjectActor actor) {
-		return new WbsEditor(null, ME, actor);
+	private static WbsEditor editor(final Set<ProjectActor> actors, final ProjectPermissionScope scope) {
+		return new WbsEditor(null, ME, actors, scope);
 	}
 
 	private static WbsTask taskAssignedTo(final Long assigneeUserId) {
