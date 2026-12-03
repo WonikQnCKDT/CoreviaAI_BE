@@ -93,7 +93,7 @@ public class ProjectMemberController {
 		@Valid @RequestBody final ChangeMemberRoleRequest request
 	) {
 		return ApiResponse.success(
-			ProjectMemberResponse.from(memberService.changeRole(actor, projectId, userId, request.actor()))
+			ProjectMemberResponse.from(memberService.changeRole(actor, projectId, userId, java.util.Set.copyOf(request.actors())))
 		);
 	}
 

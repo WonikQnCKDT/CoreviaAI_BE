@@ -12,11 +12,11 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectTemplate;
 import org.wonik.coreviaai_be.domain.project.entity.type.DepartmentType;
 import org.wonik.coreviaai_be.domain.project.entity.type.Methodology;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
-import org.wonik.coreviaai_be.domain.project.entity.type.ProjectTemplate;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectVisibility;
 import org.wonik.coreviaai_be.domain.project.service.command.CreateProjectCommand;
 import org.wonik.coreviaai_be.domain.project.service.command.InitialMember;
@@ -99,16 +99,16 @@ class ProjectCreationPolicyTest {
 		@Test
 		@DisplayName("템플릿과 다른 운영 방식도 허용한다(템플릿은 기본값일 뿐)")
 		void templateIsOnlyDefault() {
-			assertPasses(base().template(ProjectTemplate.EMPTY).methodology(Methodology.WATERFALL).phases(List.of()).build());
-			assertPasses(base().template(ProjectTemplate.IT_PROJECT).methodology(Methodology.NONE).build());
+			assertPasses(base().template(ProjectTemplate.EMPTY_KEY).methodology(Methodology.WATERFALL).phases(List.of()).build());
+			assertPasses(base().template("IT_PROJECT").methodology(Methodology.NONE).build());
 		}
 
 		@Test
 		@DisplayName("빈 템플릿은 요청으로 단계를 가질 수 없다(SCRUM-173). 단계가 없으면 통과한다")
 		void emptyTemplateRejectsPhases() {
-			assertError(base().template(ProjectTemplate.EMPTY).methodology(Methodology.NONE).phases(List.of("분석")).build(),
+			assertError(base().template(ProjectTemplate.EMPTY_KEY).methodology(Methodology.NONE).phases(List.of("분석")).build(),
 				ErrorCode.EMPTY_TEMPLATE_PHASES_NOT_ALLOWED);
-			assertPasses(base().template(ProjectTemplate.EMPTY).methodology(Methodology.NONE).phases(List.of()).build());
+			assertPasses(base().template(ProjectTemplate.EMPTY_KEY).methodology(Methodology.NONE).phases(List.of()).build());
 		}
 	}
 
@@ -168,7 +168,7 @@ class ProjectCreationPolicyTest {
 		@DisplayName("단계는 있어도 산출물·게이트를 끄면 게이트 승인자를 지정할 수 없다")
 		void approverRequiresDeliverable() {
 			assertError(base().actors(Set.of(ProjectActor.PM, ProjectActor.DEVELOPER))
-				.members(List.of(new InitialMember(DEVELOPER, ProjectActor.DEVELOPER)))
+				.members(List.of(new InitialMember(DEVELOPER, Set.of(ProjectActor.DEVELOPER))))
 				.gateApprover(DEVELOPER).build(), ErrorCode.DELIVERABLE_FEATURE_REQUIRED);
 		}
 	}
@@ -177,15 +177,15 @@ class ProjectCreationPolicyTest {
 	@DisplayName("멤버 규칙: 생성자 재초대·PM 역할·미지정 액터·같은 사용자 중복을 거부한다")
 	void members() {
 		final Set<ProjectActor> actors = Set.of(ProjectActor.PM, ProjectActor.DEVELOPER);
-		assertError(base().actors(actors).members(List.of(new InitialMember(CREATOR, ProjectActor.DEVELOPER))).build(),
+		assertError(base().actors(actors).members(List.of(new InitialMember(CREATOR, Set.of(ProjectActor.DEVELOPER)))).build(),
 			ErrorCode.CREATOR_ALREADY_PM);
-		assertError(base().actors(actors).members(List.of(new InitialMember(DEVELOPER, ProjectActor.PM))).build(),
+		assertError(base().actors(actors).members(List.of(new InitialMember(DEVELOPER, Set.of(ProjectActor.PM)))).build(),
 			ErrorCode.PM_ROLE_NOT_INVITABLE);
-		assertError(base().actors(actors).members(List.of(new InitialMember(DEVELOPER, ProjectActor.QA))).build(),
+		assertError(base().actors(actors).members(List.of(new InitialMember(DEVELOPER, Set.of(ProjectActor.QA)))).build(),
 			ErrorCode.MEMBER_ACTOR_NOT_ASSIGNED);
 		assertError(base().actors(actors).members(List.of(
-			new InitialMember(DEVELOPER, ProjectActor.DEVELOPER),
-			new InitialMember(DEVELOPER, ProjectActor.DEVELOPER)
+			new InitialMember(DEVELOPER, Set.of(ProjectActor.DEVELOPER)),
+			new InitialMember(DEVELOPER, Set.of(ProjectActor.DEVELOPER))
 		)).build(), ErrorCode.DUPLICATE_PROJECT_MEMBER);
 	}
 
@@ -194,7 +194,7 @@ class ProjectCreationPolicyTest {
 	class GateApprover {
 
 		private final Set<ProjectActor> actors = Set.of(ProjectActor.PM, ProjectActor.BUSINESS_OWNER);
-		private final List<InitialMember> members = List.of(new InitialMember(OWNER, ProjectActor.BUSINESS_OWNER));
+		private final List<InitialMember> members = List.of(new InitialMember(OWNER, Set.of(ProjectActor.BUSINESS_OWNER)));
 
 		@Test
 		@DisplayName("폭포수에서는 초대한 PM 아닌 멤버만 지정할 수 있다")
@@ -240,7 +240,7 @@ class ProjectCreationPolicyTest {
 		private LocalDate startDate;
 		private LocalDate endDate;
 		private List<Long> departmentIds = List.of();
-		private ProjectTemplate template = ProjectTemplate.IT_PROJECT;
+		private String template = "IT_PROJECT";
 		private Methodology methodology = Methodology.WATERFALL;
 		private List<String> phases = ProjectTemplate.IT_PROJECT.getDefaultPhases();
 		private DepartmentType departmentType = DepartmentType.SW;
@@ -260,7 +260,7 @@ class ProjectCreationPolicyTest {
 			return this;
 		}
 
-		CommandBuilder template(final ProjectTemplate value) {
+		CommandBuilder template(final String value) {
 			this.template = value;
 			return this;
 		}

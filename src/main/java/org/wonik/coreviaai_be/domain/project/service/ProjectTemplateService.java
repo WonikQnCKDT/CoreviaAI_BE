@@ -19,6 +19,7 @@ import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectTemplate;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectTemplateRepository;
+import org.wonik.coreviaai_be.domain.project.service.command.CreateProjectTemplateCommand;
 import org.wonik.coreviaai_be.domain.project.service.command.UpdateProjectTemplateCommand;
 import org.wonik.coreviaai_be.domain.project.service.result.TemplateDefaults;
 import org.wonik.coreviaai_be.domain.project.service.result.TemplateDefaults.RequiredDeliverable;
@@ -58,7 +59,7 @@ public class ProjectTemplateService {
 	}
 
 	@Transactional(readOnly = true)
-	public List<String> defaultPhases(final ProjectTemplate template) {
+	public List<String> defaultPhases(final String template) {
 		return readConfig(requireTemplate(template)).phases();
 	}
 
@@ -95,7 +96,30 @@ public class ProjectTemplateService {
 		return ProjectTemplateResponse.from(template, after);
 	}
 
-	private ProjectTemplateDefinition requireTemplate(final ProjectTemplate templateKey) {
+	@Transactional
+	public ProjectTemplateResponse create(final AuditActor actor, final CreateProjectTemplateCommand command) {
+		if (templateRepository.findByTemplateKey(command.templateKey()).isPresent()) {
+			throw new CustomException(ErrorCode.TEMPLATE_KEY_DUPLICATED);
+		}
+		final TemplateDefaults defaults = validate(command.toValidationCommand());
+		final ProjectTemplateDefinition template = templateRepository.save(ProjectTemplateDefinition.create(
+			command.templateKey(),
+			command.name().strip(),
+			command.methodology(),
+			command.departmentType(),
+			writeConfig(defaults),
+			ACTIVE
+		));
+		auditLogger.record(actor, AuditAction.PROJECT_TEMPLATE_CREATED, AuditTargetType.PROJECT_TEMPLATE,
+			template.getId(),
+			AuditChanges.create()
+				.value("templateKey", template.getTemplateKey())
+				.value("methodology", template.getMethodology())
+				.value("phaseCount", defaults.phases().size()));
+		return ProjectTemplateResponse.from(template, defaults);
+	}
+
+	private ProjectTemplateDefinition requireTemplate(final String templateKey) {
 		return templateRepository.findByTemplateKey(templateKey)
 			.orElseThrow(() -> new CustomException(ErrorCode.TEMPLATE_NOT_FOUND));
 	}
@@ -120,7 +144,7 @@ public class ProjectTemplateService {
 		}
 		final List<String> phases = normalizePhases(command.phases());
 		// 빈 템플릿은 단계를 가질 수 없다. 저장된 단계가 있으면 그 뒤 생성되는 빈 템플릿 프로젝트에 단계가 생긴다(SCRUM-173).
-		if (command.templateKey() == ProjectTemplate.EMPTY && !phases.isEmpty()) {
+		if (ProjectTemplate.EMPTY_KEY.equals(command.templateKey()) && !phases.isEmpty()) {
 			throw new CustomException(ErrorCode.INVALID_TEMPLATE_CONFIG);
 		}
 		final boolean hasPhases = !phases.isEmpty();

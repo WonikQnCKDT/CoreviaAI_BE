@@ -18,7 +18,6 @@ import org.wonik.coreviaai_be.domain.project.entity.ProjectFeatureAssignment;
 import org.wonik.coreviaai_be.domain.project.entity.type.DepartmentType;
 import org.wonik.coreviaai_be.domain.project.entity.type.Methodology;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
-import org.wonik.coreviaai_be.domain.project.entity.type.ProjectTemplate;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectVisibility;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectFeatureAssignmentRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectRepository;
@@ -78,7 +77,7 @@ class RiskAnalysisIntegrationTest extends ApiIntegrationTestSupport {
 		final User pm = saveUser("risk-pm", USER_PASSWORD, SystemRole.USER, null);
 		final Project project = projectRepository.save(Project.create(
 			"RISK01", "리스크 프로젝트", LocalDate.of(2026, 11, 1), LocalDate.of(2026, 12, 31),
-			ProjectVisibility.COMPANY, ProjectTemplate.IT_PROJECT, Methodology.WATERFALL,
+			ProjectVisibility.COMPANY, "IT_PROJECT", Methodology.WATERFALL,
 			DepartmentType.SW, pm.getId()));
 		featureAssignmentRepository.save(ProjectFeatureAssignment.of(project.getId(), ProjectFeature.WBS));
 

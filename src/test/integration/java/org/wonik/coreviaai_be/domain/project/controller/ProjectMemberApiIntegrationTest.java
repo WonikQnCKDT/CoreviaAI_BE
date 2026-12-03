@@ -191,7 +191,7 @@ class ProjectMemberApiIntegrationTest extends ProjectApiTestSupport {
 	void changeRoleRules() throws Exception {
 		expectError(changeRole(pm, developer, "QA"), ErrorCode.MEMBER_ACTOR_NOT_ASSIGNED);
 		expectError(changeRole(pm, newcomer, "DEVELOPER"), ErrorCode.PROJECT_MEMBER_NOT_FOUND);
-		patchJson(pm, body("actor", null), MEMBER_ROLE, projectId, developer.getId()).andExpect(status().isBadRequest());
+		patchJson(pm, body("actors", null), MEMBER_ROLE, projectId, developer.getId()).andExpect(status().isBadRequest());
 		assertThat(historiesOf(pm, projectId)).isEmpty();
 	}
 
@@ -282,7 +282,7 @@ class ProjectMemberApiIntegrationTest extends ProjectApiTestSupport {
 		final User target,
 		final String actor
 	) throws Exception {
-		return patchJson(cookie, body("actor", actor), MEMBER_ROLE, projectId, target.getId());
+		return patchJson(cookie, body("actors", java.util.List.of(actor)), MEMBER_ROLE, projectId, target.getId());
 	}
 
 	private static List<String> changeTypes(final JsonNode page) {

@@ -25,6 +25,7 @@ import org.wonik.coreviaai_be.domain.project.policy.ProjectCreationPolicy;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectActorAssignmentRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectDepartmentRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectFeatureAssignmentRepository;
+import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberActorRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectPhaseRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectRepository;
@@ -61,6 +62,7 @@ public class ProjectCreationService {
 	private final ProjectDepartmentRepository projectDepartmentRepository;
 	private final ProjectFeatureAssignmentRepository featureAssignmentRepository;
 	private final ProjectMemberRepository memberRepository;
+	private final ProjectMemberActorRepository memberActorRepository;
 	private final ProjectPhaseRepository phaseRepository;
 	private final UserRepository userRepository;
 	private final DepartmentRepository departmentRepository;
@@ -111,7 +113,8 @@ public class ProjectCreationService {
 			features.stream().map(feature -> ProjectFeatureAssignment.of(project.getId(), feature)).toList()
 		);
 		actionPermissionService.initializeDefaults(project.getId());
-		memberRepository.saveAll(membersOf(project, creator, command.members()));
+		final List<ProjectMember> savedMembers = memberRepository.saveAll(membersOf(project, creator, command.members()));
+		memberActorRepository.saveAll(ProjectMemberService.actorRows(savedMembers, actorsByUserIdOf(creator, command.members())));
 		phaseRepository.saveAll(phasesOf(project.getId(), command.phases(), command.gateApproverUserId()));
 		defaultDataInitializers.forEach(initializer -> initializer.initialize(project));
 
@@ -137,7 +140,7 @@ public class ProjectCreationService {
 			return command;
 		}
 		// 빈 템플릿은 저장된 기본값과 관계없이 단계를 만들지 않는다(SCRUM-173). 기본값은 관리 화면에서 바뀔 수 있다.
-		final List<String> phases = ProjectTemplate.EMPTY == command.template()
+		final List<String> phases = ProjectTemplate.EMPTY_KEY.equals(command.template())
 			? List.of()
 			: templateService.defaultPhases(command.template());
 		return new CreateProjectCommand(
@@ -189,12 +192,23 @@ public class ProjectCreationService {
 		}
 	}
 
+	private static java.util.Map<Long, java.util.Set<ProjectActor>> actorsByUserIdOf(
+		final User creator,
+		final List<InitialMember> invited
+	) {
+		final java.util.Map<Long, java.util.Set<ProjectActor>> actors = new java.util.HashMap<>();
+		actors.put(creator.getId(), java.util.Set.of(ProjectActor.PM));
+		invited.forEach(member -> actors.put(member.userId(), java.util.Set.copyOf(member.actors())));
+		return actors;
+	}
+
 	private List<ProjectMember> membersOf(final Project project, final User creator, final List<InitialMember> invited) {
 		final List<ProjectMember> members = new ArrayList<>(invited.size() + 1);
 		members.add(ProjectMember.of(project.getId(), creator.getId(), ProjectActor.PM));
 		invited.stream()
 			.sorted(Comparator.comparing(InitialMember::userId))
-			.forEach(member -> members.add(ProjectMember.of(project.getId(), member.userId(), member.actor())));
+			.forEach(member -> members.add(ProjectMember.of(project.getId(), member.userId(),
+				org.wonik.coreviaai_be.domain.project.policy.ProjectMemberActors.primaryOf(member.actors()))));
 		return members;
 	}
 
