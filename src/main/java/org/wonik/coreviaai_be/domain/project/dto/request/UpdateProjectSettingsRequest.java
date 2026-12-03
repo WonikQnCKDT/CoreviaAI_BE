@@ -16,7 +16,7 @@ import jakarta.validation.constraints.Size;
 
 /**
  * 생성 후 프로젝트 설정 변경(FR-PRJ-14). 넣은 구역만 바꾼다. 게이트 승인자를 비우려면 gateApprover.userId를 null로 보낸다.
- * features는 기존 클라이언트 호환을 위해 현재 기능 집합과 같은 값만 받는다.
+ * features는 변경 후 사용할 기능 전체 집합이다. 제외한 기능의 데이터는 보존한다.
  */
 public record UpdateProjectSettingsRequest(
 	@NotNull(message = "프로젝트 버전을 확인해 주세요")

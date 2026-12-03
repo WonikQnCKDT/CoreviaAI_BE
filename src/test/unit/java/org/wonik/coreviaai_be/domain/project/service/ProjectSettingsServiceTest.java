@@ -3,8 +3,11 @@ package org.wonik.coreviaai_be.domain.project.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 
@@ -18,6 +21,8 @@ import org.wonik.coreviaai_be.domain.project.entity.ProjectFeatureAssignment;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectFeatureAssignmentRepository;
+import org.wonik.coreviaai_be.domain.project.repository.ProjectPhaseRepository;
+import org.wonik.coreviaai_be.domain.project.repository.ProjectSettingHistoryRepository;
 import org.wonik.coreviaai_be.domain.project.service.command.UpdateProjectSettingsCommand;
 import org.wonik.global.audit.AuditActor;
 import org.wonik.global.audit.AuditLogger;
@@ -25,6 +30,7 @@ import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
 
 import jakarta.persistence.EntityManager;
+import tools.jackson.databind.json.JsonMapper;
 
 @ExtendWith(MockitoExtension.class)
 class ProjectSettingsServiceTest {
@@ -37,6 +43,14 @@ class ProjectSettingsServiceTest {
 	private ProjectAccessPolicy accessPolicy;
 	@Mock
 	private ProjectFeatureAssignmentRepository featureRepository;
+	@Mock
+	private ProjectPhaseRepository phaseRepository;
+	@Mock
+	private ProjectSettingHistoryRepository historyRepository;
+	@Mock
+	private JsonMapper jsonMapper;
+	@Mock
+	private Clock clock;
 	@Mock
 	private Project project;
 	@Mock
@@ -56,18 +70,37 @@ class ProjectSettingsServiceTest {
 	}
 
 	@Test
-	void aDifferentFeatureSetIsRejectedBeforeWritingSettings() {
+	void unavailableFeatureIsRejectedBeforeWritingSettings() {
 		givenProjectFeatures(ProjectFeature.KANBAN);
 
-		assertThatThrownBy(() -> service.update(PM, PROJECT_ID, features(Set.of(ProjectFeature.WBS))))
+		assertThatThrownBy(() -> service.update(PM, PROJECT_ID, features(Set.of(ProjectFeature.GIT))))
 			.isInstanceOfSatisfying(CustomException.class,
-				exception -> assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.PROJECT_FEATURES_IMMUTABLE));
+				exception -> assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.FEATURE_NOT_AVAILABLE));
 		verifyNoInteractions(entityManager, auditLogger);
+	}
+
+	@Test
+	void deliverablesRequireAProjectPhase() {
+		givenProjectFeatures(ProjectFeature.KANBAN);
+		assertThatThrownBy(() -> service.update(PM, PROJECT_ID, features(Set.of(ProjectFeature.DELIVERABLE))))
+			.isInstanceOfSatisfying(CustomException.class,
+				exception -> assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.FEATURE_NOT_AVAILABLE));
+		verifyNoInteractions(entityManager, auditLogger);
+	}
+
+	@Test
+	void addingAFeatureRecordsTheChange() {
+		givenProjectFeatures(ProjectFeature.KANBAN);
+		when(clock.instant()).thenReturn(Instant.parse("2026-12-03T00:00:00Z"));
+		service.update(PM, PROJECT_ID, features(Set.of(ProjectFeature.KANBAN, ProjectFeature.WBS)));
+		verify(featureRepository).save(org.mockito.ArgumentMatchers.argThat(row -> row.getFeature() == ProjectFeature.WBS));
+		verify(historyRepository).save(org.mockito.ArgumentMatchers.any());
 	}
 
 	private void givenProjectFeatures(final ProjectFeature feature) {
 		when(accessPolicy.getManagedProjectForUpdate(PM.userId(), PROJECT_ID)).thenReturn(project);
 		when(project.getVersion()).thenReturn(VERSION);
+		when(project.getId()).thenReturn(PROJECT_ID);
 		when(featureRepository.findAllByProjectIdOrderById(PROJECT_ID))
 			.thenReturn(List.of(ProjectFeatureAssignment.of(PROJECT_ID, feature)));
 	}
