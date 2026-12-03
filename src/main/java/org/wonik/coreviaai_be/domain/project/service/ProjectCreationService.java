@@ -69,6 +69,7 @@ public class ProjectCreationService {
 	private final List<ProjectDefaultDataInitializer> defaultDataInitializers;
 	private final AuditLogger auditLogger;
 	private final ProjectTemplateService templateService;
+	private final ProjectActionPermissionService actionPermissionService;
 
 	/**
 	 * code가 자연 키다. 같은 요청이 재전송되면 두 번째는 DUPLICATE_PROJECT_CODE(409)로 끝나고 프로젝트는 하나만 생긴다.
@@ -109,6 +110,7 @@ public class ProjectCreationService {
 		featureAssignmentRepository.saveAll(
 			features.stream().map(feature -> ProjectFeatureAssignment.of(project.getId(), feature)).toList()
 		);
+		actionPermissionService.initializeDefaults(project.getId());
 		memberRepository.saveAll(membersOf(project, creator, command.members()));
 		phaseRepository.saveAll(phasesOf(project.getId(), command.phases(), command.gateApproverUserId()));
 		defaultDataInitializers.forEach(initializer -> initializer.initialize(project));
