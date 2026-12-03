@@ -105,6 +105,7 @@ class ProjectFileApiIntegrationTest extends ProjectApiTestSupport {
 	void featureDisabledBlocksFiles() throws Exception {
 		final Map<String, Object> body = validCreateBody("FILE-4");
 		body.put("features", List.of("WBS"));
+		body.put("gateApproverUserId", null);
 		final long projectId = createProject(body);
 
 		expectError(upload(loginAs(creator), projectId, "a.txt", "text/plain", CONTENT), ErrorCode.FEATURE_DISABLED);
@@ -146,6 +147,7 @@ class ProjectFileApiIntegrationTest extends ProjectApiTestSupport {
 	private long fileProject(final String code) throws Exception {
 		final Map<String, Object> body = validCreateBody(code);
 		body.put("features", List.of("WBS", "FILE"));
+		body.put("gateApproverUserId", null);
 		return createProject(body);
 	}
 

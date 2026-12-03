@@ -229,6 +229,9 @@ public class ProjectSettingsService {
 	}
 
 	private boolean changeGateApprover(final Project project, final Long userId, final AuditActor actor) {
+		if (!featureRepository.existsByProjectIdAndFeature(project.getId(), ProjectFeature.DELIVERABLE)) {
+			throw new CustomException(ErrorCode.FEATURE_DISABLED);
+		}
 		final List<ProjectPhase> phases = phaseRepository.findAllByProjectIdOrderByPhaseOrder(project.getId());
 		if (phases.isEmpty()) {
 			throw new CustomException(ErrorCode.GATE_APPROVER_NOT_AVAILABLE);
