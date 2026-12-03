@@ -168,7 +168,7 @@ class ProjectCreationPolicyTest {
 		@DisplayName("단계는 있어도 산출물·게이트를 끄면 게이트 승인자를 지정할 수 없다")
 		void approverRequiresDeliverable() {
 			assertError(base().actors(Set.of(ProjectActor.PM, ProjectActor.DEVELOPER))
-				.members(List.of(new InitialMember(DEVELOPER, ProjectActor.DEVELOPER)))
+				.members(List.of(new InitialMember(DEVELOPER, Set.of(ProjectActor.DEVELOPER))))
 				.gateApprover(DEVELOPER).build(), ErrorCode.DELIVERABLE_FEATURE_REQUIRED);
 		}
 	}
@@ -177,15 +177,15 @@ class ProjectCreationPolicyTest {
 	@DisplayName("멤버 규칙: 생성자 재초대·PM 역할·미지정 액터·같은 사용자 중복을 거부한다")
 	void members() {
 		final Set<ProjectActor> actors = Set.of(ProjectActor.PM, ProjectActor.DEVELOPER);
-		assertError(base().actors(actors).members(List.of(new InitialMember(CREATOR, ProjectActor.DEVELOPER))).build(),
+		assertError(base().actors(actors).members(List.of(new InitialMember(CREATOR, Set.of(ProjectActor.DEVELOPER)))).build(),
 			ErrorCode.CREATOR_ALREADY_PM);
-		assertError(base().actors(actors).members(List.of(new InitialMember(DEVELOPER, ProjectActor.PM))).build(),
+		assertError(base().actors(actors).members(List.of(new InitialMember(DEVELOPER, Set.of(ProjectActor.PM)))).build(),
 			ErrorCode.PM_ROLE_NOT_INVITABLE);
-		assertError(base().actors(actors).members(List.of(new InitialMember(DEVELOPER, ProjectActor.QA))).build(),
+		assertError(base().actors(actors).members(List.of(new InitialMember(DEVELOPER, Set.of(ProjectActor.QA)))).build(),
 			ErrorCode.MEMBER_ACTOR_NOT_ASSIGNED);
 		assertError(base().actors(actors).members(List.of(
-			new InitialMember(DEVELOPER, ProjectActor.DEVELOPER),
-			new InitialMember(DEVELOPER, ProjectActor.DEVELOPER)
+			new InitialMember(DEVELOPER, Set.of(ProjectActor.DEVELOPER)),
+			new InitialMember(DEVELOPER, Set.of(ProjectActor.DEVELOPER))
 		)).build(), ErrorCode.DUPLICATE_PROJECT_MEMBER);
 	}
 
@@ -194,7 +194,7 @@ class ProjectCreationPolicyTest {
 	class GateApprover {
 
 		private final Set<ProjectActor> actors = Set.of(ProjectActor.PM, ProjectActor.BUSINESS_OWNER);
-		private final List<InitialMember> members = List.of(new InitialMember(OWNER, ProjectActor.BUSINESS_OWNER));
+		private final List<InitialMember> members = List.of(new InitialMember(OWNER, Set.of(ProjectActor.BUSINESS_OWNER)));
 
 		@Test
 		@DisplayName("폭포수에서는 초대한 PM 아닌 멤버만 지정할 수 있다")
