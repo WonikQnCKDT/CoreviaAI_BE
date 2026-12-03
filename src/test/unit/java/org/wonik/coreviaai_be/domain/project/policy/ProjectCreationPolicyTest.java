@@ -168,7 +168,7 @@ class ProjectCreationPolicyTest {
 		@DisplayName("단계는 있어도 산출물·게이트를 끄면 게이트 승인자를 지정할 수 없다")
 		void approverRequiresDeliverable() {
 			assertError(base().actors(Set.of(ProjectActor.PM, ProjectActor.DEVELOPER))
-				.members(List.of(new InitialMember(DEVELOPER, ProjectActor.DEVELOPER)))
+				.members(List.of(new InitialMember(DEVELOPER, Set.of(ProjectActor.DEVELOPER))))
 				.gateApprover(DEVELOPER).build(), ErrorCode.DELIVERABLE_FEATURE_REQUIRED);
 		}
 	}
