@@ -25,6 +25,8 @@ import org.wonik.coreviaai_be.domain.project.entity.type.Methodology;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectSettingChangeType;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
+import org.wonik.coreviaai_be.domain.project.policy.ProjectActionGate;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectActorAssignmentRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectDepartmentRepository;
@@ -65,6 +67,7 @@ import lombok.RequiredArgsConstructor;
 public class ProjectSettingsService {
 
 	private final ProjectAccessPolicy accessPolicy;
+	private final ProjectActionGate projectActionGate;
 	private final ProjectDepartmentRepository departmentRepository;
 	private final DepartmentRepository orgDepartmentRepository;
 	private final ProjectActorAssignmentRepository actorRepository;
@@ -85,6 +88,7 @@ public class ProjectSettingsService {
 			&& command.features() == null && !command.gateApproverPresent()) {
 			throw new CustomException(ErrorCode.INVALID_PROJECT_SETTINGS);
 		}
+		projectActionGate.require(actor.userId(), projectId, ProjectAction.PROJECT_SETTINGS);
 		final Project project = accessPolicy.getManagedProjectForUpdate(actor.userId(), projectId);
 		if (project.getVersion() != command.version()) {
 			throw new CustomException(ErrorCode.CONCURRENT_MODIFICATION);
