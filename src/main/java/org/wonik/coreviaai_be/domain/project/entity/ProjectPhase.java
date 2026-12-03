@@ -4,6 +4,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.wonik.coreviaai_be.domain.project.entity.type.GateStatus;
 import org.wonik.coreviaai_be.domain.project.entity.type.PhaseStatus;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.global.common.entity.BaseTimeEntity;
 
 import jakarta.persistence.Column;
@@ -21,7 +22,7 @@ import lombok.NoArgsConstructor;
 
 /**
  * 프로젝트 단계와 게이트(FR-PRJ-01 ②·⑤, FR-PRJ-05). 단계 이름과 개수는 프로젝트별로 정한다.
- * 게이트 승인자는 PM이 아닌 멤버 중 지정하며 미지정(null)일 수 있다. 단계 전환·게이트 판정과
+ * 게이트 승인 액터를 저장한다. 기존 사용자 지정은 마이그레이션에서 해제한다. 단계 전환·게이트 판정과
  * 계획·실제 시작/종료일 관리는 FR-PRJ-05에서 다루고, WBS 작업(FR-WBS-01)은 이 단계를 최상위로 참조한다.
  */
 @Getter
@@ -56,6 +57,11 @@ public class ProjectPhase extends BaseTimeEntity {
 
 	@Column(name = "gate_approver_user_id")
 	private Long gateApproverUserId;
+
+	@Enumerated(EnumType.STRING)
+	@JdbcTypeCode(SqlTypes.VARCHAR)
+	@Column(name = "gate_approver_actor", length = 30)
+	private ProjectActor gateApproverActor;
 
 	@Version
 	@Column(name = "version", nullable = false)
@@ -94,5 +100,10 @@ public class ProjectPhase extends BaseTimeEntity {
 
 	public void assignGateApprover(final Long gateApproverUserId) {
 		this.gateApproverUserId = gateApproverUserId;
+	}
+
+	public void assignGateApproverActor(final ProjectActor actor) {
+		this.gateApproverActor = actor;
+		this.gateApproverUserId = null;
 	}
 }

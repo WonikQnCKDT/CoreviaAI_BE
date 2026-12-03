@@ -26,7 +26,7 @@ class ProjectModuleAccessApiIntegrationTest extends ProjectApiTestSupport {
 		final Cookie pm = loginAs(creator);
 		final Map<String, Object> off = validCreateBody("MOD-OFF");
 		off.put("features", List.of("WBS"));
-		off.put("gateApproverUserId", null);
+		off.put("gateApproverActor", null);
 		final long disabledId = createProject(off);
 
 		expectError(getAs(pm, PROJECTS + "/{id}/issues", disabledId), ErrorCode.FEATURE_DISABLED);
@@ -50,11 +50,11 @@ class ProjectModuleAccessApiIntegrationTest extends ProjectApiTestSupport {
 		final Cookie pm = loginAs(creator);
 		final Map<String, Object> body = validCreateBody("GATE-OFF");
 		body.put("features", List.of("WBS"));
-		body.put("gateApproverUserId", null);
+		body.put("gateApproverActor", null);
 		final long projectId = createProject(body);
 		final long version = readResponse(getAs(pm, PROJECTS + "/{id}", projectId)).get("version").asLong();
 
-		expectError(patchJson(pm, Map.of("version", version, "gateApprover", Map.of("userId", businessOwner.getId())),
+		expectError(patchJson(pm, Map.of("version", version, "gateApprover", Map.of("actor", "BUSINESS_OWNER")),
 			PROJECTS + "/{id}/settings", projectId), ErrorCode.FEATURE_DISABLED);
 	}
 }

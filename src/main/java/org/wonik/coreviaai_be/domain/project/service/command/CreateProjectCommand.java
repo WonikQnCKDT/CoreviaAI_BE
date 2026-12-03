@@ -18,7 +18,7 @@ import org.wonik.coreviaai_be.domain.project.entity.type.ProjectVisibility;
  * @param departmentIds      주관 부서(0~N개). 비어 있을 수 있다
  * @param features           사용할 기능 모듈(FR-PRJ-06). 비어 있을 수 있다
  * @param members            초기 멤버(선택). 비어 있을 수 있고 PM(생성자)은 포함하지 않는다
- * @param gateApproverUserId 게이트 승인자(선택). members 중 한 명이어야 하며 null이면 미지정
+ * @param gateApproverActor 게이트 승인 액터. 산출물 기능이 활성화되면 필수
  */
 public record CreateProjectCommand(
 	String name,
@@ -34,6 +34,14 @@ public record CreateProjectCommand(
 	Set<ProjectActor> actors,
 	Set<ProjectFeature> features,
 	List<InitialMember> members,
-	Long gateApproverUserId
+	ProjectActor gateApproverActor,
+	List<ActionPermissionChangeCommand> permissions
 ) {
+	public CreateProjectCommand(String name, String code, LocalDate startDate, LocalDate endDate,
+		List<Long> departmentIds, ProjectVisibility visibility, String template, Methodology methodology,
+		List<String> phases, DepartmentType departmentType, Set<ProjectActor> actors, Set<ProjectFeature> features,
+		List<InitialMember> members, ProjectActor gateApproverActor) {
+		this(name, code, startDate, endDate, departmentIds, visibility, template, methodology, phases,
+			departmentType, actors, features, members, gateApproverActor, List.of());
+	}
 }

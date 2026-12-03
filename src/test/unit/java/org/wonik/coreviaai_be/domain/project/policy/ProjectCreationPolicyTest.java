@@ -137,8 +137,8 @@ class ProjectCreationPolicyTest {
 		@Test
 		@DisplayName("IT 프로젝트 템플릿 기본 모듈은 폭포수에서 모두 켤 수 있다")
 		void itTemplateDefaults() {
-			assertPasses(base().actors(Set.of(ProjectActor.PM, ProjectActor.DEVELOPER))
-				.features(ProjectTemplate.IT_PROJECT.getDefaultFeatures()).build());
+			assertPasses(base().actors(Set.of(ProjectActor.PM, ProjectActor.QA))
+				.features(ProjectTemplate.IT_PROJECT.getDefaultFeatures()).gateApprover(ProjectActor.QA).build());
 		}
 
 		@Test
@@ -147,14 +147,14 @@ class ProjectCreationPolicyTest {
 			assertError(base().phases(List.of()).features(Set.of(ProjectFeature.DELIVERABLE)).build(),
 				ErrorCode.FEATURE_NOT_AVAILABLE);
 			assertPasses(base().methodology(Methodology.NONE).phases(List.of("준비"))
-				.actors(Set.of(ProjectActor.PM, ProjectActor.DEVELOPER))
-				.features(Set.of(ProjectFeature.DELIVERABLE)).build());
+				.actors(Set.of(ProjectActor.PM, ProjectActor.QA))
+				.features(Set.of(ProjectFeature.DELIVERABLE)).gateApprover(ProjectActor.QA).build());
 		}
 
 		@Test
 		@DisplayName("산출물·게이트는 게이트 승인자를 비워 두면 PM만으로도 켤 수 있다")
 		void deliverableAllowsPmOnlyWithoutApprover() {
-			assertPasses(base().features(Set.of(ProjectFeature.DELIVERABLE)).build());
+			assertError(base().features(Set.of(ProjectFeature.DELIVERABLE)).build(), ErrorCode.GATE_APPROVER_REQUIRED);
 		}
 
 		@Test
@@ -169,7 +169,7 @@ class ProjectCreationPolicyTest {
 		void approverRequiresDeliverable() {
 			assertError(base().actors(Set.of(ProjectActor.PM, ProjectActor.DEVELOPER))
 				.members(List.of(new InitialMember(DEVELOPER, Set.of(ProjectActor.DEVELOPER))))
-				.gateApprover(DEVELOPER).build(), ErrorCode.DELIVERABLE_FEATURE_REQUIRED);
+				.gateApprover(ProjectActor.DEVELOPER).build(), ErrorCode.DELIVERABLE_FEATURE_REQUIRED);
 		}
 	}
 
@@ -199,21 +199,29 @@ class ProjectCreationPolicyTest {
 		@Test
 		@DisplayName("폭포수에서는 초대한 PM 아닌 멤버만 지정할 수 있다")
 		void waterfall() {
-			assertPasses(withDeliverable(base()).actors(actors).members(members).gateApprover(OWNER).build());
-			assertError(withDeliverable(base()).actors(actors).members(members).gateApprover(CREATOR).build(),
+			assertPasses(withDeliverable(base()).actors(actors).members(members).gateApprover(ProjectActor.BUSINESS_OWNER).build());
+			assertError(withDeliverable(base()).actors(actors).members(members).gateApprover(ProjectActor.PM).build(),
 				ErrorCode.GATE_APPROVER_CANNOT_BE_PM);
-			assertError(withDeliverable(base()).actors(actors).members(members).gateApprover(DEVELOPER).build(),
-				ErrorCode.GATE_APPROVER_NOT_MEMBER);
+			assertError(withDeliverable(base()).actors(actors).members(members).gateApprover(ProjectActor.DEVELOPER).build(),
+				ErrorCode.ACTOR_NOT_AVAILABLE);
 		}
 
 		@Test
 		@DisplayName("단계가 없는 프로젝트에서는 지정할 수 없다")
 		void noPhases() {
-			assertError(base().phases(List.of()).actors(actors).members(members).gateApprover(OWNER).build(),
+			assertError(base().phases(List.of()).actors(actors).members(members).gateApprover(ProjectActor.BUSINESS_OWNER).build(),
 				ErrorCode.GATE_APPROVER_NOT_AVAILABLE);
 			assertPasses(withDeliverable(base()).methodology(Methodology.NONE).phases(List.of("준비"))
-				.actors(actors).members(members).gateApprover(OWNER).build());
+				.actors(actors).members(members).gateApprover(ProjectActor.BUSINESS_OWNER).build());
 		}
+	}
+
+	@Test
+	void duplicatePermissionChangesAreRejected() {
+		final var change = new org.wonik.coreviaai_be.domain.project.service.command.ActionPermissionChangeCommand(
+			ProjectActor.PM, org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction.PROJECT_SETTINGS,
+			org.wonik.coreviaai_be.domain.project.entity.type.ProjectPermissionScope.ALL);
+		assertError(base().permissions(List.of(change, change)).build(), ErrorCode.DUPLICATE_ACTION_PERMISSION);
 	}
 
 	private static CommandBuilder withDeliverable(final CommandBuilder builder) {
@@ -247,7 +255,8 @@ class ProjectCreationPolicyTest {
 		private Set<ProjectActor> actors = Set.of(ProjectActor.PM);
 		private Set<ProjectFeature> features = Set.of();
 		private List<InitialMember> members = List.of();
-		private Long gateApproverUserId;
+		private ProjectActor gateApproverUserId;
+		private List<org.wonik.coreviaai_be.domain.project.service.command.ActionPermissionChangeCommand> permissions = List.of();
 
 		CommandBuilder period(final LocalDate start, final LocalDate end) {
 			this.startDate = start;
@@ -295,14 +304,19 @@ class ProjectCreationPolicyTest {
 			return this;
 		}
 
-		CommandBuilder gateApprover(final Long value) {
+		CommandBuilder gateApprover(final ProjectActor value) {
 			this.gateApproverUserId = value;
+			return this;
+		}
+
+		CommandBuilder permissions(final List<org.wonik.coreviaai_be.domain.project.service.command.ActionPermissionChangeCommand> value) {
+			this.permissions = value;
 			return this;
 		}
 
 		CreateProjectCommand build() {
 			return new CreateProjectCommand("이름", "ERP-1", startDate, endDate, departmentIds, ProjectVisibility.COMPANY,
-				template, methodology, phases, departmentType, actors, features, members, gateApproverUserId);
+				template, methodology, phases, departmentType, actors, features, members, gateApproverUserId, permissions);
 		}
 	}
 }

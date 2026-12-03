@@ -27,6 +27,8 @@ import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectSettingChangeType;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectActionGate;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectPermissionScope;
+import org.wonik.coreviaai_be.domain.project.repository.ProjectActionPermissionRepository;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectActorAssignmentRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectDepartmentRepository;
@@ -71,6 +73,7 @@ public class ProjectSettingsService {
 	private final ProjectDepartmentRepository departmentRepository;
 	private final DepartmentRepository orgDepartmentRepository;
 	private final ProjectActorAssignmentRepository actorRepository;
+	private final ProjectActionPermissionRepository permissionRepository;
 	private final ProjectFeatureAssignmentRepository featureRepository;
 	private final ProjectMemberRepository memberRepository;
 	private final ProjectPhaseRepository phaseRepository;
@@ -106,7 +109,7 @@ public class ProjectSettingsService {
 		if (command.actors() != null && changeActors(project, command.actors(), actor)) {
 			changed.add(ProjectSettingChangeType.ACTORS);
 		}
-		if (command.gateApproverPresent() && changeGateApprover(project, command.gateApproverUserId(), actor)) {
+		if (command.gateApproverPresent() && changeGateApprover(project, command.gateApproverActor(), actor)) {
 			changed.add(ProjectSettingChangeType.GATE_APPROVER);
 		}
 		if (changed.isEmpty()) {
@@ -208,6 +211,10 @@ public class ProjectSettingsService {
 		if (memberUsesRemovedActor) {
 			throw new CustomException(ErrorCode.ACTOR_HAS_MEMBERS);
 		}
+		if (phaseRepository.findAllByProjectIdOrderByPhaseOrder(project.getId()).stream()
+			.anyMatch(phase -> phase.getGateApproverActor() != null && !actors.contains(phase.getGateApproverActor()))) {
+			throw new CustomException(ErrorCode.ACTOR_HAS_MEMBERS);
+		}
 		final List<String> before = names(current);
 		final List<ProjectActorAssignment> removed = actorRepository.findAllByProjectIdOrderById(project.getId()).stream()
 			.filter(assignment -> !actors.contains(assignment.getActor()))
@@ -232,7 +239,7 @@ public class ProjectSettingsService {
 		}
 	}
 
-	private boolean changeGateApprover(final Project project, final Long userId, final AuditActor actor) {
+	private boolean changeGateApprover(final Project project, final ProjectActor approver, final AuditActor actor) {
 		if (!featureRepository.existsByProjectIdAndFeature(project.getId(), ProjectFeature.DELIVERABLE)) {
 			throw new CustomException(ErrorCode.FEATURE_DISABLED);
 		}
@@ -240,26 +247,25 @@ public class ProjectSettingsService {
 		if (phases.isEmpty()) {
 			throw new CustomException(ErrorCode.GATE_APPROVER_NOT_AVAILABLE);
 		}
-		if (userId != null) {
-			final ProjectMember member = memberRepository.findByProjectIdAndUserId(project.getId(), userId)
-				.orElseThrow(() -> new CustomException(ErrorCode.GATE_APPROVER_NOT_MEMBER));
-			if (member.getActor() == ProjectActor.PM) {
-				throw new CustomException(ErrorCode.GATE_APPROVER_CANNOT_BE_PM);
-			}
-			final User user = userRepository.findById(userId)
-				.orElseThrow(() -> new CustomException(ErrorCode.GATE_APPROVER_NOT_MEMBER));
-			if (!user.isActive()) {
-				throw new CustomException(ErrorCode.GATE_APPROVER_NOT_MEMBER);
-			}
+		if (approver == null) {
+			throw new CustomException(ErrorCode.GATE_APPROVER_REQUIRED);
 		}
-		final boolean unchanged = phases.stream().allMatch(phase -> Objects.equals(phase.getGateApproverUserId(), userId));
-		if (unchanged) {
+		if (approver == ProjectActor.PM) {
+			throw new CustomException(ErrorCode.GATE_APPROVER_CANNOT_BE_PM);
+		}
+		if (!actorRepository.findAllByProjectIdOrderById(project.getId()).stream()
+			.anyMatch(assignment -> assignment.getActor() == approver)
+			|| permissionRepository.findByProjectIdAndActorAndAction(project.getId(), approver, ProjectAction.DELIVERABLE_REVIEW)
+				.map(permission -> permission.getScope() != ProjectPermissionScope.ALL).orElse(true)) {
+			throw new CustomException(ErrorCode.ACTOR_NOT_AVAILABLE);
+		}
+		if (phases.stream().allMatch(phase -> phase.getGateApproverActor() == approver)) {
 			return false;
 		}
-		final Long before = phases.get(0).getGateApproverUserId();
-		phases.forEach(phase -> phase.assignGateApprover(userId));
+		final ProjectActor before = phases.get(0).getGateApproverActor();
+		phases.forEach(phase -> phase.assignGateApproverActor(approver));
 		saveHistory(project.getId(), ProjectSettingChangeType.GATE_APPROVER,
-			approverMap(before), approverMap(userId), actor);
+			approverMap(before), approverMap(approver), actor);
 		return true;
 	}
 
@@ -333,9 +339,9 @@ public class ProjectSettingsService {
 		return values;
 	}
 
-	private static Map<String, Object> approverMap(final Long userId) {
+	private static Map<String, Object> approverMap(final ProjectActor approver) {
 		final Map<String, Object> values = new LinkedHashMap<>();
-		values.put("userId", userId);
+		values.put("actor", approver);
 		return values;
 	}
 
