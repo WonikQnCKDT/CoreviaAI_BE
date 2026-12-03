@@ -140,7 +140,7 @@ public class ProjectCreationService {
 			return command;
 		}
 		// 빈 템플릿은 저장된 기본값과 관계없이 단계를 만들지 않는다(SCRUM-173). 기본값은 관리 화면에서 바뀔 수 있다.
-		final List<String> phases = ProjectTemplate.EMPTY == command.template()
+		final List<String> phases = ProjectTemplate.EMPTY_KEY.equals(command.template())
 			? List.of()
 			: templateService.defaultPhases(command.template());
 		return new CreateProjectCommand(
