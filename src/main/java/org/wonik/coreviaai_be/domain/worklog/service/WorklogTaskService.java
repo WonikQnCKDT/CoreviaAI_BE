@@ -8,6 +8,7 @@ import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
 import org.wonik.coreviaai_be.domain.wbs.policy.WbsTaskAccessPolicy;
 import org.wonik.coreviaai_be.domain.wbs.repository.WbsTaskRepository;
 import org.wonik.coreviaai_be.domain.wbs.service.TaskDetailService;
@@ -46,7 +47,7 @@ public class WorklogTaskService {
         if (projects.getViewer(actor.userId()).getSystemRole() != SystemRole.USER) {
             throw new CustomException(ErrorCode.WBS_TASK_ASSIGNEE_ONLY);
         }
-        final var editor = access.getEditor(actor.userId(), command.projectId(), WbsTaskAccessPolicy.TASK_FEATURES);
+        final var editor = access.getEditor(actor.userId(), command.projectId(), ProjectAction.TASK_EDIT, WbsTaskAccessPolicy.TASK_FEATURES);
         final var task = tasks.findByIdAndProjectId(taskId, command.projectId())
             .orElseThrow(() -> new CustomException(ErrorCode.WBS_TASK_NOT_FOUND));
         editor.requireCanUpdate(task);

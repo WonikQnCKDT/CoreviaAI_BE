@@ -16,6 +16,7 @@ import org.wonik.coreviaai_be.domain.wbs.entity.WbsTask;
 import org.wonik.coreviaai_be.domain.wbs.entity.type.WbsTaskStatus;
 import org.wonik.coreviaai_be.domain.wbs.policy.WbsDependencyCycleValidator;
 import org.wonik.coreviaai_be.domain.wbs.policy.WbsEditor;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
 import org.wonik.coreviaai_be.domain.wbs.policy.WbsTaskAccessPolicy;
 import org.wonik.coreviaai_be.domain.wbs.repository.WbsDependencyRepository;
 import org.wonik.coreviaai_be.domain.wbs.repository.WbsTaskRepository;
@@ -62,7 +63,7 @@ public class TaskDependencyService {
 		final Long taskId,
 		final ReplaceTaskPredecessorsCommand command
 	) {
-		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId);
+		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.WBS_EDIT);
 		final WbsTask successor = getTask(projectId, taskId);
 		editor.requireCanUpdate(successor);
 		final Set<Long> requested = command.predecessorTaskIds();
