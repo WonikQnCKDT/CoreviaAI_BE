@@ -121,6 +121,24 @@ class ProjectSettingsApiIntegrationTest extends ProjectApiTestSupport {
 	}
 
 	@Test
+	@DisplayName("칸반 기능 변경 후에도 쓰기 권한과 비활성 기능 차단이 적용된다")
+	void kanbanWriteAuthorizationFollowsFeatureChanges() throws Exception {
+		final Cookie pm = loginAs(creator);
+		final Cookie member = loginAs(developer);
+		final long projectId = readResponse(create(pm, validCreateBody("SET-GATE"))).get("id").asLong();
+		final String columnsUrl = "/api/projects/" + projectId + "/board/columns";
+		final Map<String, Object> column = body("name", "검토", "statusCategory", "REVIEW", "wipLimit", null);
+		final long version = readResponse(getAs(pm, PROJECTS + "/{id}", projectId)).get("version").asLong();
+		final var disabled = readResponse(patchJson(pm, settings(version, "features", List.of("WBS", "DELIVERABLE")),
+			PROJECTS + "/{id}/settings", projectId));
+		expectError(postJson(columnsUrl, pm, column), ErrorCode.FEATURE_DISABLED);
+		readResponse(patchJson(pm, settings(disabled.get("version").asLong(), "features",
+			List.of("WBS", "KANBAN", "DELIVERABLE")), PROJECTS + "/{id}/settings", projectId));
+		postJson(columnsUrl, pm, column).andExpect(status().isOk());
+		expectError(postJson(columnsUrl, member, column), ErrorCode.PROJECT_PM_ONLY);
+	}
+
+	@Test
 	void incompatibleFeatureAndApproverChangeRollsBackTogether() throws Exception {
 		final Cookie pm = loginAs(creator);
 		final long projectId = readResponse(create(pm, validCreateBody("SET-ATOMIC"))).get("id").asLong();
