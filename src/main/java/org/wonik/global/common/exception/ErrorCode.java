@@ -42,6 +42,8 @@ public enum ErrorCode {
 	FEATURE_NOT_AVAILABLE(400, "선택한 운영 방식에서 사용할 수 없는 기능 모듈입니다"),
 	DELIVERABLE_FEATURE_REQUIRED(400, "산출물·게이트 기능이 꺼져 있으면 게이트 승인자를 지정할 수 없습니다"),
 	TEMPLATE_NOT_FOUND(404, "프로젝트 템플릿을 찾을 수 없습니다"),
+	TEMPLATE_KEY_DUPLICATED(409, "이미 사용 중인 템플릿 키입니다"),
+	INVALID_TEMPLATE_KEY(400, "템플릿 키는 영문 대문자로 시작하는 영문 대문자·숫자·밑줄 2~20자로 입력해 주세요"),
 	INVALID_TEMPLATE_CONFIG(400, "템플릿 기본값을 확인해 주세요. 단계 이름·액터·기능 모듈·필수 산출물이 서로 맞아야 합니다"),
 	EMPTY_TEMPLATE_PHASES_NOT_ALLOWED(400, "빈 템플릿에는 단계를 만들 수 없습니다"),
 	GATE_APPROVER_NOT_AVAILABLE(400, "단계가 없는 운영 방식에서는 게이트 승인자를 지정할 수 없습니다"),

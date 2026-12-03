@@ -43,7 +43,7 @@ class CoreviaExceptionHandlerTest extends ApiIntegrationTestSupport {
 		doThrow(new ObjectOptimisticLockingFailureException(ProjectMember.class, 1L))
 			.when(projectMemberService).changeRole(any(), anyLong(), anyLong(), any());
 
-		expectError(patchJson(cookie, body("actor", "DEVELOPER"), "/api/projects/{id}/members/{userId}/role", 1L, 2L),
+		expectError(patchJson(cookie, body("actors", java.util.List.of("DEVELOPER")), "/api/projects/{id}/members/{userId}/role", 1L, 2L),
 			ErrorCode.CONCURRENT_MODIFICATION);
 	}
 

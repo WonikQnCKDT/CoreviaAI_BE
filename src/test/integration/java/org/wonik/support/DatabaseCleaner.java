@@ -42,6 +42,7 @@ public class DatabaseCleaner {
 		jdbcTemplate.update("DELETE FROM project_setting_histories");
 		jdbcTemplate.update("DELETE FROM project_member_histories");
 		jdbcTemplate.update("DELETE FROM project_phases");
+		jdbcTemplate.update("DELETE FROM project_member_actors");
 		jdbcTemplate.update("DELETE FROM project_members");
 		jdbcTemplate.update("DELETE FROM project_actors");
 		jdbcTemplate.update("DELETE FROM project_departments");

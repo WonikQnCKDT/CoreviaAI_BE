@@ -16,6 +16,7 @@ import org.wonik.coreviaai_be.domain.project.entity.ProjectFeatureAssignment;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
+import org.wonik.coreviaai_be.domain.project.policy.ProjectActionGate;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectActionDefaults;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectActionPolicy;
@@ -46,6 +47,7 @@ import lombok.RequiredArgsConstructor;
 public class ProjectActionPermissionService {
 
 	private final ProjectAccessPolicy accessPolicy;
+	private final ProjectActionGate projectActionGate;
 	private final ProjectActionPolicy actionPolicy;
 	private final ProjectActionPermissionRepository permissionRepository;
 	private final ProjectFeatureAssignmentRepository featureRepository;
@@ -76,6 +78,7 @@ public class ProjectActionPermissionService {
 	@Transactional
 	public void update(final AuditActor actor, final Long projectId, final List<ActionPermissionChangeCommand> changes) {
 		final Project project = accessPolicy.getManagedProjectForUpdate(actor.userId(), projectId);
+		projectActionGate.require(actor.userId(), projectId, ProjectAction.PERMISSION_MANAGE);
 		final Set<ProjectFeature> enabledFeatures = featureRepository.findAllByProjectIdOrderById(projectId).stream()
 			.map(ProjectFeatureAssignment::getFeature)
 			.collect(Collectors.toSet());

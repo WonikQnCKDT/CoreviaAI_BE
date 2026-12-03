@@ -17,6 +17,7 @@ import org.wonik.coreviaai_be.domain.wbs.entity.TaskSnapshot;
 import org.wonik.coreviaai_be.domain.wbs.entity.WbsTask;
 import org.wonik.coreviaai_be.domain.wbs.entity.type.WbsItemSource;
 import org.wonik.coreviaai_be.domain.wbs.policy.WbsEditor;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
 import org.wonik.coreviaai_be.domain.wbs.policy.WbsTaskAccessPolicy;
 import org.wonik.coreviaai_be.domain.wbs.policy.WbsTaskRules;
 import org.wonik.coreviaai_be.domain.wbs.repository.BoardColumnRepository;
@@ -83,7 +84,7 @@ public class WbsTaskService {
 	/** 같은 부모의 맨 뒤에 붙인다. 출처는 MANUAL, 상태는 TODO. */
 	@Transactional
 	public WbsTaskChange create(final AuditActor actor, final Long projectId, final CreateWbsTaskCommand command) {
-		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId);
+		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.WBS_EDIT);
 		final TaskDetails details = command.details();
 		WbsTask parent = null;
 		final Long phaseId;
@@ -135,7 +136,7 @@ public class WbsTaskService {
 		final Long taskId,
 		final UpdateWbsTaskCommand command
 	) {
-		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId);
+		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.WBS_EDIT);
 		final WbsTask task = getTask(projectId, taskId);
 		editor.requireCanUpdate(task);
 		final TaskDetails details = command.details();
@@ -186,7 +187,7 @@ public class WbsTaskService {
 		final Long taskId,
 		final MoveWbsTaskCommand command
 	) {
-		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId);
+		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.WBS_EDIT);
 		editor.requirePm();
 		final WbsTask task = getTask(projectId, taskId);
 		final Long newParentId = command.parentTaskId();
@@ -241,7 +242,7 @@ public class WbsTaskService {
 	 */
 	@Transactional
 	public WbsTaskChange delete(final AuditActor actor, final Long projectId, final Long taskId) {
-		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId);
+		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.WBS_EDIT);
 		editor.requirePm();
 		final WbsTask task = getTask(projectId, taskId);
 		if (taskRepository.existsByParentTaskId(taskId)

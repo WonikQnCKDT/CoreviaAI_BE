@@ -17,13 +17,18 @@ import org.springframework.transaction.annotation.Transactional;
 import org.wonik.coreviaai_be.domain.project.entity.Project;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectActorAssignment;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectMember;
+import org.wonik.coreviaai_be.domain.project.entity.ProjectMemberActor;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectMemberHistory;
 import org.wonik.coreviaai_be.domain.project.entity.type.MemberChangeType;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
+import org.wonik.coreviaai_be.domain.project.policy.ProjectActionGate;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
+import org.wonik.coreviaai_be.domain.project.policy.ProjectMemberActors;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectMemberPolicy;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectActorAssignmentRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberHistoryRepository;
+import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberActorRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectPhaseRepository;
 import org.wonik.coreviaai_be.domain.project.service.command.InitialMember;
@@ -60,9 +65,11 @@ import lombok.RequiredArgsConstructor;
 public class ProjectMemberService {
 
 	private final ProjectAccessPolicy accessPolicy;
+	private final ProjectActionGate projectActionGate;
 	private final ProjectMemberPolicy memberPolicy;
 	private final ProjectActorAssignmentRepository actorAssignmentRepository;
 	private final ProjectMemberRepository memberRepository;
+	private final ProjectMemberActorRepository memberActorRepository;
 	private final ProjectMemberHistoryRepository historyRepository;
 	private final ProjectPhaseRepository phaseRepository;
 	private final UserRepository userRepository;
@@ -86,10 +93,12 @@ public class ProjectMemberService {
 		final Set<Long> userIds = members.items().stream().map(ProjectMember::getUserId).collect(Collectors.toSet());
 		final Map<Long, String> userNames = userNamesOf(userIds);
 		final Map<Long, Long> taskCounts = assignedTaskCounts(projectId, userIds);
+		final Map<Long, List<ProjectActor>> actorsByMember = actorsOf(members.items());
 		return members.map(member -> new ProjectMemberResult(
 			member,
 			userNames.get(member.getUserId()),
-			taskCounts.getOrDefault(member.getUserId(), 0L)
+			taskCounts.getOrDefault(member.getUserId(), 0L),
+			actorsByMember.get(member.getId())
 		));
 	}
 
@@ -127,6 +136,7 @@ public class ProjectMemberService {
 	@Transactional
 	public List<ProjectMemberResult> invite(final AuditActor actor, final Long projectId, final List<InitialMember> members) {
 		final Project project = accessPolicy.getManagedProject(actor.userId(), projectId);
+		projectActionGate.require(actor.userId(), projectId, ProjectAction.MEMBER_MANAGE);
 		final Set<Long> userIds = members.stream().map(InitialMember::userId).collect(Collectors.toSet());
 		final List<Long> alreadyMembers = memberRepository.findAllByProjectIdAndUserIdIn(projectId, userIds).stream()
 			.map(ProjectMember::getUserId)
@@ -134,11 +144,13 @@ public class ProjectMemberService {
 		memberPolicy.validateInvite(assignedActorsOf(projectId), members, alreadyMembers);
 		requireInvitableUsers(userIds);
 
-		final List<ProjectMember> invited = members.stream()
+		final Map<Long, Set<ProjectActor>> actorsByUserId = members.stream()
+			.collect(Collectors.toMap(InitialMember::userId, member -> Set.copyOf(member.actors())));
+		final List<ProjectMember> invited = saveNewMembers(members.stream()
 			.sorted(Comparator.comparing(InitialMember::userId))
-			.map(member -> ProjectMember.of(projectId, member.userId(), member.actor()))
-			.toList();
-		saveNewMembers(invited);
+			.map(member -> ProjectMember.of(projectId, member.userId(), ProjectMemberActors.primaryOf(member.actors())))
+			.toList());
+		memberActorRepository.saveAll(actorRows(invited, actorsByUserId));
 		historyRepository.saveAll(invited.stream()
 			.map(member -> history(project, member.getUserId(), MemberChangeType.INVITED, null, member.getActor(), actor))
 			.toList());
@@ -152,7 +164,8 @@ public class ProjectMemberService {
 
 		final Map<Long, String> userNames = userNamesOf(userIds);
 		return invited.stream()
-			.map(member -> new ProjectMemberResult(member, userNames.get(member.getUserId()), 0L))
+			.map(member -> new ProjectMemberResult(member, userNames.get(member.getUserId()), 0L,
+				sortedActors(actorsByUserId.get(member.getUserId()))))
 			.toList();
 	}
 
@@ -165,29 +178,35 @@ public class ProjectMemberService {
 		final AuditActor actor,
 		final Long projectId,
 		final Long userId,
-		final ProjectActor newRole
+		final Set<ProjectActor> newActors
 	) {
 		final Project project = accessPolicy.getManagedProjectForUpdate(actor.userId(), projectId);
+		projectActionGate.require(actor.userId(), projectId, ProjectAction.MEMBER_MANAGE);
 		final ProjectMember member = getMember(projectId, userId);
-		final ProjectActor before = member.getActor();
-		if (before == newRole) {
+		final Set<ProjectActor> currentActors = Set.copyOf(currentActorsOf(member));
+		if (currentActors.equals(newActors)) {
 			return memberResult(member);
 		}
-		final boolean becomesPm = newRole == ProjectActor.PM;
+		final boolean becomesPm = newActors.contains(ProjectActor.PM);
 		memberPolicy.validateRoleChange(
 			assignedActorsOf(projectId),
-			member,
-			newRole,
+			currentActors,
+			newActors,
 			memberRepository.countByProjectIdAndActor(projectId, ProjectActor.PM),
 			becomesPm && userRepository.findById(userId).map(User::isActive).orElse(false),
 			becomesPm && phaseRepository.existsByProjectIdAndGateApproverUserId(projectId, userId)
 		);
-
-		member.changeActor(newRole);
-		final MemberChangeType changeType = changeTypeOf(before, newRole);
-		historyRepository.save(history(project, userId, changeType, before, newRole, actor));
+		final ProjectActor before = member.getActor();
+		final ProjectActor after = ProjectMemberActors.primaryOf(newActors);
+		member.changeActor(after);
+		replaceActorRows(member, currentActors, newActors);
+		final MemberChangeType changeType = changeTypeOf(currentActors.contains(ProjectActor.PM), becomesPm);
+		historyRepository.save(history(project, userId, changeType, before, after, actor));
 		auditLogger.record(actor, auditActionOf(changeType), AuditTargetType.PROJECT, projectId,
-			AuditChanges.create().value("userId", userId).change("actor", before, newRole));
+			AuditChanges.create()
+				.value("userId", userId)
+				.change("actors", sortedActors(currentActors), sortedActors(newActors))
+				.change("actor", before, after));
 		return memberResult(member);
 	}
 
@@ -195,6 +214,7 @@ public class ProjectMemberService {
 	@Transactional
 	public void remove(final AuditActor actor, final Long projectId, final Long userId) {
 		final Project project = accessPolicy.getManagedProjectForUpdate(actor.userId(), projectId);
+		projectActionGate.require(actor.userId(), projectId, ProjectAction.MEMBER_MANAGE);
 		final ProjectMember member = getMember(projectId, userId);
 		memberPolicy.validateRemoval(
 			member,
@@ -210,10 +230,21 @@ public class ProjectMemberService {
 		if (!assignedTasks.isEmpty()) {
 			throw new CustomException(ErrorCode.MEMBER_HAS_ASSIGNED_TASKS, assignedTasks);
 		}
+		memberActorRepository.deleteAll(memberActorRepository.findAllByProjectMemberIdIn(List.of(member.getId())));
 		memberRepository.delete(member);
 		historyRepository.save(history(project, userId, MemberChangeType.REMOVED, member.getActor(), null, actor));
 		auditLogger.record(actor, AuditAction.PROJECT_MEMBER_REMOVED, AuditTargetType.PROJECT, projectId,
 			AuditChanges.create().value("userId", userId).value("actor", member.getActor()));
+	}
+
+	private static MemberChangeType changeTypeOf(final boolean wasPm, final boolean becomesPm) {
+		if (becomesPm && !wasPm) {
+			return MemberChangeType.PM_ADDED;
+		}
+		if (wasPm && !becomesPm) {
+			return MemberChangeType.PM_RELEASED;
+		}
+		return MemberChangeType.ROLE_CHANGED;
 	}
 
 	private static MemberChangeType changeTypeOf(final ProjectActor before, final ProjectActor after) {
@@ -288,12 +319,59 @@ public class ProjectMemberService {
 			));
 	}
 
+	private Map<Long, List<ProjectActor>> actorsOf(final Collection<ProjectMember> members) {
+		if (members.isEmpty()) {
+			return Map.of();
+		}
+		final Map<Long, List<ProjectActor>> rows = memberActorRepository
+			.findAllByProjectMemberIdIn(members.stream().map(ProjectMember::getId).toList())
+			.stream()
+			.collect(Collectors.groupingBy(
+				ProjectMemberActor::getProjectMemberId,
+				Collectors.mapping(ProjectMemberActor::getActor, Collectors.toList())));
+		return members.stream().collect(Collectors.toMap(
+			ProjectMember::getId,
+			member -> sortedActors(rows.getOrDefault(member.getId(), List.of(member.getActor())))));
+	}
+
+	private List<ProjectActor> currentActorsOf(final ProjectMember member) {
+		return actorsOf(List.of(member)).get(member.getId());
+	}
+
+	static List<ProjectActor> sortedActors(final Collection<ProjectActor> actors) {
+		return actors.stream().sorted().toList();
+	}
+
+	static List<ProjectMemberActor> actorRows(
+		final Collection<ProjectMember> savedMembers,
+		final Map<Long, Set<ProjectActor>> actorsByUserId
+	) {
+		return savedMembers.stream()
+			.flatMap(member -> actorsByUserId.get(member.getUserId()).stream()
+				.map(actor -> ProjectMemberActor.of(member.getId(), actor)))
+			.toList();
+	}
+
+	private void replaceActorRows(
+		final ProjectMember member,
+		final Set<ProjectActor> before,
+		final Set<ProjectActor> after
+	) {
+		memberActorRepository.deleteAll(memberActorRepository.findAllByProjectMemberIdIn(List.of(member.getId())).stream()
+			.filter(row -> !after.contains(row.getActor()))
+			.toList());
+		memberActorRepository.saveAll(after.stream()
+			.filter(actor -> !before.contains(actor))
+			.map(actor -> ProjectMemberActor.of(member.getId(), actor))
+			.toList());
+	}
+
 	private ProjectMemberResult memberResult(final ProjectMember member) {
 		final Long userId = member.getUserId();
 		return new ProjectMemberResult(
 			member,
 			userNamesOf(Set.of(userId)).get(userId),
-			taskRepository.countByProjectIdAndAssigneeUserId(member.getProjectId(), userId)
+			taskRepository.countByProjectIdAndAssigneeUserId(member.getProjectId(), userId), sortedActors(currentActorsOf(member))
 		);
 	}
 
@@ -303,9 +381,9 @@ public class ProjectMemberService {
 	}
 
 	/** 사전 확인과 저장 사이에 같은 사용자가 먼저 초대되면 UNIQUE(project_id, user_id) 위반을 중복 오류로 바꾼다. */
-	private void saveNewMembers(final List<ProjectMember> members) {
+	private List<ProjectMember> saveNewMembers(final List<ProjectMember> members) {
 		try {
-			memberRepository.saveAllAndFlush(members);
+			return memberRepository.saveAllAndFlush(members);
 		} catch (final DataIntegrityViolationException e) {
 			throw new CustomException(ErrorCode.ALREADY_PROJECT_MEMBER, e);
 		}
