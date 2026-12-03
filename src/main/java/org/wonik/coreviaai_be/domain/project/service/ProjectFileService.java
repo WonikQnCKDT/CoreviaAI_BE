@@ -12,6 +12,8 @@ import org.springframework.web.multipart.MultipartFile;
 import org.wonik.coreviaai_be.domain.project.dto.response.ProjectFileResponse;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectFile;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
+import org.wonik.coreviaai_be.domain.project.policy.ProjectActionGate;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectFeatureAssignmentRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectFileRepository;
@@ -47,6 +49,7 @@ public class ProjectFileService {
 	private static final int CONTENT_TYPE_MAX_LENGTH = 100;
 
 	private final ProjectAccessPolicy accessPolicy;
+	private final ProjectActionGate projectActionGate;
 	private final ProjectMemberRepository memberRepository;
 	private final ProjectFeatureAssignmentRepository featureRepository;
 	private final ProjectFileRepository fileRepository;
@@ -56,6 +59,7 @@ public class ProjectFileService {
 
 	@Transactional
 	public ProjectFileResponse upload(final AuditActor actor, final Long projectId, final MultipartFile file) {
+		projectActionGate.require(actor.userId(), projectId, ProjectAction.FILE_UPLOAD);
 		requireAccess(actor.userId(), projectId);
 		if (file.isEmpty()) {
 			throw new CustomException(ErrorCode.PROJECT_FILE_EMPTY);
@@ -111,6 +115,7 @@ public class ProjectFileService {
 
 	@Transactional
 	public void delete(final AuditActor actor, final Long projectId, final Long fileId) {
+		projectActionGate.require(actor.userId(), projectId, ProjectAction.FILE_UPLOAD);
 		requireAccess(actor.userId(), projectId);
 		final ProjectFile file = findFile(projectId, fileId);
 		if (!file.getUploadedBy().equals(actor.userId()) && !accessPolicy.isPm(actor.userId(), projectId)) {
