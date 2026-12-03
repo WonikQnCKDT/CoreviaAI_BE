@@ -148,7 +148,7 @@ class MilestoneApiIntegrationTest extends ProjectApiTestSupport {
 
 		final Map<String, Object> noWbs = validCreateBody("NOWBS-2026");
 		noWbs.put("features", List.of("KANBAN"));
-		noWbs.put("gateApproverUserId", null);
+		noWbs.put("gateApproverActor", null);
 		final long noWbsId = createProject(noWbs);
 		expectError(getAs(pm, MILESTONES, noWbsId), ErrorCode.FEATURE_DISABLED);
 		expectError(postJson(MILESTONES.replace("{projectId}", String.valueOf(noWbsId)), pm,

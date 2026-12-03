@@ -6,10 +6,13 @@ import java.util.Set;
 
 import org.springframework.stereotype.Component;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectPermissionScope;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectTemplate;
 import org.wonik.coreviaai_be.domain.project.service.command.CreateProjectCommand;
 import org.wonik.coreviaai_be.domain.project.service.command.InitialMember;
+import org.wonik.coreviaai_be.domain.project.service.command.ActionPermissionChangeCommand;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
 
@@ -21,6 +24,7 @@ import org.wonik.global.common.exception.ErrorCode;
  */
 @Component
 public class ProjectCreationPolicy {
+	private final ProjectActionPolicy actionPolicy = new ProjectActionPolicy();
 
 	/** @param creatorUserId 생성자. PM으로 자동 등록되므로 초대 멤버·게이트 승인자가 될 수 없다 */
 	public void validate(final CreateProjectCommand command, final Long creatorUserId) {
@@ -31,7 +35,8 @@ public class ProjectCreationPolicy {
 		validateActors(command);
 		validateFeatures(command);
 		validateMembers(command, creatorUserId);
-		validateGateApprover(command, creatorUserId);
+		validatePermissions(command);
+		validateGateApprover(command);
 	}
 
 	/** 기간은 생성 후 입력할 수 있어 비어 있어도 된다. 둘 다 있을 때만 순서를 본다(시작일 = 종료일 허용). */
@@ -82,7 +87,7 @@ public class ProjectCreationPolicy {
 
 	/**
 	 * 비활성 모듈(Git·캘린더)과 기능 의존성(산출물·게이트는 단계 필요)을 검증한다(FR-PRJ-06).
-	 * 게이트 승인자는 선택이다. 지정할 때만 산출물 기능과 PM이 아닌 멤버인지 본다.
+	 * 산출물·게이트 기능이 활성화되면 승인 권한이 있는 액터를 지정한다.
 	 */
 	private void validateFeatures(final CreateProjectCommand command) {
 		final boolean hasPhases = !command.phases().isEmpty();
@@ -108,10 +113,13 @@ public class ProjectCreationPolicy {
 		}
 	}
 
-	/** 게이트 승인자는 단계가 하나 이상일 때만, PM(생성자)이 아닌 초대 멤버 중에서 지정한다(FR-PRJ-01 ⑥, FR-PRJ-05). */
-	private void validateGateApprover(final CreateProjectCommand command, final Long creatorUserId) {
-		final Long approverId = command.gateApproverUserId();
-		if (approverId == null) {
+	/** 게이트 승인 액터는 프로젝트에 지정되어야 하며 승인 권한이 있어야 한다. */
+	private void validateGateApprover(final CreateProjectCommand command) {
+		final ProjectActor approver = command.gateApproverActor();
+		if (approver == null) {
+			if (command.features().contains(ProjectFeature.DELIVERABLE)) {
+				throw new CustomException(ErrorCode.GATE_APPROVER_REQUIRED);
+			}
 			return;
 		}
 		if (command.phases().isEmpty()) {
@@ -120,13 +128,28 @@ public class ProjectCreationPolicy {
 		if (!command.features().contains(ProjectFeature.DELIVERABLE)) {
 			throw new CustomException(ErrorCode.DELIVERABLE_FEATURE_REQUIRED);
 		}
-		if (Objects.equals(approverId, creatorUserId)) {
+		if (approver == ProjectActor.PM) {
 			throw new CustomException(ErrorCode.GATE_APPROVER_CANNOT_BE_PM);
 		}
-		final boolean invited = command.members().stream()
-			.anyMatch(member -> Objects.equals(member.userId(), approverId));
-		if (!invited) {
-			throw new CustomException(ErrorCode.GATE_APPROVER_NOT_MEMBER);
+		final ProjectPermissionScope review = command.permissions().stream()
+			.filter(change -> change.actor() == approver && change.action() == ProjectAction.DELIVERABLE_REVIEW)
+			.map(ActionPermissionChangeCommand::scope).findFirst()
+			.orElseGet(() -> ProjectActionDefaults.scopeOf(approver, ProjectAction.DELIVERABLE_REVIEW));
+		if (!command.actors().contains(approver) || review != ProjectPermissionScope.ALL) {
+			throw new CustomException(ErrorCode.ACTOR_NOT_AVAILABLE);
+		}
+	}
+
+	private void validatePermissions(final CreateProjectCommand command) {
+		final Set<String> seen = new HashSet<>();
+		for (final ActionPermissionChangeCommand change : command.permissions()) {
+			if (!seen.add(change.actor() + ":" + change.action())) {
+				throw new CustomException(ErrorCode.DUPLICATE_ACTION_PERMISSION);
+			}
+			if (!command.actors().contains(change.actor())) {
+				throw new CustomException(ErrorCode.ACTOR_NOT_AVAILABLE);
+			}
+			actionPolicy.validateChange(change.action(), change.actor(), change.scope(), command.features());
 		}
 	}
 }
