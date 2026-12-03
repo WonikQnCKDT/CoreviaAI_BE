@@ -20,6 +20,7 @@ import org.wonik.coreviaai_be.domain.wbs.entity.MilestoneTask;
 import org.wonik.coreviaai_be.domain.wbs.entity.type.WbsItemSource;
 import org.wonik.coreviaai_be.domain.wbs.entity.type.WbsTaskStatus;
 import org.wonik.coreviaai_be.domain.wbs.policy.WbsEditor;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
 import org.wonik.coreviaai_be.domain.wbs.policy.WbsTaskAccessPolicy;
 import org.wonik.coreviaai_be.domain.wbs.repository.MilestoneRepository;
 import org.wonik.coreviaai_be.domain.wbs.repository.MilestoneTaskRepository;
@@ -78,7 +79,7 @@ public class MilestoneService {
 
 	@Transactional
 	public MilestoneView create(final AuditActor actor, final Long projectId, final CreateMilestoneCommand command) {
-		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId);
+		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.MILESTONE_EDIT);
 		editor.requirePm();
 		validateTargetDate(editor.project(), command.targetDate());
 		validateTasks(projectId, command.taskIds());
@@ -104,7 +105,7 @@ public class MilestoneService {
 		final Long milestoneId,
 		final UpdateMilestoneCommand command
 	) {
-		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId);
+		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.MILESTONE_EDIT);
 		editor.requirePm();
 		final Milestone milestone = getMilestone(projectId, milestoneId);
 		if (milestone.hasSameDetails(command.name(), command.targetDate())) {
@@ -129,7 +130,7 @@ public class MilestoneService {
 		final Long milestoneId,
 		final ReplaceMilestoneTasksCommand command
 	) {
-		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId);
+		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.MILESTONE_EDIT);
 		editor.requirePm();
 		final Milestone milestone = getMilestone(projectId, milestoneId);
 		final Set<Long> current = milestoneTaskRepository.findAllByMilestoneId(milestoneId).stream()
@@ -161,7 +162,7 @@ public class MilestoneService {
 	 */
 	@Transactional
 	public void delete(final AuditActor actor, final Long projectId, final Long milestoneId) {
-		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId);
+		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.MILESTONE_EDIT);
 		editor.requirePm();
 		final Milestone milestone = getMilestone(projectId, milestoneId);
 

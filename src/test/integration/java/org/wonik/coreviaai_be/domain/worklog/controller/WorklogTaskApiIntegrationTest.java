@@ -62,7 +62,7 @@ class WorklogTaskApiIntegrationTest extends ProjectApiTestSupport {
         var request = body("projectId", project, "content", "attempt", "progress", 50,
             "spentMinutes", 30, "completed", false, "taskVersion", 999, "version", 0);
         expectError(putJson(owner, request, "/api/me/worklogs/2026-12-01/tasks/{id}", task), ErrorCode.CONCURRENT_MODIFICATION);
-        expectError(putJson(loginAs(outsider), request, "/api/me/worklogs/2026-12-01/tasks/{id}", task), ErrorCode.WBS_TASK_ASSIGNEE_ONLY);
+        expectError(putJson(loginAs(outsider), request, "/api/me/worklogs/2026-12-01/tasks/{id}", task), ErrorCode.PROJECT_ACTION_FORBIDDEN);
         assertThat(jdbcTemplate.queryForObject("select count(*) from worklog_tasks", Integer.class)).isZero();
         assertThat(jdbcTemplate.queryForObject("select count(*) from worklogs", Integer.class)).isZero();
         request.put("spentMinutes", 1441);
