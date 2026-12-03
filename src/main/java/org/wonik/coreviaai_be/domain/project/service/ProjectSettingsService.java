@@ -21,7 +21,6 @@ import org.wonik.coreviaai_be.domain.project.entity.ProjectFeatureAssignment;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectMember;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectPhase;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectSettingHistory;
-import org.wonik.coreviaai_be.domain.project.entity.type.Methodology;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectSettingChangeType;
@@ -33,6 +32,7 @@ import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectActorAssignmentRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectDepartmentRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectFeatureAssignmentRepository;
+import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberActorRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectPhaseRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectSettingHistoryRepository;
@@ -76,6 +76,7 @@ public class ProjectSettingsService {
 	private final ProjectActionPermissionRepository permissionRepository;
 	private final ProjectFeatureAssignmentRepository featureRepository;
 	private final ProjectMemberRepository memberRepository;
+	private final ProjectMemberActorRepository memberActorRepository;
 	private final ProjectPhaseRepository phaseRepository;
 	private final ProjectSettingHistoryRepository historyRepository;
 	private final WbsTaskRepository taskRepository;
@@ -87,7 +88,7 @@ public class ProjectSettingsService {
 
 	@Transactional
 	public void update(final AuditActor actor, final Long projectId, final UpdateProjectSettingsCommand command) {
-		if (command.basicInfo() == null && command.methodology() == null && command.actors() == null
+		if (command.basicInfo() == null && command.actors() == null
 			&& command.features() == null && !command.gateApproverPresent()) {
 			throw new CustomException(ErrorCode.INVALID_PROJECT_SETTINGS);
 		}
@@ -104,9 +105,6 @@ public class ProjectSettingsService {
 		}
 		if (command.basicInfo() != null && changeBasicInfo(project, command.basicInfo(), actor)) {
 			changed.add(ProjectSettingChangeType.BASIC_INFO);
-		}
-		if (command.methodology() != null && changeMethodology(project, command.methodology(), actor)) {
-			changed.add(ProjectSettingChangeType.METHODOLOGY);
 		}
 		if (command.actors() != null && changeActors(project, command.actors(), actor)) {
 			changed.add(ProjectSettingChangeType.ACTORS);
@@ -181,23 +179,6 @@ public class ProjectSettingsService {
 		return true;
 	}
 
-	private boolean changeMethodology(final Project project, final Methodology methodology, final AuditActor actor) {
-		if (project.getMethodology() == methodology) {
-			return false;
-		}
-		if (!methodology.isEnabled()) {
-			throw new CustomException(ErrorCode.METHODOLOGY_NOT_AVAILABLE);
-		}
-		if (taskRepository.countByProjectId(project.getId()) > 0) {
-			throw new CustomException(ErrorCode.METHODOLOGY_CHANGE_NOT_ALLOWED);
-		}
-		final String before = project.getMethodology().name();
-		project.changeMethodology(methodology);
-		saveHistory(project.getId(), ProjectSettingChangeType.METHODOLOGY,
-			Map.of("methodology", before), Map.of("methodology", methodology.name()), actor);
-		return true;
-	}
-
 	private boolean changeActors(final Project project, final Set<ProjectActor> actors, final AuditActor actor) {
 		if (!actors.contains(ProjectActor.PM)) {
 			throw new CustomException(ErrorCode.PM_ACTOR_REQUIRED);
@@ -213,8 +194,12 @@ public class ProjectSettingsService {
 		if (current.equals(actors)) {
 			return false;
 		}
-		final boolean memberUsesRemovedActor = memberRepository.findAllByProjectIdOrderById(project.getId()).stream()
-			.anyMatch(member -> !actors.contains(member.getActor()));
+		final List<ProjectMember> members = memberRepository.findAllByProjectIdOrderById(project.getId());
+		final boolean memberUsesRemovedActor = members.stream()
+			.anyMatch(member -> !actors.contains(member.getActor()))
+			|| memberActorRepository.findAllByProjectMemberIdIn(members.stream().map(ProjectMember::getId).toList())
+				.stream()
+				.anyMatch(memberActor -> !actors.contains(memberActor.getActor()));
 		if (memberUsesRemovedActor) {
 			throw new CustomException(ErrorCode.ACTOR_HAS_MEMBERS);
 		}
