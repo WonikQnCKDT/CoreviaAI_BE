@@ -106,7 +106,7 @@ class ProjectTemplateApiIntegrationTest extends ProjectApiTestSupport {
 			"departmentType", "SW",
 			"phases", List.of("분석", "설계", "개발", "테스트", "이행"),
 			"actors", List.of("PM", "BUSINESS_OWNER", "DEVELOPER", "QA"),
-			"features", List.of("WBS", "KANBAN", "BOARD", "MEETING", "DELIVERABLE", "ISSUE", "FILE"),
+			"features", List.of("WBS", "KANBAN", "BOARD", "MEETING", "DELIVERABLE", "ISSUE", "FILE", "NOTE"),
 			"requiredDeliverables", List.of()
 		);
 	}

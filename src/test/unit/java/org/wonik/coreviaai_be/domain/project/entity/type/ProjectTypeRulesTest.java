@@ -27,6 +27,8 @@ class ProjectTypeRulesTest {
 		assertThat(ProjectFeature.DELIVERABLE.selectableFor(true)).isTrue();
 		assertThat(ProjectFeature.DELIVERABLE.selectableFor(false)).isFalse();
 		assertThat(ProjectFeature.GIT.selectableFor(true)).isFalse();
+		assertThat(ProjectFeature.CALENDAR.selectableFor(true)).isFalse();
+		assertThat(ProjectFeature.NOTE.selectableFor(false)).isTrue();
 		assertThat(ProjectFeature.KANBAN.selectableFor(false)).isTrue();
 	}
 

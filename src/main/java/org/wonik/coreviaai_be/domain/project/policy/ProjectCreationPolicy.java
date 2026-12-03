@@ -80,7 +80,10 @@ public class ProjectCreationPolicy {
 		}
 	}
 
-	/** 비활성 모듈(Git 연동 등)과 단계가 필요한 모듈(산출물·게이트)의 구성을 검증한다. */
+	/**
+	 * 비활성 모듈(Git·캘린더)과 기능 의존성(산출물·게이트는 단계 필요)을 검증한다(FR-PRJ-06).
+	 * 게이트 승인자는 선택이다. 지정할 때만 산출물 기능과 PM이 아닌 멤버인지 본다.
+	 */
 	private void validateFeatures(final CreateProjectCommand command) {
 		final boolean hasPhases = !command.phases().isEmpty();
 		for (final ProjectFeature feature : command.features()) {
@@ -112,6 +115,9 @@ public class ProjectCreationPolicy {
 		}
 		if (command.phases().isEmpty()) {
 			throw new CustomException(ErrorCode.GATE_APPROVER_NOT_AVAILABLE);
+		}
+		if (!command.features().contains(ProjectFeature.DELIVERABLE)) {
+			throw new CustomException(ErrorCode.DELIVERABLE_FEATURE_REQUIRED);
 		}
 		if (Objects.equals(approverId, creatorUserId)) {
 			throw new CustomException(ErrorCode.GATE_APPROVER_CANNOT_BE_PM);
