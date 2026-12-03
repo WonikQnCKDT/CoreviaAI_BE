@@ -8,7 +8,6 @@ import org.wonik.coreviaai_be.domain.project.entity.type.DepartmentType;
 import org.wonik.coreviaai_be.domain.project.entity.type.Methodology;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
-import org.wonik.coreviaai_be.domain.project.entity.type.ProjectTemplate;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectVisibility;
 
 /**
@@ -28,7 +27,7 @@ public record CreateProjectCommand(
 	LocalDate endDate,
 	List<Long> departmentIds,
 	ProjectVisibility visibility,
-	ProjectTemplate template,
+	String template,
 	Methodology methodology,
 	List<String> phases,
 	DepartmentType departmentType,

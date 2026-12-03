@@ -61,7 +61,7 @@ public class ProjectCreationPolicy {
 	 * 단계를 생략한 빈 템플릿 생성은 ProjectCreationService가 단계 없이 처리한다.
 	 */
 	private void validateTemplatePhases(final CreateProjectCommand command) {
-		if (command.template() == ProjectTemplate.EMPTY && !command.phases().isEmpty()) {
+		if (ProjectTemplate.EMPTY_KEY.equals(command.template()) && !command.phases().isEmpty()) {
 			throw new CustomException(ErrorCode.EMPTY_TEMPLATE_PHASES_NOT_ALLOWED);
 		}
 	}
