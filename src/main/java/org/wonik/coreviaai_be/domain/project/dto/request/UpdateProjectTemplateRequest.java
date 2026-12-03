@@ -7,7 +7,6 @@ import org.wonik.coreviaai_be.domain.project.entity.type.DepartmentType;
 import org.wonik.coreviaai_be.domain.project.entity.type.Methodology;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
-import org.wonik.coreviaai_be.domain.project.entity.type.ProjectTemplate;
 import org.wonik.coreviaai_be.domain.project.service.command.UpdateProjectTemplateCommand;
 import org.wonik.coreviaai_be.domain.project.service.result.TemplateDefaults.RequiredDeliverable;
 
@@ -49,7 +48,7 @@ public record UpdateProjectTemplateRequest(
 	List<@NotNull(message = "필수 산출물 값을 확인해 주세요") @Valid RequiredDeliverableRequest> requiredDeliverables
 ) {
 
-	public UpdateProjectTemplateCommand toCommand(final ProjectTemplate templateKey) {
+	public UpdateProjectTemplateCommand toCommand(final String templateKey) {
 		return new UpdateProjectTemplateCommand(
 			templateKey,
 			version,

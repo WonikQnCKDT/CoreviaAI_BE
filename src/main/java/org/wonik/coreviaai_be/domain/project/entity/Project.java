@@ -7,7 +7,6 @@ import org.hibernate.type.SqlTypes;
 import org.wonik.coreviaai_be.domain.project.entity.type.DepartmentType;
 import org.wonik.coreviaai_be.domain.project.entity.type.Methodology;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectStatus;
-import org.wonik.coreviaai_be.domain.project.entity.type.ProjectTemplate;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectVisibility;
 import org.wonik.global.common.entity.BaseTimeEntity;
 
@@ -59,10 +58,8 @@ public class Project extends BaseTimeEntity {
 	@Column(name = "visibility", nullable = false, length = 20)
 	private ProjectVisibility visibility;
 
-	@Enumerated(EnumType.STRING)
-	@JdbcTypeCode(SqlTypes.VARCHAR)
-	@Column(name = "template", nullable = false, length = 20)
-	private ProjectTemplate template;
+		@Column(name = "template", nullable = false, length = 20)
+	private String template;
 
 	@Enumerated(EnumType.STRING)
 	@JdbcTypeCode(SqlTypes.VARCHAR)
@@ -92,7 +89,7 @@ public class Project extends BaseTimeEntity {
 		final LocalDate startDate,
 		final LocalDate endDate,
 		final ProjectVisibility visibility,
-		final ProjectTemplate template,
+		final String template,
 		final Methodology methodology,
 		final DepartmentType departmentType,
 		final Long creatorUserId
@@ -116,7 +113,7 @@ public class Project extends BaseTimeEntity {
 		final LocalDate startDate,
 		final LocalDate endDate,
 		final ProjectVisibility visibility,
-		final ProjectTemplate template,
+		final String template,
 		final Methodology methodology,
 		final DepartmentType departmentType,
 		final Long creatorUserId
