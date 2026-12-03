@@ -19,6 +19,7 @@ import lombok.Getter;
  */
 @Getter
 public enum ProjectTemplate {
+
 	EMPTY(
 		Methodology.NONE,
 		List.of(),
@@ -33,6 +34,9 @@ public enum ProjectTemplate {
 		EnumSet.of(ProjectFeature.WBS, ProjectFeature.KANBAN, ProjectFeature.BOARD, ProjectFeature.MEETING,
 			ProjectFeature.DELIVERABLE, ProjectFeature.ISSUE, ProjectFeature.FILE)
 	);
+
+	/** 빈 템플릿 키. 단계 생성 금지 규칙(SCRUM-173)에서 기준으로 쓴다. */
+	public static final String EMPTY_KEY = "EMPTY";
 
 	private final Methodology defaultMethodology;
 	private final List<String> defaultPhases;

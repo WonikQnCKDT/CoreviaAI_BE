@@ -9,7 +9,6 @@ import org.wonik.coreviaai_be.domain.project.entity.type.DepartmentType;
 import org.wonik.coreviaai_be.domain.project.entity.type.Methodology;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
-import org.wonik.coreviaai_be.domain.project.entity.type.ProjectTemplate;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectVisibility;
 import org.wonik.coreviaai_be.domain.project.service.command.CreateProjectCommand;
 
@@ -47,7 +46,7 @@ public record CreateProjectRequest(
 	ProjectVisibility visibility,
 
 	@NotNull(message = "템플릿을 선택해 주세요")
-	ProjectTemplate template,
+	String template,
 
 	@NotNull(message = "운영 방식을 선택해 주세요")
 	Methodology methodology,
