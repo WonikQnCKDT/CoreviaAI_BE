@@ -59,38 +59,38 @@ class ProjectMemberPolicyTest {
 		@Test
 		@DisplayName("일반 역할끼리는 지정 액터 안에서 바꿀 수 있고, 지정하지 않은 액터는 고를 수 없다")
 		void ordinary() {
-			assertThatCode(() -> policy.validateRoleChange(ASSIGNED, developerMember, ProjectActor.BUSINESS_OWNER, 1, true, false))
+			assertThatCode(() -> policy.validateRoleChange(ASSIGNED, Set.of(ProjectActor.DEVELOPER), Set.of(ProjectActor.BUSINESS_OWNER), 1, true, false))
 				.doesNotThrowAnyException();
-			assertError(() -> policy.validateRoleChange(ASSIGNED, developerMember, ProjectActor.QA, 1, true, false),
+			assertError(() -> policy.validateRoleChange(ASSIGNED, Set.of(ProjectActor.DEVELOPER), Set.of(ProjectActor.QA), 1, true, false),
 				ErrorCode.MEMBER_ACTOR_NOT_ASSIGNED);
 		}
 
 		@Test
 		@DisplayName("PM 추가: 활성 멤버만, 게이트 승인자는 PM이 될 수 없다")
 		void addPm() {
-			assertThatCode(() -> policy.validateRoleChange(ASSIGNED, developerMember, ProjectActor.PM, 1, true, false))
+			assertThatCode(() -> policy.validateRoleChange(ASSIGNED, Set.of(ProjectActor.DEVELOPER), Set.of(ProjectActor.PM), 1, true, false))
 				.doesNotThrowAnyException();
-			assertError(() -> policy.validateRoleChange(ASSIGNED, developerMember, ProjectActor.PM, 1, false, false),
+			assertError(() -> policy.validateRoleChange(ASSIGNED, Set.of(ProjectActor.DEVELOPER), Set.of(ProjectActor.PM), 1, false, false),
 				ErrorCode.INVALID_PM_TARGET);
-			assertError(() -> policy.validateRoleChange(ASSIGNED, developerMember, ProjectActor.PM, 1, true, true),
+			assertError(() -> policy.validateRoleChange(ASSIGNED, Set.of(ProjectActor.DEVELOPER), Set.of(ProjectActor.PM), 1, true, true),
 				ErrorCode.PM_TARGET_IS_GATE_APPROVER);
 		}
 
 		@Test
 		@DisplayName("PM 해제: PM이 2명 이상이면 허용하고, 마지막 1명이면 LAST_PM_REQUIRED")
 		void releasePm() {
-			assertThatCode(() -> policy.validateRoleChange(ASSIGNED, pmMember, ProjectActor.DEVELOPER, 2, true, false))
+			assertThatCode(() -> policy.validateRoleChange(ASSIGNED, Set.of(ProjectActor.PM), Set.of(ProjectActor.DEVELOPER), 2, true, false))
 				.doesNotThrowAnyException();
-			assertError(() -> policy.validateRoleChange(ASSIGNED, pmMember, ProjectActor.DEVELOPER, 1, true, false),
+			assertError(() -> policy.validateRoleChange(ASSIGNED, Set.of(ProjectActor.PM), Set.of(ProjectActor.DEVELOPER), 1, true, false),
 				ErrorCode.LAST_PM_REQUIRED);
-			assertError(() -> policy.validateRoleChange(ASSIGNED, pmMember, ProjectActor.DEVELOPER, 0, true, false),
+			assertError(() -> policy.validateRoleChange(ASSIGNED, Set.of(ProjectActor.PM), Set.of(ProjectActor.DEVELOPER), 0, true, false),
 				ErrorCode.LAST_PM_REQUIRED);
 		}
 
 		@Test
 		@DisplayName("PM 해제 시에는 대상 활성 여부·승인자 여부를 보지 않는다(비활성 PM도 해제 가능)")
 		void releaseIgnoresTargetState() {
-			assertThatCode(() -> policy.validateRoleChange(ASSIGNED, pmMember, ProjectActor.BUSINESS_OWNER, 2, false, true))
+			assertThatCode(() -> policy.validateRoleChange(ASSIGNED, Set.of(ProjectActor.PM), Set.of(ProjectActor.BUSINESS_OWNER), 2, false, true))
 				.doesNotThrowAnyException();
 		}
 	}
@@ -115,7 +115,7 @@ class ProjectMemberPolicyTest {
 	}
 
 	private static InitialMember member(final long userId, final ProjectActor actor) {
-		return new InitialMember(userId, actor);
+		return new InitialMember(userId, Set.of(actor));
 	}
 
 	private static void assertError(final ThrowingCallable call, final ErrorCode errorCode) {

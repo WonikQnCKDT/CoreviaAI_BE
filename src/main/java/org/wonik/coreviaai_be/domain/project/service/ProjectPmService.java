@@ -13,6 +13,8 @@ import org.wonik.coreviaai_be.domain.project.entity.ProjectMember;
 import org.wonik.coreviaai_be.domain.project.entity.type.MemberChangeType;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberHistoryRepository;
+import org.wonik.coreviaai_be.domain.project.entity.ProjectMemberActor;
+import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberActorRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectPhaseRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectRepository;
@@ -45,6 +47,7 @@ public class ProjectPmService {
 	private final ProjectMemberService memberService;
 	private final ProjectRepository projectRepository;
 	private final ProjectMemberRepository memberRepository;
+	private final ProjectMemberActorRepository memberActorRepository;
 	private final ProjectMemberHistoryRepository historyRepository;
 	private final ProjectPhaseRepository phaseRepository;
 	private final UserRepository userRepository;
@@ -76,18 +79,24 @@ public class ProjectPmService {
 		final Optional<ProjectMember> existing = memberRepository.findByProjectIdAndUserId(
 			project.getId(), command.newPmUserId());
 		final ProjectActor newPmBefore = existing.map(ProjectMember::getActor).orElse(null);
-		existing.ifPresentOrElse(
-			member -> member.changeActor(ProjectActor.PM),
-			() -> memberRepository.save(ProjectMember.of(project.getId(), command.newPmUserId(), ProjectActor.PM))
-		);
+		final ProjectMember newPm = existing.orElseGet(() -> memberRepository.save(
+			ProjectMember.of(project.getId(), command.newPmUserId(), ProjectActor.PM)));
+		newPm.changeActor(ProjectActor.PM);
+		if (memberActorRepository.findAllByProjectMemberIdIn(List.of(newPm.getId())).stream()
+			.noneMatch(row -> row.getActor() == ProjectActor.PM)) {
+			memberActorRepository.save(ProjectMemberActor.of(newPm.getId(), ProjectActor.PM));
+		}
 		final List<Long> removedPmUserIds = previousPms.stream()
 			.map(ProjectMember::getUserId)
 			.filter(userId -> !userId.equals(command.newPmUserId()))
 			.sorted()
 			.toList();
-		memberRepository.deleteAll(previousPms.stream()
+		final List<ProjectMember> removedPms = previousPms.stream()
 			.filter(pm -> removedPmUserIds.contains(pm.getUserId()))
-			.toList());
+			.toList();
+		memberActorRepository.deleteAll(memberActorRepository.findAllByProjectMemberIdIn(
+			removedPms.stream().map(ProjectMember::getId).toList()));
+		memberRepository.deleteAll(removedPms);
 
 		historyRepository.save(memberService.history(
 			project, command.newPmUserId(), MemberChangeType.PM_REASSIGNED, newPmBefore, ProjectActor.PM, actor));
