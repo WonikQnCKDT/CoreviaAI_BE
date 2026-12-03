@@ -7,7 +7,6 @@ import java.util.List;
 import org.wonik.coreviaai_be.domain.project.entity.Project;
 import org.wonik.coreviaai_be.domain.project.entity.type.Methodology;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectStatus;
-import org.wonik.coreviaai_be.domain.project.entity.type.ProjectTemplate;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectVisibility;
 import org.wonik.coreviaai_be.domain.project.service.result.ProjectSummaryResult;
 
@@ -24,7 +23,7 @@ public record ProjectSummaryResponse(
 	String code,
 	String name,
 	ProjectStatus status,
-	ProjectTemplate template,
+	String template,
 	Methodology methodology,
 	ProjectVisibility visibility,
 	List<NamedRefResponse> departments,
