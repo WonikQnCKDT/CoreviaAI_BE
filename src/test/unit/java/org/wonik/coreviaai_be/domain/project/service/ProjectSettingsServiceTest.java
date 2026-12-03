@@ -17,6 +17,7 @@ import org.wonik.coreviaai_be.domain.project.entity.Project;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectFeatureAssignment;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
+import org.wonik.coreviaai_be.domain.project.policy.ProjectActionGate;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectFeatureAssignmentRepository;
 import org.wonik.coreviaai_be.domain.project.service.command.UpdateProjectSettingsCommand;
 import org.wonik.global.audit.AuditActor;
@@ -35,6 +36,8 @@ class ProjectSettingsServiceTest {
 
 	@Mock
 	private ProjectAccessPolicy accessPolicy;
+	@Mock
+	private ProjectActionGate projectActionGate;
 	@Mock
 	private ProjectFeatureAssignmentRepository featureRepository;
 	@Mock
