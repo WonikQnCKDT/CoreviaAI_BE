@@ -209,7 +209,6 @@ class ProjectQueryApiIntegrationTest extends ProjectApiTestSupport {
 		final Map<String, Object> body = validCreateBody(code);
 		body.put("visibility", visibility);
 		body.put("members", members);
-		body.put("gateApproverUserId", null);
 		return body;
 	}
 

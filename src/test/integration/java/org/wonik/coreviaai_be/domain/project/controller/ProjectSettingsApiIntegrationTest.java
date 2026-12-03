@@ -33,6 +33,39 @@ class ProjectSettingsApiIntegrationTest extends ProjectApiTestSupport {
 	private WbsTaskRepository taskRepository;
 
 	@Test
+	void enablingGateRequiresAnAuthorizedActorAndRollsBackOnFailure() throws Exception {
+		final Cookie pm = loginAs(creator);
+		final Map<String, Object> initial = validCreateBody("SET-ENABLE");
+		initial.put("features", List.of("WBS"));
+		initial.remove("gateApproverActor");
+		final long id = readResponse(create(pm, initial)).get("id").asLong();
+		final long version = readResponse(getAs(pm, PROJECTS + "/{id}", id)).get("version").asLong();
+		expectError(patchJson(pm, settings(version, "features", List.of("WBS", "DELIVERABLE")),
+			PROJECTS + "/{id}/settings", id), ErrorCode.GATE_APPROVER_REQUIRED);
+		assertThat(readResponse(getAs(pm, PROJECTS + "/{id}", id)).get("features").valueStream()
+			.map(node -> node.asString()).toList()).containsExactly("WBS");
+		final var updated = readResponse(patchJson(pm, body("version", version,
+			"features", List.of("WBS", "DELIVERABLE"), "gateApprover", body("actor", "BUSINESS_OWNER")),
+			PROJECTS + "/{id}/settings", id));
+		assertThat(updated.get("features").valueStream().map(node -> node.asString()).toList())
+			.contains("WBS", "DELIVERABLE");
+		assertThat(phasesOf(pm, id).get(0).get("gateApproverActor").asString()).isEqualTo("BUSINESS_OWNER");
+	}
+
+	@Test
+	void rejectsApprovalActorWithoutReviewPermissionAndProtectsAssignedActor() throws Exception {
+		final Cookie pm = loginAs(creator);
+		final long projectId = readResponse(create(pm, validCreateBody("GATE-SEC"))).get("id").asLong();
+		final long version = readResponse(getAs(pm, PROJECTS + "/{id}", projectId)).get("version").asLong();
+		expectError(patchJson(pm, body("version", version, "gateApprover", body("actor", "DEVELOPER")),
+			PROJECTS + "/{id}/settings", projectId), ErrorCode.ACTOR_NOT_AVAILABLE);
+		expectError(patchJson(pm, body("version", version, "actors", List.of("PM", "DEVELOPER")),
+			PROJECTS + "/{id}/settings", projectId), ErrorCode.ACTOR_HAS_MEMBERS);
+		expectError(patchJson(pm, body("changes", List.of(body("actor", "BUSINESS_OWNER", "action", "DELIVERABLE_REVIEW", "scope", "NONE"))),
+			PROJECTS + "/{id}/action-permissions", projectId), ErrorCode.GATE_APPROVER_REQUIRED);
+	}
+
+	@Test
 	@DisplayName("PM만 프로젝트 설정을 바꾸고 같은 기능 목록을 보내면 기능 이력을 추가하지 않는다")
 	void pmChangesOtherSettingsWithUnchangedFeatures() throws Exception {
 		final Cookie pm = loginAs(creator);
@@ -57,7 +90,7 @@ class ProjectSettingsApiIntegrationTest extends ProjectApiTestSupport {
 			),
 			"features", List.of("DELIVERABLE", "KANBAN", "WBS"),
 			"actors", List.of("PM", "BUSINESS_OWNER", "DEVELOPER", "QA"),
-			"gateApprover", body("userId", developer.getId())
+			"gateApprover", body("actor", "QA")
 		), PROJECTS + "/{id}/settings", projectId));
 		assertThat(updated.get("endDate").isNull()).isTrue();
 		assertThat(updated.get("visibility").asString()).isEqualTo("DEPARTMENT");
@@ -66,8 +99,8 @@ class ProjectSettingsApiIntegrationTest extends ProjectApiTestSupport {
 
 		assertThat(jdbcTemplate.queryForObject(
 			"select count(*) from board_columns where project_id = ?", Integer.class, projectId)).isEqualTo(columnsBefore);
-		assertThat(readResponse(getAs(pm, PROJECTS + "/{id}/phases", projectId)).get(0).get("gateApproverUserId").asLong())
-			.isEqualTo(developer.getId());
+		assertThat(readResponse(getAs(pm, PROJECTS + "/{id}/phases", projectId)).get(0).get("gateApproverActor").asString())
+			.isEqualTo("QA");
 
 		getAs(pm, PROJECTS + "/{id}/setting-histories", projectId)
 			.andExpect(status().isOk())
@@ -144,7 +177,7 @@ class ProjectSettingsApiIntegrationTest extends ProjectApiTestSupport {
 		final long projectId = readResponse(create(pm, validCreateBody("SET-ATOMIC"))).get("id").asLong();
 		final long version = readResponse(getAs(pm, PROJECTS + "/{id}", projectId)).get("version").asLong();
 		expectError(patchJson(pm, body("version", version, "features", List.of("WBS"),
-			"gateApprover", body("userId", developer.getId())), PROJECTS + "/{id}/settings", projectId),
+			"gateApprover", body("actor", "BUSINESS_OWNER")), PROJECTS + "/{id}/settings", projectId),
 			ErrorCode.FEATURE_DISABLED);
 		getAs(pm, PROJECTS + "/{id}", projectId)
 			.andExpect(jsonPath("$.response.version").value(version))
@@ -161,7 +194,7 @@ class ProjectSettingsApiIntegrationTest extends ProjectApiTestSupport {
 			request.put("phases", List.of("검토"));
 			request.put("features", enabled ? List.of("DELIVERABLE") : List.of("WBS"));
 			if (!enabled) {
-				request.put("gateApproverUserId", null);
+				request.put("gateApproverActor", null);
 			}
 			final long projectId = readResponse(create(pm, request)).get("id").asLong();
 			final var phases = readResponse(getAs(pm, PROJECTS + "/{id}/phases", projectId));
@@ -204,13 +237,13 @@ class ProjectSettingsApiIntegrationTest extends ProjectApiTestSupport {
 		empty.put("features", List.of("MEETING", "FILE"));
 		empty.put("actors", List.of("PM"));
 		empty.put("members", List.of());
-		empty.remove("gateApproverUserId");
+		empty.remove("gateApproverActor");
 		final long projectId = readResponse(create(pm, empty)).get("id").asLong();
 		final long version = readResponse(getAs(pm, PROJECTS + "/{id}", projectId)).get("version").asLong();
 
 		expectError(patchJson(pm, body("version", version), PROJECTS + "/{id}/settings", projectId),
 			ErrorCode.INVALID_PROJECT_SETTINGS);
-		expectError(patchJson(pm, body("version", version, "gateApprover", body("userId", developer.getId())),
+		expectError(patchJson(pm, body("version", version, "gateApprover", body("actor", "BUSINESS_OWNER")),
 			PROJECTS + "/{id}/settings", projectId), ErrorCode.FEATURE_DISABLED);
 		expectError(patchJson(pm, settings(version, "features", List.of("DELIVERABLE")),
 			PROJECTS + "/{id}/settings", projectId), ErrorCode.FEATURE_NOT_AVAILABLE);

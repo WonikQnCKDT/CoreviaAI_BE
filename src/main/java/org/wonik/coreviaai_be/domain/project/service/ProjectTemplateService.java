@@ -60,7 +60,20 @@ public class ProjectTemplateService {
 
 	@Transactional(readOnly = true)
 	public List<String> defaultPhases(final String template) {
-		return readConfig(requireTemplate(template)).phases();
+		return readConfig(requireActiveTemplate(template)).phases();
+	}
+
+	@Transactional(readOnly = true)
+	public Methodology defaultMethodology(final String template) {
+		return requireActiveTemplate(template).getMethodology();
+	}
+
+	private ProjectTemplateDefinition requireActiveTemplate(final String template) {
+		final ProjectTemplateDefinition definition = requireTemplate(template);
+		if (!ACTIVE.equals(definition.getStatus())) {
+			throw new CustomException(ErrorCode.TEMPLATE_NOT_FOUND);
+		}
+		return definition;
 	}
 
 	@Transactional(readOnly = true)

@@ -46,6 +46,15 @@ public class ProjectPhaseService {
 			throw new CustomException(ErrorCode.PROJECT_PHASE_LIMIT_EXCEEDED);
 		}
 		final ProjectPhase phase = phaseRepository.save(ProjectPhase.of(projectId, name.strip(), (int) count + 1, null));
+		if (featureRepository.existsByProjectIdAndFeature(projectId, ProjectFeature.DELIVERABLE)) {
+			final var existing = phaseRepository.findAllByProjectIdOrderByPhaseOrder(projectId).stream()
+				.filter(item -> !item.getId().equals(phase.getId()))
+				.findFirst().orElseThrow(() -> new CustomException(ErrorCode.GATE_APPROVER_REQUIRED));
+			if (existing.getGateApproverActor() == null) {
+				throw new CustomException(ErrorCode.GATE_APPROVER_REQUIRED);
+			}
+			phase.assignGateApproverActor(existing.getGateApproverActor());
+		}
 		auditLogger.record(actor, AuditAction.PROJECT_PHASE_CREATED, AuditTargetType.PROJECT, projectId,
 			AuditChanges.create().value("phaseId", phase.getId()).value("name", phase.getName())
 				.value("phaseOrder", phase.getPhaseOrder()));

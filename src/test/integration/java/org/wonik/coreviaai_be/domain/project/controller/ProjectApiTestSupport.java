@@ -86,7 +86,7 @@ public abstract class ProjectApiTestSupport extends ApiIntegrationTestSupport {
 				member(developer.getId(), "DEVELOPER"),
 				member(businessOwner.getId(), "BUSINESS_OWNER")
 			),
-			"gateApproverUserId", businessOwner.getId()
+			"gateApproverActor", "BUSINESS_OWNER"
 		);
 	}
 
