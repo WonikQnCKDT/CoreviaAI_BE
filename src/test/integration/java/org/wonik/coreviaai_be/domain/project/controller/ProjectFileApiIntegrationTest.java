@@ -54,7 +54,7 @@ class ProjectFileApiIntegrationTest extends ProjectApiTestSupport {
 		assertThat(uploaded.get("uploaderId").asLong()).isEqualTo(developer.getId());
 
 		final String storageKey = jdbcTemplate.queryForObject(
-			"select storage_key from project_files where id = ?", String.class, fileId);
+			"select file_path from files where id = ?", String.class, fileId);
 		final byte[] stored = Files.readAllBytes(Path.of(fileStorageProperties.root()).resolve(storageKey));
 		assertThat(new String(stored, StandardCharsets.ISO_8859_1)).doesNotContain("PLAINTEXT-MARKER");
 		assertThat(stored).hasSize(CONTENT.length + 12 + 16);
@@ -97,7 +97,7 @@ class ProjectFileApiIntegrationTest extends ProjectApiTestSupport {
 		expectError(upload(dev, projectId, "big.bin", "application/octet-stream", new byte[1024 * 1024 + 1]),
 			ErrorCode.PROJECT_FILE_TOO_LARGE);
 		assertThat(jdbcTemplate.queryForObject(
-			"select count(*) from project_files where project_id = ?", Integer.class, projectId)).isZero();
+			"select count(*) from files where project_id = ?", Integer.class, projectId)).isZero();
 	}
 
 	@Test
@@ -123,13 +123,19 @@ class ProjectFileApiIntegrationTest extends ProjectApiTestSupport {
 		expectError(deleteAs(dev, PROJECTS + "/{id}/files/{fileId}", projectId, pmFileId),
 			ErrorCode.PROJECT_FILE_DELETE_FORBIDDEN);
 
-		final String storageKey = jdbcTemplate.queryForObject(
-			"select storage_key from project_files where id = ?", String.class, devFileId);
+		final String filePath = jdbcTemplate.queryForObject(
+			"select file_path from files where id = ?", String.class, devFileId);
 		// 업로더가 아니어도 PM은 지울 수 있다
 		deleteAs(pm, PROJECTS + "/{id}/files/{fileId}", projectId, devFileId).andExpect(status().isOk());
-		assertThat(Files.exists(Path.of(fileStorageProperties.root()).resolve(storageKey))).isFalse();
+		// 소프트 삭제: 행은 남고 deleted_at만 채워지며, 저장 파일은 보관 정책이 정해질 때까지 그대로 둔다
+		assertThat(jdbcTemplate.queryForObject(
+			"select deleted_at is not null from files where id = ?", Boolean.class, devFileId)).isTrue();
+		assertThat(Files.exists(Path.of(fileStorageProperties.root()).resolve(filePath))).isTrue();
 		expectError(getAs(dev, PROJECTS + "/{id}/files/{fileId}/download", projectId, devFileId),
 			ErrorCode.PROJECT_FILE_NOT_FOUND);
+		// 목록에서도 빠진다
+		getAs(pm, PROJECTS + "/{id}/files", projectId)
+			.andExpect(jsonPath("$.response.items[?(@.id == " + devFileId + ")]").isEmpty());
 
 		// PM은 자기가 올린 파일도 지울 수 있다
 		deleteAs(pm, PROJECTS + "/{id}/files/{fileId}", projectId, pmFileId).andExpect(status().isOk());

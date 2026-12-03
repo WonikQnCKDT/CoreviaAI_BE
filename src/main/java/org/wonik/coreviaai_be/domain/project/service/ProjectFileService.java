@@ -2,13 +2,12 @@ package org.wonik.coreviaai_be.domain.project.service;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.Instant;
 
 import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 import org.wonik.coreviaai_be.domain.project.dto.response.ProjectFileResponse;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectFile;
@@ -37,7 +36,7 @@ import lombok.RequiredArgsConstructor;
  *   <li>올리기·받기·목록: 프로젝트 멤버(PM 포함). 기능 모듈 FILE이 꺼져 있으면 막는다.</li>
  *   <li>삭제: 올린 사람 또는 PM.</li>
  * </ul>
- * 저장 내용은 FileStorage가 암호화하며, 다운로드·삭제·업로드는 감사 로그를 남긴다(NFR-07).
+ * 저장 내용은 FileStorage가 암호화하며, 다운로드·삭제·업로드는 감사 로그를 남긴다(NFR-07). 삭제는 소프트 삭제다.
  */
 @Service
 @RequiredArgsConstructor
@@ -104,7 +103,7 @@ public class ProjectFileService {
 	public Download download(final AuditActor actor, final Long projectId, final Long fileId) {
 		requireAccess(actor.userId(), projectId);
 		final ProjectFile file = findFile(projectId, fileId);
-		final InputStream content = fileStorage.open(file.getStorageKey());
+		final InputStream content = fileStorage.open(file.getFilePath());
 		auditLogger.record(actor, AuditAction.FILE_DOWNLOADED, AuditTargetType.PROJECT_FILE, fileId,
 			AuditChanges.create().value("projectId", projectId).value("sizeBytes", file.getSizeBytes()));
 		return new Download(file.getOriginalName(), file.getContentType(), file.getSizeBytes(), content);
@@ -114,18 +113,11 @@ public class ProjectFileService {
 	public void delete(final AuditActor actor, final Long projectId, final Long fileId) {
 		requireAccess(actor.userId(), projectId);
 		final ProjectFile file = findFile(projectId, fileId);
-		if (!file.getUploaderId().equals(actor.userId()) && !accessPolicy.isPm(actor.userId(), projectId)) {
+		if (!file.getUploadedBy().equals(actor.userId()) && !accessPolicy.isPm(actor.userId(), projectId)) {
 			throw new CustomException(ErrorCode.PROJECT_FILE_DELETE_FORBIDDEN);
 		}
-		fileRepository.delete(file);
-		// 저장 파일은 DB 커밋이 끝난 뒤에 지운다. 커밋이 실패했는데 파일만 사라지는 상황을 막는다.
-		final String storageKey = file.getStorageKey();
-		TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-			@Override
-			public void afterCommit() {
-				fileStorage.delete(storageKey);
-			}
-		});
+		// 소프트 삭제: 행은 남기고 deleted_at만 채운다. 저장 파일은 보관 정책이 정해질 때까지 지우지 않는다.
+		file.softDelete(Instant.now());
 		auditLogger.record(actor, AuditAction.FILE_DELETED, AuditTargetType.PROJECT_FILE, fileId,
 			AuditChanges.create().value("projectId", projectId).value("sizeBytes", file.getSizeBytes()));
 	}
@@ -141,7 +133,7 @@ public class ProjectFileService {
 	}
 
 	private ProjectFile findFile(final Long projectId, final Long fileId) {
-		return fileRepository.findByIdAndProjectId(fileId, projectId)
+		return fileRepository.findByIdAndProjectIdAndDeletedAtIsNull(fileId, projectId)
 			.orElseThrow(() -> new CustomException(ErrorCode.PROJECT_FILE_NOT_FOUND));
 	}
 

@@ -122,6 +122,7 @@ API: `PATCH /api/projects/{projectId}/settings · GET /api/projects/{projectId}/
 - 설정 PATCH는 변경 유형을 최소 하나 이상 요구한다. 프로젝트 행 FOR UPDATE 후 PM 권한 및 요청 version을 검증한다.
 - 기본 정보·방법론·액터·기능·게이트 승인자를 각각 조건 검증한다. 실제 변경이 없으면 수정 이력이나 version 증가를 만들지 않는다.
 - 실제 변경 시 이력 저장 및 PROJECT_SETTINGS_CHANGED 감사, OPTIMISTIC_FORCE_INCREMENT로 version 증가를 같은 트랜잭션에 묶는다. 이력 GET은 공개 범위 내 읽기 권한, id 내림차순 커서.
+- 기본 정보와 액터를 바꾸면 PROJECT_SETTINGS_CHANGED 외에 PROJECT_BASIC_INFO_CHANGED 또는 PROJECT_ACTOR_PERMISSION_CHANGED 감사를 바뀐 유형마다 같은 트랜잭션에 추가로 남긴다.
 - 업무 존재 시 운영 방식 변경 제한, 제거할 액터의 기존 멤버 사용 여부 등 각 변경 유형별 검사를 선행한다.
 
 ### 판정 순서
@@ -135,9 +136,38 @@ API: `PATCH /api/projects/{projectId}/settings · GET /api/projects/{projectId}/
 1. FE → Controller: GET setting-histories(cursor,size) → 공개 범위 판정 → 이력·변경자 일괄 조회 → 200 CursorPage
 
 draw.io 작성 기준: 기존 프로젝트 Sequence의 레인 및 화살표 방향, 분기·동시성·트랜잭션은 노란 조건 상자. 원본 및 PNG는 사용자 첨부 예정(본문 삽입 미완료).
+## 03-10. 프로젝트 파일 · 업로드·다운로드·소프트 삭제
+
+API: POST /api/projects/{projectId}/files · GET /api/projects/{projectId}/files · GET /api/projects/{projectId}/files/{fileId}/download · DELETE /api/projects/{projectId}/files/{fileId}
+
+참여자: FE, ProjectFileController, ProjectFileService, ProjectAccessPolicy, FileStorage(EncryptedFileStorage → LocalFileStorage), ProjectFileRepository, AuditLogger, PostgreSQL
+
+### 핵심 포인트
+
+- 접근은 프로젝트 공개 범위(404) → 프로젝트 멤버(403 PROJECT_FILE_FORBIDDEN) → FILE 기능 활성(404 FEATURE_DISABLED) 순서로 판정한다. 시스템 관리자는 프로젝트 경로에서 404 NOT_FOUND다.
+- 내용은 저장 전에 AES-256-GCM으로 암호화하고, 다운로드할 때만 복호화한다. files 행은 메타데이터와 저장 경로(file_path)만 가진다(NFR-06).
+- 업로드는 저장 파일을 먼저 쓰고 메타데이터를 넣는다. 메타데이터 저장이 실패하면 방금 쓴 저장 파일을 지운다. 크기 초과는 413, 빈 파일은 400이다.
+- 삭제는 소프트 삭제다. files.deleted_at만 채우고 저장 파일은 지우지 않는다. 삭제된 파일은 목록·다운로드·삭제에서 없는 파일과 같이 404다.
+- 업로드·다운로드·삭제는 같은 트랜잭션에서 FILE_UPLOADED·FILE_DOWNLOADED·FILE_DELETED 감사를 남긴다.
+
+### 판정 순서
+
+1. FE → ProjectFileController → ProjectFileService: 업로드·목록·다운로드·삭제 요청 (@Transactional)
+2. ProjectFileService → ProjectAccessPolicy: 공개 범위 판정, 없으면 404 PROJECT_NOT_FOUND
+3. ProjectFileService → ProjectMemberRepository: 멤버 여부 판정, 아니면 403 PROJECT_FILE_FORBIDDEN
+4. ProjectFileService → ProjectFeatureAssignmentRepository: FILE 기능 활성 확인, 아니면 404 FEATURE_DISABLED
+5. alt 업로드: 빈 파일이면 400 PROJECT_FILE_EMPTY, 20MiB 초과면 413 PROJECT_FILE_TOO_LARGE. 아니면 FileStorage.save(암호화 저장) → 저장 키 발급 → files INSERT
+6. alt 업로드 실패: 저장소 쓰기 실패는 500 FILE_STORAGE_ERROR이고 행은 남지 않는다. INSERT 실패는 저장 파일을 지운 뒤 예외를 다시 던진다.
+7. alt 다운로드: 삭제되지 않은 행 조회(없으면 404 PROJECT_FILE_NOT_FOUND) → FileStorage.open(복호화 스트림) → FILE_DOWNLOADED 감사
+8. alt 삭제: 삭제되지 않은 행 조회(없으면 404) → 올린 사람 또는 PM이 아니면 403 PROJECT_FILE_DELETE_FORBIDDEN → deleted_at 기록(저장 파일 유지) → FILE_DELETED 감사
+9. PostgreSQL → 응답: COMMIT. 업로드는 200 메타데이터, 목록은 200 커서 페이지, 다운로드는 attachment 헤더와 원본 바이트, 삭제는 200 response:null
+
+기준: feature/SCRUM-182-erd-files-align(미머지). 구현 차이: 경영진 조회 미구현, file_folders·폴더 API 미구현, 보관 정책 확정 전 저장 파일 정리 없음.
+
 ## 변경 이력
 November 22, 2026 — 현재 구현 대조: 복수 PM·복수 부서/생성 권한 개방·폐지 위임·관리자 복구, WBS 상한/토큰/잠금, COUNT WIP, TODO 멱등/소프트 삭제/raw JPA409 중 해당 흐름 정정. 모든 그림은 draw.io와 PNG를 동일 좌표 모델에서 생성. 새 첨부는 진행 상태에 따라 별도 확인한다.
 | 날짜 | 내용 | 관련 |
 | --- | --- | --- |
 | November 15, 2026 | 최초 작성 (흐름 2개) | SCRUM-98, 커밋 9940a75·8ae3cd4 |
 | November 17, 2026 | 03-2에 멤버·이력 조회와 `ProjectAccessPolicy` 반영(텍스트만), FR-PRJ-04 흐름 4개(03-3~03-6) 추가. 그림 원본 `docs/sequence/03-3~03-6` | SCRUM-98, SCRUM-106, 커밋 5abd50c. 2026-11-27 develop 50f96d2076b09500c986c684d0468f430a00601e: 03-1을 권한 → applyTemplatePhases → 정책 → 부서·멤버 → 프로젝트 저장과 단계 저장 순서로 고치고 03-2 조회를 복구. 03-8에 최대 20개, 동일 이름 감사 생략, 삭제 후 임시 순서 flush를 반영. 03-9는 잠금 전 변경 유형 검사와 무변경 시 version·감사 생략을 코드 순서로 확인. |
+| December 2, 2026 | 03-9 기본 정보·액터 감사 항목 추가, 03-10 프로젝트 파일 흐름 추가 | SCRUM-182, 커밋 f63e61b |
