@@ -329,7 +329,7 @@ class BoardApiIntegrationTest extends ProjectApiTestSupport {
 			ErrorCode.WBS_TASK_ASSIGNEE_ONLY);
 		for (final User reader : List.of(businessOwner, outsider, itExecutive)) {
 			expectError(putJson(loginAs(reader), moveBody(inProgress, 0L), CARD_COLUMN, projectId, ownerTask),
-				ErrorCode.WBS_TASK_ASSIGNEE_ONLY);
+				ErrorCode.PROJECT_ACTION_FORBIDDEN);
 		}
 		assertThat(readResponse(putJson(pm, moveBody(done, 1L), CARD_COLUMN, projectId, qaTask))
 			.get("card").get("status").asString()).isEqualTo("DONE");
@@ -545,16 +545,18 @@ class BoardApiIntegrationTest extends ProjectApiTestSupport {
 	}
 
 	@Test
-	@DisplayName("컬럼 관리 권한: PM만. 개발자·QA·현업 담당자·경영진은 403, 다른 프로젝트 컬럼은 404")
+	@DisplayName("컬럼 관리 권한: PM만. 개발자·QA는 403 PROJECT_PM_ONLY, 현업 담당자·경영진은 행위 권한이 없어 403 PROJECT_ACTION_FORBIDDEN, 다른 프로젝트 컬럼은 404")
 	void columnPermissions() throws Exception {
 		for (final User user : List.of(developer, qa, businessOwner, itExecutive)) {
 			final Cookie cookie = loginAs(user);
-			expectError(postJson(url(COLUMNS), cookie, columnBody("리뷰", "REVIEW", null)), ErrorCode.PROJECT_PM_ONLY);
+			final ErrorCode expected = user == businessOwner || user == itExecutive
+				? ErrorCode.PROJECT_ACTION_FORBIDDEN : ErrorCode.PROJECT_PM_ONLY;
+			expectError(postJson(url(COLUMNS), cookie, columnBody("리뷰", "REVIEW", null)), expected);
 			expectError(patchJson(cookie, body("name", "리뷰", "wipLimit", 3), COLUMN, projectId, review),
-				ErrorCode.PROJECT_PM_ONLY);
+				expected);
 			expectError(putJson(cookie, body("columnIds", List.of(done, review, inProgress, todo)), COLUMN_ORDER,
-				projectId), ErrorCode.PROJECT_PM_ONLY);
-			expectError(deleteAs(cookie, COLUMN, projectId, review), ErrorCode.PROJECT_PM_ONLY);
+				projectId), expected);
+			expectError(deleteAs(cookie, COLUMN, projectId, review), expected);
 		}
 		assertThat(columns(pm)).hasSize(4);
 

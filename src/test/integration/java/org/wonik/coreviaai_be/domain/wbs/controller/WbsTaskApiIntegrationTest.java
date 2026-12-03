@@ -213,10 +213,10 @@ class WbsTaskApiIntegrationTest extends ProjectApiTestSupport {
 		for (final User viewer : List.of(businessOwner, itExecutive, outsider)) {
 			final Cookie cookie = loginAs(viewer);
 			expectError(postJson(url(TASKS), cookie, taskBody(devTask, "하위", null, "2026-12-01", "2026-12-02", null)),
-				ErrorCode.WBS_TASK_ASSIGNEE_ONLY);
+				ErrorCode.PROJECT_ACTION_FORBIDDEN);
 			expectError(patchJson(cookie, updateBody(pmNode, "변경", creator.getId(), "2026-12-01", "2026-12-10"),
-				TASK, projectId, pmTask), ErrorCode.WBS_TASK_ASSIGNEE_ONLY);
-			expectError(deleteAs(cookie, TASK, projectId, pmTask), ErrorCode.PROJECT_PM_ONLY);
+				TASK, projectId, pmTask), ErrorCode.PROJECT_ACTION_FORBIDDEN);
+			expectError(deleteAs(cookie, TASK, projectId, pmTask), ErrorCode.PROJECT_ACTION_FORBIDDEN);
 		}
 		assertThat(taskRepository.count()).isEqualTo(6);
 	}

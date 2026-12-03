@@ -159,7 +159,7 @@ class MilestoneApiIntegrationTest extends ProjectApiTestSupport {
 	}
 
 	@Test
-	@DisplayName("변경 권한: PM만 등록·수정·연결·삭제. 개발자·QA·현업 담당자·경영진·비멤버는 403 PROJECT_PM_ONLY이고 아무것도 바뀌지 않는다")
+	@DisplayName("변경 권한: PM만 등록·수정·연결·삭제. 개발자·QA·현업 담당자·경영진·비멤버는 행위 권한이 없어 403 PROJECT_ACTION_FORBIDDEN이고 아무것도 바뀌지 않는다")
 	void writePermissions() throws Exception {
 		final long task = createTask("설계", null, "2026-12-01", "2026-12-10");
 		final long milestoneId = createMilestone("설계 완료", "2026-12-10", List.of(task));
@@ -167,12 +167,12 @@ class MilestoneApiIntegrationTest extends ProjectApiTestSupport {
 		for (final User user : List.of(developer, qa, businessOwner, itExecutive, outsider)) {
 			final Cookie cookie = loginAs(user);
 			expectError(postJson(url(MILESTONES), cookie, milestoneBody("마일스톤", "2026-12-10", null)),
-				ErrorCode.PROJECT_PM_ONLY);
+				ErrorCode.PROJECT_ACTION_FORBIDDEN);
 			expectError(patchJson(cookie, updateBody("변경", "2026-12-11", 0), MILESTONE, projectId, milestoneId),
-				ErrorCode.PROJECT_PM_ONLY);
+				ErrorCode.PROJECT_ACTION_FORBIDDEN);
 			expectError(putJson(cookie, linkBody(List.of(), 0), MILESTONE_TASKS, projectId, milestoneId),
-				ErrorCode.PROJECT_PM_ONLY);
-			expectError(deleteAs(cookie, MILESTONE, projectId, milestoneId), ErrorCode.PROJECT_PM_ONLY);
+				ErrorCode.PROJECT_ACTION_FORBIDDEN);
+			expectError(deleteAs(cookie, MILESTONE, projectId, milestoneId), ErrorCode.PROJECT_ACTION_FORBIDDEN);
 		}
 		final JsonNode current = readResponse(getAs(pm, MILESTONE, projectId, milestoneId));
 		assertThat(current.get("name").asString()).isEqualTo("설계 완료");
