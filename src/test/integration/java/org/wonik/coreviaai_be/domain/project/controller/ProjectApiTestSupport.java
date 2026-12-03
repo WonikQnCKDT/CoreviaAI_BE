@@ -91,7 +91,7 @@ public abstract class ProjectApiTestSupport extends ApiIntegrationTestSupport {
 	}
 
 	protected static Map<String, Object> member(final Long userId, final String actor) {
-		return body("userId", userId, "actor", actor);
+		return body("userId", userId, "actors", java.util.List.of(actor));
 	}
 
 	protected ResultActions create(final Cookie cookie, final Map<String, Object> body) throws Exception {

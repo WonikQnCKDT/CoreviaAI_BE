@@ -52,7 +52,8 @@ public class ProjectMemberPolicy {
 	) {
 		final Set<Long> userIds = new HashSet<>();
 		for (final InitialMember member : members) {
-			requireInvitableRole(assignedActors, member.actor());
+			ProjectMemberActors.requireNonEmpty(member.actors());
+			member.actors().forEach(role -> requireInvitableRole(assignedActors, role));
 			if (!userIds.add(member.userId())) {
 				throw new CustomException(ErrorCode.DUPLICATE_PROJECT_MEMBER);
 			}
@@ -63,25 +64,28 @@ public class ProjectMemberPolicy {
 	}
 
 	/**
-	 * 역할 변경. PM 추가(→ PM)와 PM 해제(PM →)도 여기서 판정한다.
+	 * 역할(액터 집합) 변경. PM 추가(PM이 새로 들어옴)와 PM 해제(PM이 빠짐)도 여기서 판정한다.
 	 *
-	 * @param pmCount          현재 프로젝트의 PM 수
+	 * @param currentActors 지금 맡은 액터 집합
+	 * @param newActors     바꿀 액터 집합(비어 있으면 안 된다, 지정 액터 안에서만 고른다)
+	 * @param pmCount       현재 프로젝트의 PM 수
 	 * @param targetActive     대상 사용자가 활성인지(PM 추가 시에만 본다)
 	 * @param targetIsApprover 대상이 게이트 승인자인지(PM 추가 시에만 본다)
 	 */
 	public void validateRoleChange(
 		final Set<ProjectActor> assignedActors,
-		final ProjectMember member,
-		final ProjectActor newRole,
+		final Set<ProjectActor> currentActors,
+		final Set<ProjectActor> newActors,
 		final long pmCount,
 		final boolean targetActive,
 		final boolean targetIsApprover
 	) {
-		if (!assignedActors.contains(newRole)) {
+		ProjectMemberActors.requireNonEmpty(newActors);
+		if (!assignedActors.containsAll(newActors)) {
 			throw new CustomException(ErrorCode.MEMBER_ACTOR_NOT_ASSIGNED);
 		}
-		final boolean wasPm = member.getActor() == ProjectActor.PM;
-		final boolean becomesPm = newRole == ProjectActor.PM;
+		final boolean wasPm = currentActors.contains(ProjectActor.PM);
+		final boolean becomesPm = newActors.contains(ProjectActor.PM);
 		if (wasPm && !becomesPm) {
 			requireAnotherPm(pmCount);
 		}
