@@ -18,7 +18,6 @@ import org.springframework.test.context.ActiveProfiles;
 import org.wonik.coreviaai_be.domain.project.entity.Project;
 import org.wonik.coreviaai_be.domain.project.entity.type.DepartmentType;
 import org.wonik.coreviaai_be.domain.project.entity.type.Methodology;
-import org.wonik.coreviaai_be.domain.project.entity.type.ProjectTemplate;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectVisibility;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectRepository;
 import org.wonik.global.common.exception.ErrorCode;
@@ -165,7 +164,7 @@ class ProjectQueryApiIntegrationTest extends ProjectApiTestSupport {
 		// MVP에서는 API로 애자일 프로젝트를 만들 수 없어 저장소로 직접 만든다(FR-PRJ-10 이후 대비).
 		final Project agile = projectRepository.save(Project.create(
 			"AGL-1", "애자일 프로젝트", LocalDate.of(2026, 12, 1), LocalDate.of(2027, 3, 31),
-			ProjectVisibility.COMPANY, ProjectTemplate.EMPTY, Methodology.AGILE, DepartmentType.SW, creator.getId()));
+			ProjectVisibility.COMPANY, ProjectTemplate.EMPTY_KEY, Methodology.AGILE, DepartmentType.SW, creator.getId()));
 
 		assertThat(phasesOf(loginAs(developer), agile.getId())).isEmpty();
 	}

@@ -4,13 +4,14 @@ import java.util.List;
 
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.wonik.coreviaai_be.domain.project.dto.request.CreateProjectTemplateRequest;
 import org.wonik.coreviaai_be.domain.project.dto.request.UpdateProjectTemplateRequest;
 import org.wonik.coreviaai_be.domain.project.dto.response.ProjectTemplateResponse;
-import org.wonik.coreviaai_be.domain.project.entity.type.ProjectTemplate;
 import org.wonik.coreviaai_be.domain.project.service.ProjectTemplateService;
 import org.wonik.global.audit.AuditActor;
 import org.wonik.global.common.response.ApiResponse;
@@ -34,10 +35,18 @@ public class AdminProjectTemplateController {
 		return ApiResponse.success(templateService.findAll());
 	}
 
+	@PostMapping
+	public ApiResponse<ProjectTemplateResponse> create(
+		final AuditActor actor,
+		@Valid @RequestBody final CreateProjectTemplateRequest request
+	) {
+		return ApiResponse.success(templateService.create(actor, request.toCommand()));
+	}
+
 	@PutMapping("/{templateKey}")
 	public ApiResponse<ProjectTemplateResponse> update(
 		final AuditActor actor,
-		@PathVariable final ProjectTemplate templateKey,
+		@PathVariable final String templateKey,
 		@Valid @RequestBody final UpdateProjectTemplateRequest request
 	) {
 		return ApiResponse.success(templateService.update(actor, request.toCommand(templateKey)));

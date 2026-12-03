@@ -16,7 +16,6 @@ import org.wonik.coreviaai_be.domain.project.entity.type.DepartmentType;
 import org.wonik.coreviaai_be.domain.project.entity.type.Methodology;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
-import org.wonik.coreviaai_be.domain.project.entity.type.ProjectTemplate;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectVisibility;
 import org.wonik.coreviaai_be.domain.project.service.command.CreateProjectCommand;
 import org.wonik.coreviaai_be.domain.project.service.command.InitialMember;
@@ -99,16 +98,16 @@ class ProjectCreationPolicyTest {
 		@Test
 		@DisplayName("템플릿과 다른 운영 방식도 허용한다(템플릿은 기본값일 뿐)")
 		void templateIsOnlyDefault() {
-			assertPasses(base().template(ProjectTemplate.EMPTY).methodology(Methodology.WATERFALL).phases(List.of()).build());
-			assertPasses(base().template(ProjectTemplate.IT_PROJECT).methodology(Methodology.NONE).build());
+			assertPasses(base().template(ProjectTemplate.EMPTY_KEY).methodology(Methodology.WATERFALL).phases(List.of()).build());
+			assertPasses(base().template("IT_PROJECT").methodology(Methodology.NONE).build());
 		}
 
 		@Test
 		@DisplayName("빈 템플릿은 요청으로 단계를 가질 수 없다(SCRUM-173). 단계가 없으면 통과한다")
 		void emptyTemplateRejectsPhases() {
-			assertError(base().template(ProjectTemplate.EMPTY).methodology(Methodology.NONE).phases(List.of("분석")).build(),
+			assertError(base().template(ProjectTemplate.EMPTY_KEY).methodology(Methodology.NONE).phases(List.of("분석")).build(),
 				ErrorCode.EMPTY_TEMPLATE_PHASES_NOT_ALLOWED);
-			assertPasses(base().template(ProjectTemplate.EMPTY).methodology(Methodology.NONE).phases(List.of()).build());
+			assertPasses(base().template(ProjectTemplate.EMPTY_KEY).methodology(Methodology.NONE).phases(List.of()).build());
 		}
 	}
 
@@ -137,7 +136,7 @@ class ProjectCreationPolicyTest {
 		@Test
 		@DisplayName("IT 프로젝트 템플릿 기본 모듈은 폭포수에서 모두 켤 수 있다")
 		void itTemplateDefaults() {
-			assertPasses(base().features(ProjectTemplate.IT_PROJECT.getDefaultFeatures()).build());
+			assertPasses(base().features("IT_PROJECT".getDefaultFeatures()).build());
 		}
 
 		@Test
@@ -217,9 +216,9 @@ class ProjectCreationPolicyTest {
 		private LocalDate startDate;
 		private LocalDate endDate;
 		private List<Long> departmentIds = List.of();
-		private ProjectTemplate template = ProjectTemplate.IT_PROJECT;
+		private String template = "IT_PROJECT";
 		private Methodology methodology = Methodology.WATERFALL;
-		private List<String> phases = ProjectTemplate.IT_PROJECT.getDefaultPhases();
+		private List<String> phases = "IT_PROJECT".getDefaultPhases();
 		private DepartmentType departmentType = DepartmentType.SW;
 		private Set<ProjectActor> actors = Set.of(ProjectActor.PM);
 		private Set<ProjectFeature> features = Set.of();
@@ -237,7 +236,7 @@ class ProjectCreationPolicyTest {
 			return this;
 		}
 
-		CommandBuilder template(final ProjectTemplate value) {
+		CommandBuilder template(final String value) {
 			this.template = value;
 			return this;
 		}
