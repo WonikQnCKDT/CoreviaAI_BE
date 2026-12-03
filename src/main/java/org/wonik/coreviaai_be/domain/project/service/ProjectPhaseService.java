@@ -9,6 +9,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.wonik.coreviaai_be.domain.project.dto.request.CreateProjectRequest;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectPhase;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
+import org.wonik.coreviaai_be.domain.project.policy.ProjectActionGate;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectFeatureAssignmentRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectPhaseRepository;
@@ -29,6 +31,7 @@ import lombok.RequiredArgsConstructor;
 public class ProjectPhaseService {
 
 	private final ProjectAccessPolicy accessPolicy;
+	private final ProjectActionGate projectActionGate;
 	private final ProjectPhaseRepository phaseRepository;
 	private final ProjectFeatureAssignmentRepository featureRepository;
 	private final WbsTaskRepository taskRepository;
@@ -37,6 +40,7 @@ public class ProjectPhaseService {
 	@Transactional
 	public ProjectPhase create(final AuditActor actor, final Long projectId, final String name) {
 		accessPolicy.getManagedProjectForUpdate(actor.userId(), projectId);
+		projectActionGate.require(actor.userId(), projectId, ProjectAction.PROJECT_SETTINGS);
 		final long count = phaseRepository.countByProjectId(projectId);
 		if (count >= CreateProjectRequest.MAX_PHASES) {
 			throw new CustomException(ErrorCode.PROJECT_PHASE_LIMIT_EXCEEDED);
@@ -51,6 +55,7 @@ public class ProjectPhaseService {
 	@Transactional
 	public ProjectPhase rename(final AuditActor actor, final Long projectId, final Long phaseId, final String name) {
 		accessPolicy.getManagedProjectForUpdate(actor.userId(), projectId);
+		projectActionGate.require(actor.userId(), projectId, ProjectAction.PROJECT_SETTINGS);
 		final ProjectPhase phase = getPhase(projectId, phaseId);
 		final String normalized = name.strip();
 		if (phase.getName().equals(normalized)) {
@@ -66,6 +71,7 @@ public class ProjectPhaseService {
 	@Transactional
 	public List<ProjectPhase> reorder(final AuditActor actor, final Long projectId, final List<Long> phaseIds) {
 		accessPolicy.getManagedProjectForUpdate(actor.userId(), projectId);
+		projectActionGate.require(actor.userId(), projectId, ProjectAction.PROJECT_SETTINGS);
 		final List<ProjectPhase> phases = phaseRepository.findAllByProjectIdOrderByPhaseOrder(projectId);
 		if (phaseIds.size() != phases.size() || new HashSet<>(phaseIds).size() != phaseIds.size()) {
 			throw new CustomException(ErrorCode.INVALID_PROJECT_PHASE_ORDER);
@@ -91,6 +97,7 @@ public class ProjectPhaseService {
 	@Transactional
 	public void delete(final AuditActor actor, final Long projectId, final Long phaseId) {
 		accessPolicy.getManagedProjectForUpdate(actor.userId(), projectId);
+		projectActionGate.require(actor.userId(), projectId, ProjectAction.PROJECT_SETTINGS);
 		final ProjectPhase phase = getPhase(projectId, phaseId);
 		if (taskRepository.existsByPhaseId(phaseId)) {
 			throw new CustomException(ErrorCode.PROJECT_PHASE_IN_USE);

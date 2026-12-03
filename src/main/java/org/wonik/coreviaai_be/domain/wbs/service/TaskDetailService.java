@@ -12,6 +12,7 @@ import org.wonik.coreviaai_be.domain.wbs.entity.TaskSnapshot;
 import org.wonik.coreviaai_be.domain.wbs.entity.WbsTask;
 import org.wonik.coreviaai_be.domain.wbs.entity.type.WbsTaskStatus;
 import org.wonik.coreviaai_be.domain.wbs.policy.WbsEditor;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
 import org.wonik.coreviaai_be.domain.wbs.policy.WbsTaskAccessPolicy;
 import org.wonik.coreviaai_be.domain.wbs.repository.BoardColumnRepository;
 import org.wonik.coreviaai_be.domain.wbs.repository.TaskHistoryRepository;
@@ -65,7 +66,7 @@ public class TaskDetailService {
 		final Long taskId,
 		final UpdateTaskAttributesCommand command
 	) {
-		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, WbsTaskAccessPolicy.TASK_FEATURES);
+		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.TASK_EDIT, WbsTaskAccessPolicy.TASK_FEATURES);
 		final WbsTask task = getTask(projectId, taskId);
 		editor.requireCanUpdate(task);
 		if (task.hasSameAttributes(command.attributes())) {
@@ -88,7 +89,7 @@ public class TaskDetailService {
 		final Long taskId,
 		final UpdateTaskProgressCommand command
 	) {
-		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, WbsTaskAccessPolicy.TASK_FEATURES);
+		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.TASK_EDIT, WbsTaskAccessPolicy.TASK_FEATURES);
 		final WbsTask task = getTask(projectId, taskId);
 		editor.requireCanUpdate(task);
 		if (taskRepository.existsByParentTaskId(taskId)) {
@@ -114,7 +115,7 @@ public class TaskDetailService {
 
     @Transactional
     public TaskDetail complete(final AuditActor actor, final Long projectId, final Long taskId, final long version) {
-        final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, WbsTaskAccessPolicy.TASK_FEATURES);
+        final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.TASK_EDIT, WbsTaskAccessPolicy.TASK_FEATURES);
         final WbsTask task = getTask(projectId, taskId);
         editor.requireCanUpdate(task);
         if (taskRepository.existsByParentTaskId(taskId)) throw new CustomException(ErrorCode.WBS_PROGRESS_DERIVED);

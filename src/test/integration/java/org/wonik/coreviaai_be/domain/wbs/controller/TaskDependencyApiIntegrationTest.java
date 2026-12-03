@@ -102,7 +102,7 @@ class TaskDependencyApiIntegrationTest extends ProjectApiTestSupport {
 		expectError(putJson(developerCookie, body("predecessorTaskIds", List.of(predecessor)), PREDECESSORS,
 			projectId, other), ErrorCode.WBS_TASK_ASSIGNEE_ONLY);
 		expectError(putJson(loginAs(businessOwner), body("predecessorTaskIds", List.of(predecessor)), PREDECESSORS,
-			projectId, own), ErrorCode.WBS_TASK_ASSIGNEE_ONLY);
+			projectId, own), ErrorCode.PROJECT_ACTION_FORBIDDEN);
 
 		for (final Cookie viewer : List.of(loginAs(businessOwner), loginAs(outsider), loginAs(itExecutive))) {
 			assertThat(ids(readResponse(getAs(viewer, PREDECESSORS, projectId, own)))).containsExactly(predecessor);

@@ -10,7 +10,9 @@ import org.wonik.coreviaai_be.domain.project.entity.Project;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectMember;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
+import org.wonik.coreviaai_be.domain.project.policy.ProjectActionGate;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectFeatureAssignmentRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectRepository;
@@ -45,6 +47,7 @@ public class WbsTaskAccessPolicy {
 	private final ProjectRepository projectRepository;
 	private final ProjectMemberRepository memberRepository;
 	private final ProjectFeatureAssignmentRepository featureRepository;
+	private final ProjectActionGate projectActionGate;
 
 	public Project getReadableProject(final Long userId, final Long projectId) {
 		return getReadableProject(userId, projectId, WBS_FEATURES);
@@ -60,19 +63,20 @@ public class WbsTaskAccessPolicy {
 	}
 
 	/**
-	 * 변경 전에 프로젝트 행을 잠근다(PESSIMISTIC_WRITE). 같은 프로젝트의 WBS 변경(생성·수정·이동·삭제, AI 초안 반영)을
-	 * 차례로 처리해 표시 순서 중복, 상위 기간 산출 경쟁, 항목 수 상한 초과를 막는다. 판정을 먼저 하고 잠가
-	 * 볼 수 없는 사용자는 잠금을 잡지 않는다.
+	 * 변경 전에 프로젝트 행을 잠근다(PESSIMISTIC_WRITE). 판정(NFR-05 1~4단계)을 먼저 하고 잠가 볼 수 없거나
+	 * 권한이 없는 사용자는 잠금을 잡지 않는다. 이어서 업무 규칙(담당 여부)은 WbsEditor가 확인한다.
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
-	public WbsEditor getEditor(final Long userId, final Long projectId) {
-		return getEditor(userId, projectId, WBS_FEATURES);
+	public WbsEditor getEditor(final Long userId, final Long projectId, final ProjectAction action) {
+		return getEditor(userId, projectId, action, WBS_FEATURES);
 	}
 
 	/** 칸반 카드 이동·컬럼 관리도 같은 프로젝트 행 잠금으로 WBS 변경과 차례로 처리한다(컬럼 삭제와 카드 이동·작업 등록의 경쟁 방지). */
 	@Transactional(propagation = Propagation.MANDATORY)
-	public WbsEditor getEditor(final Long userId, final Long projectId, final Collection<ProjectFeature> features) {
+	public WbsEditor getEditor(final Long userId, final Long projectId, final ProjectAction action,
+		final Collection<ProjectFeature> features) {
 		getReadableProject(userId, projectId, features);
+		projectActionGate.require(userId, projectId, action);
 		final Project locked = projectRepository.findByIdForUpdate(projectId)
 			.orElseThrow(() -> new CustomException(ErrorCode.PROJECT_NOT_FOUND));
 		final ProjectActor actor = memberRepository.findByProjectIdAndUserId(projectId, userId)

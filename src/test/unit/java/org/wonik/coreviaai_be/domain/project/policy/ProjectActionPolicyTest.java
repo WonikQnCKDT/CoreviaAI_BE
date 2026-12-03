@@ -21,6 +21,7 @@ import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectPermissionScope;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
+import org.wonik.global.common.type.SystemRole;
 
 /**
  * FR-PRJ-15 행위 권한 판정과 설정 검증을 DB 없이 확인한다. HTTP·DB 흐름은 ProjectActionPermissionApiIntegrationTest가 다룬다.
@@ -158,6 +159,131 @@ class ProjectActionPolicyTest {
 		void ordinaryActionAcceptsAnyScope() {
 			assertThatCode(() -> policy.validateChange(ProjectAction.FILE_UPLOAD, ProjectActor.BUSINESS_OWNER, OWN,
 				ALL_FEATURES)).doesNotThrowAnyException();
+		}
+	}
+
+	@Nested
+	@DisplayName("NFR-05 순서(시스템 역할 → 참여 → 기능 → 액터 권한 → 소유)로 판정하고 기본 거부한다")
+	class AuthorizeInOrder {
+
+		private ProjectActionPolicy.ActionRequest request(final SystemRole role, final boolean participant,
+			final Set<ProjectFeature> features, final ProjectPermissionScope scope, final boolean owned) {
+			return new ProjectActionPolicy.ActionRequest(role, participant, List.of(ProjectActor.DEVELOPER),
+				ProjectAction.TASK_EDIT, features, Map.of(ProjectActor.DEVELOPER, scope), owned);
+		}
+
+		@Test
+		@DisplayName("멤버이고 권한이 ALL이면 통과한다")
+		void memberWithAllPasses() {
+			assertThatCode(() -> policy.authorizeInOrder(request(SystemRole.USER, true, ALL_FEATURES, ALL, false)))
+				.doesNotThrowAnyException();
+		}
+
+		@Test
+		@DisplayName("시스템 관리자는 권한이 ALL이어도 프로젝트 행위를 할 수 없다(3.1)")
+		void systemAdminBlockedEvenWithAll() {
+			assertThatError(() -> policy.authorizeInOrder(request(SystemRole.SYSTEM_ADMIN, true, ALL_FEATURES, ALL, true)),
+				ErrorCode.PROJECT_ACTION_FORBIDDEN);
+		}
+
+		@Test
+		@DisplayName("경영진은 읽기 전용이라 권한이 ALL이어도 행위를 할 수 없다(3.1)")
+		void executiveIsReadOnly() {
+			assertThatError(() -> policy.authorizeInOrder(request(SystemRole.EXECUTIVE, true, ALL_FEATURES, ALL, true)),
+				ErrorCode.PROJECT_ACTION_FORBIDDEN);
+		}
+
+		@Test
+		@DisplayName("멤버가 아니면 권한이 ALL이어도 거부하고, 기능이 꺼져 있어도 FEATURE_DISABLED보다 먼저 참여 단계에서 막는다")
+		void nonParticipantBlockedBeforeFeatureCheck() {
+			assertThatError(() -> policy.authorizeInOrder(request(SystemRole.USER, false, ALL_FEATURES, ALL, true)),
+				ErrorCode.PROJECT_ACTION_FORBIDDEN);
+			assertThatError(() -> policy.authorizeInOrder(request(SystemRole.USER, false, WITHOUT_WBS, ALL, true)),
+				ErrorCode.PROJECT_ACTION_FORBIDDEN);
+		}
+
+		@Test
+		@DisplayName("멤버라도 기능이 꺼져 있으면 권한과 무관하게 FEATURE_DISABLED이다")
+		void disabledFeatureReportedAfterParticipation() {
+			assertThatError(() -> policy.authorizeInOrder(request(SystemRole.USER, true, WITHOUT_WBS, ALL, true)),
+				ErrorCode.FEATURE_DISABLED);
+		}
+
+		@Test
+		@DisplayName("OWN은 작성자·담당자일 때만 통과하고, NONE이면 소유와 무관하게 거부한다")
+		void ownScopeNeedsOwnership() {
+			assertThatCode(() -> policy.authorizeInOrder(request(SystemRole.USER, true, ALL_FEATURES, OWN, true)))
+				.doesNotThrowAnyException();
+			assertThatError(() -> policy.authorizeInOrder(request(SystemRole.USER, true, ALL_FEATURES, OWN, false)),
+				ErrorCode.PROJECT_ACTION_FORBIDDEN);
+			assertThatError(() -> policy.authorizeInOrder(request(SystemRole.USER, true, ALL_FEATURES, NONE, true)),
+				ErrorCode.PROJECT_ACTION_FORBIDDEN);
+		}
+
+		@Test
+		@DisplayName("권한 행이 없는 액터만 가진 멤버는 기본 거부된다")
+		void missingActorRowDeniesByDefault() {
+			final ProjectActionPolicy.ActionRequest noRow = new ProjectActionPolicy.ActionRequest(SystemRole.USER, true,
+				List.of(ProjectActor.QA), ProjectAction.TASK_EDIT, ALL_FEATURES, Map.of(ProjectActor.DEVELOPER, ALL), true);
+			assertThatError(() -> policy.authorizeInOrder(noRow), ErrorCode.PROJECT_ACTION_FORBIDDEN);
+		}
+
+		@Test
+		@DisplayName("시스템 역할이나 필수 입력이 없으면 어느 단계도 통과시키지 않는다(기본 거부)")
+		void missingInputsDenyByDefault() {
+			assertThatError(() -> policy.authorizeInOrder(request(null, true, ALL_FEATURES, ALL, true)),
+				ErrorCode.PROJECT_ACTION_FORBIDDEN);
+			final ProjectActionPolicy.ActionRequest noScopes = new ProjectActionPolicy.ActionRequest(SystemRole.USER, true,
+				List.of(ProjectActor.DEVELOPER), ProjectAction.TASK_EDIT, ALL_FEATURES, null, true);
+			assertThatError(() -> policy.authorizeInOrder(noScopes), ErrorCode.PROJECT_ACTION_FORBIDDEN);
+		}
+	}
+
+	@Nested
+	@DisplayName("1~4단계 판정은 최종 범위(ALL/OWN)를 돌려주고, NONE·기능 꺼짐·역할 차단은 거부한다")
+	class AuthorizeScope {
+
+		private ProjectActionPolicy.ActionRequest request(final SystemRole role, final boolean participant,
+			final Set<ProjectFeature> features, final ProjectPermissionScope scope) {
+			return new ProjectActionPolicy.ActionRequest(role, participant, List.of(ProjectActor.DEVELOPER),
+				ProjectAction.TASK_EDIT, features, Map.of(ProjectActor.DEVELOPER, scope), false);
+		}
+
+		@Test
+		@DisplayName("멤버의 권한이 ALL이면 ALL을 돌려준다")
+		void returnsAll() {
+			assertThat(policy.authorizeScope(request(SystemRole.USER, true, ALL_FEATURES, ALL))).isEqualTo(ALL);
+		}
+
+		@Test
+		@DisplayName("OWN이면 OWN을 돌려주고, 담당 여부 확인은 호출자의 업무 규칙에 맡긴다")
+		void returnsOwnForBusinessRule() {
+			assertThat(policy.authorizeScope(request(SystemRole.USER, true, ALL_FEATURES, OWN))).isEqualTo(OWN);
+		}
+
+		@Test
+		@DisplayName("권한이 NONE이면 PROJECT_ACTION_FORBIDDEN이다")
+		void noneIsForbidden() {
+			assertThatError(() -> policy.authorizeScope(request(SystemRole.USER, true, ALL_FEATURES, NONE)),
+				ErrorCode.PROJECT_ACTION_FORBIDDEN);
+		}
+
+		@Test
+		@DisplayName("기능이 꺼져 있으면 권한 판정 전에 FEATURE_DISABLED이다")
+		void disabledFeatureBeforeScope() {
+			assertThatError(() -> policy.authorizeScope(request(SystemRole.USER, true, WITHOUT_WBS, ALL)),
+				ErrorCode.FEATURE_DISABLED);
+		}
+
+		@Test
+		@DisplayName("경영진·시스템 관리자·비멤버는 권한이 ALL이어도 거부한다")
+		void blockedRolesAndNonMembers() {
+			assertThatError(() -> policy.authorizeScope(request(SystemRole.EXECUTIVE, true, ALL_FEATURES, ALL)),
+				ErrorCode.PROJECT_ACTION_FORBIDDEN);
+			assertThatError(() -> policy.authorizeScope(request(SystemRole.SYSTEM_ADMIN, true, ALL_FEATURES, ALL)),
+				ErrorCode.PROJECT_ACTION_FORBIDDEN);
+			assertThatError(() -> policy.authorizeScope(request(SystemRole.USER, false, ALL_FEATURES, ALL)),
+				ErrorCode.PROJECT_ACTION_FORBIDDEN);
 		}
 	}
 

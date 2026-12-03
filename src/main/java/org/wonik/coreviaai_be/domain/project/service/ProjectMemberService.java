@@ -21,6 +21,8 @@ import org.wonik.coreviaai_be.domain.project.entity.ProjectMemberActor;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectMemberHistory;
 import org.wonik.coreviaai_be.domain.project.entity.type.MemberChangeType;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
+import org.wonik.coreviaai_be.domain.project.policy.ProjectActionGate;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectMemberActors;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectMemberPolicy;
@@ -63,6 +65,7 @@ import lombok.RequiredArgsConstructor;
 public class ProjectMemberService {
 
 	private final ProjectAccessPolicy accessPolicy;
+	private final ProjectActionGate projectActionGate;
 	private final ProjectMemberPolicy memberPolicy;
 	private final ProjectActorAssignmentRepository actorAssignmentRepository;
 	private final ProjectMemberRepository memberRepository;
@@ -133,6 +136,7 @@ public class ProjectMemberService {
 	@Transactional
 	public List<ProjectMemberResult> invite(final AuditActor actor, final Long projectId, final List<InitialMember> members) {
 		final Project project = accessPolicy.getManagedProject(actor.userId(), projectId);
+		projectActionGate.require(actor.userId(), projectId, ProjectAction.MEMBER_MANAGE);
 		final Set<Long> userIds = members.stream().map(InitialMember::userId).collect(Collectors.toSet());
 		final List<Long> alreadyMembers = memberRepository.findAllByProjectIdAndUserIdIn(projectId, userIds).stream()
 			.map(ProjectMember::getUserId)
@@ -177,6 +181,7 @@ public class ProjectMemberService {
 		final Set<ProjectActor> newActors
 	) {
 		final Project project = accessPolicy.getManagedProjectForUpdate(actor.userId(), projectId);
+		projectActionGate.require(actor.userId(), projectId, ProjectAction.MEMBER_MANAGE);
 		final ProjectMember member = getMember(projectId, userId);
 		final Set<ProjectActor> currentActors = Set.copyOf(currentActorsOf(member));
 		if (currentActors.equals(newActors)) {
@@ -209,6 +214,7 @@ public class ProjectMemberService {
 	@Transactional
 	public void remove(final AuditActor actor, final Long projectId, final Long userId) {
 		final Project project = accessPolicy.getManagedProjectForUpdate(actor.userId(), projectId);
+		projectActionGate.require(actor.userId(), projectId, ProjectAction.MEMBER_MANAGE);
 		final ProjectMember member = getMember(projectId, userId);
 		memberPolicy.validateRemoval(
 			member,

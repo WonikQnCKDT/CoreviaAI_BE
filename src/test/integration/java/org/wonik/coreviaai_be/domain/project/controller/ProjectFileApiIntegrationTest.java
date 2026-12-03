@@ -143,6 +143,20 @@ class ProjectFileApiIntegrationTest extends ProjectApiTestSupport {
 		assertThat(auditLogs(AuditAction.FILE_DELETED)).hasSize(2);
 	}
 
+	@Test
+	@DisplayName("행위 권한 매트릭스에서 개발자의 FILE_UPLOAD를 NONE으로 낮추면 멤버라도 올릴 수 없고 403 PROJECT_ACTION_FORBIDDEN이며 저장되지 않는다")
+	void loweredUploadPermissionBlocksMember() throws Exception {
+		final long projectId = fileProject("FILE-6");
+		readResponse(patchJson(loginAs(creator),
+			body("changes", List.of(body("actor", "DEVELOPER", "action", "FILE_UPLOAD", "scope", "NONE"))),
+			PROJECTS + "/{id}/action-permissions", projectId));
+
+		expectError(upload(loginAs(developer), projectId, "막힘.txt", "text/plain", CONTENT),
+			ErrorCode.PROJECT_ACTION_FORBIDDEN);
+		assertThat(jdbcTemplate.queryForObject(
+			"select count(*) from files where project_id = ?", Integer.class, projectId)).isZero();
+	}
+
 	/** 기본 생성 요청에 FILE 기능을 켠 프로젝트를 만든다(기본 기능 목록에는 FILE이 없다). */
 	private long fileProject(final String code) throws Exception {
 		final Map<String, Object> body = validCreateBody(code);
