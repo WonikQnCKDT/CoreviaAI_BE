@@ -10,7 +10,7 @@ import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectVisibility;
 
 /**
- * @param gateApproverPresent false면 승인자를 바꾸지 않는다. true이고 userId가 null이면 모든 단계에서 승인자를 비운다.
+ * @param gateApproverPresent false면 승인자를 바꾸지 않는다. true면 승인 액터를 변경한다.
  */
 public record UpdateProjectSettingsCommand(
 	long version,
@@ -18,7 +18,7 @@ public record UpdateProjectSettingsCommand(
 	Methodology methodology,
 	Set<ProjectActor> actors,
 	Set<ProjectFeature> features,
-	Long gateApproverUserId,
+	ProjectActor gateApproverActor,
 	boolean gateApproverPresent
 ) {
 

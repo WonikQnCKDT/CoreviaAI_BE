@@ -157,7 +157,7 @@ class TaskDependencyApiIntegrationTest extends ProjectApiTestSupport {
 
 		final Map<String, Object> noWbs = validCreateBody("DEP-NOWBS");
 		noWbs.put("features", List.of("KANBAN"));
-		noWbs.put("gateApproverUserId", null);
+		noWbs.put("gateApproverActor", null);
 		final long noWbsId = createProject(noWbs);
 		expectError(getAs(pm, PREDECESSORS, noWbsId, 999_999L), ErrorCode.FEATURE_DISABLED);
 	}

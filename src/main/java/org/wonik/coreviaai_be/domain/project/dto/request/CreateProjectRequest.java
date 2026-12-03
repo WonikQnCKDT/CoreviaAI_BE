@@ -11,6 +11,7 @@ import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectVisibility;
 import org.wonik.coreviaai_be.domain.project.service.command.CreateProjectCommand;
+import org.wonik.coreviaai_be.domain.project.dto.request.UpdateActionPermissionsRequest.ActionPermissionChangeRequest;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -48,7 +49,6 @@ public record CreateProjectRequest(
 	@NotNull(message = "템플릿을 선택해 주세요")
 	String template,
 
-	@NotNull(message = "운영 방식을 선택해 주세요")
 	Methodology methodology,
 
 	@Size(max = MAX_PHASES, message = "프로젝트 단계는 최대 20개까지 지정할 수 있습니다")
@@ -67,8 +67,8 @@ public record CreateProjectRequest(
 	@Size(max = MAX_INITIAL_MEMBERS, message = "생성 시 초대할 수 있는 멤버는 최대 100명입니다")
 	List<@NotNull(message = "멤버 값을 확인해 주세요") @Valid InitialMemberRequest> members,
 
-	@Positive(message = "게이트 승인자 ID를 확인해 주세요")
-	Long gateApproverUserId
+	ProjectActor gateApproverActor,
+	@Size(max = 200) List<@NotNull @Valid ActionPermissionChangeRequest> permissions
 ) {
 
 	public static final String CODE_PATTERN = "^[A-Za-z0-9][A-Za-z0-9-]{1,19}$";
@@ -93,7 +93,8 @@ public record CreateProjectRequest(
 			Set.copyOf(actors),
 			Set.copyOf(features),
 			members == null ? List.of() : members.stream().map(InitialMemberRequest::toCommand).toList(),
-			gateApproverUserId
+			gateApproverActor,
+			permissions == null ? List.of() : permissions.stream().map(ActionPermissionChangeRequest::toCommand).toList()
 		);
 	}
 

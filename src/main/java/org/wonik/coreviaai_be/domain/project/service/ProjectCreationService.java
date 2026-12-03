@@ -112,10 +112,10 @@ public class ProjectCreationService {
 		featureAssignmentRepository.saveAll(
 			features.stream().map(feature -> ProjectFeatureAssignment.of(project.getId(), feature)).toList()
 		);
-		actionPermissionService.initializeDefaults(project.getId());
+		actionPermissionService.initializeDefaults(project.getId(), command.permissions());
 		final List<ProjectMember> savedMembers = memberRepository.saveAll(membersOf(project, creator, command.members()));
 		memberActorRepository.saveAll(ProjectMemberService.actorRows(savedMembers, actorsByUserIdOf(creator, command.members())));
-		phaseRepository.saveAll(phasesOf(project.getId(), command.phases(), command.gateApproverUserId()));
+		phaseRepository.saveAll(phasesOf(project.getId(), command.phases(), command.gateApproverActor()));
 		defaultDataInitializers.forEach(initializer -> initializer.initialize(project));
 
 		auditLogger.record(actor, AuditAction.PROJECT_CREATED, AuditTargetType.PROJECT, project.getId(), AuditChanges.create()
@@ -126,23 +126,26 @@ public class ProjectCreationService {
 			.value("departmentType", project.getDepartmentType())
 			.value("actors", actors)
 			.value("features", features)
+			.value("permissions", command.permissions())
 			.value("phases", command.phases())
 			.value("departmentIds", departmentIds)
 			.value("pmUserIds", List.of(creator.getId()))
 			.value("memberUserIds", command.members().stream().map(InitialMember::userId).sorted().toList())
-			.value("gateApproverUserId", command.gateApproverUserId()));
+			.value("gateApproverActor", command.gateApproverActor()));
 		return project.getId();
 	}
 
 	/** phases를 생략하면 지금 저장된 템플릿 기본 단계를 쓴다. 요청에 단계가 있으면 그 값을 유지한다. */
 	private CreateProjectCommand applyTemplatePhases(final CreateProjectCommand command) {
-		if (command.phases() != null) {
+		final List<String> defaultPhases = templateService.defaultPhases(command.template());
+		if (command.phases() != null && command.methodology() != null) {
 			return command;
 		}
 		// 빈 템플릿은 저장된 기본값과 관계없이 단계를 만들지 않는다(SCRUM-173). 기본값은 관리 화면에서 바뀔 수 있다.
-		final List<String> phases = ProjectTemplate.EMPTY_KEY.equals(command.template())
-			? List.of()
-			: templateService.defaultPhases(command.template());
+		final boolean needsPhases = command.features().contains(ProjectFeature.WBS)
+			|| command.features().contains(ProjectFeature.DELIVERABLE);
+		final List<String> phases = command.phases() != null ? command.phases()
+			: ProjectTemplate.EMPTY_KEY.equals(command.template()) || !needsPhases ? List.of() : defaultPhases;
 		return new CreateProjectCommand(
 			command.name(),
 			command.code(),
@@ -151,13 +154,14 @@ public class ProjectCreationService {
 			command.departmentIds(),
 			command.visibility(),
 			command.template(),
-			command.methodology(),
+			command.methodology() == null ? templateService.defaultMethodology(command.template()) : command.methodology(),
 			phases,
 			command.departmentType(),
 			command.actors(),
 			command.features(),
 			command.members(),
-			command.gateApproverUserId()
+			command.gateApproverActor(),
+			command.permissions()
 		);
 	}
 
@@ -215,11 +219,13 @@ public class ProjectCreationService {
 	private List<ProjectPhase> phasesOf(
 		final Long projectId,
 		final List<String> names,
-		final Long gateApproverUserId
+		final ProjectActor gateApproverActor
 	) {
 		final List<ProjectPhase> phases = new ArrayList<>(names.size());
 		for (int index = 0; index < names.size(); index++) {
-			phases.add(ProjectPhase.of(projectId, names.get(index), index + 1, gateApproverUserId));
+			final ProjectPhase phase = ProjectPhase.of(projectId, names.get(index), index + 1, null);
+			phase.assignGateApproverActor(gateApproverActor);
+			phases.add(phase);
 		}
 		return phases;
 	}

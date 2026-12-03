@@ -468,7 +468,7 @@ class WbsAiDraftApiIntegrationTest extends ProjectApiTestSupport {
 		none.put("template", "EMPTY");
 		none.put("methodology", "NONE");
 		none.put("features", List.of("WBS", "KANBAN"));
-		none.remove("gateApproverUserId");
+		none.remove("gateApproverActor");
 		projectId = createProject(none);
 
 		expectError(generate(pm, validGenerateBody()), ErrorCode.PHASES_NOT_AVAILABLE);

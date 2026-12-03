@@ -37,6 +37,7 @@ public enum ErrorCode {
 	CREATOR_ALREADY_PM(400, "생성자는 PM으로 자동 등록되어 멤버로 다시 초대할 수 없습니다"),
 	INVALID_PROJECT_DEPARTMENT(400, "주관 부서로 지정할 수 없는 부서입니다"),
 	GATE_APPROVER_NOT_MEMBER(400, "게이트 승인자는 초대한 멤버 중에서만 지정할 수 있습니다"),
+	GATE_APPROVER_REQUIRED(400, "게이트 승인 액터를 지정해 주세요"),
 	GATE_APPROVER_CANNOT_BE_PM(400, "PM은 게이트 승인자로 지정할 수 없습니다"),
 	DUPLICATE_PROJECT_DEPARTMENT(400, "같은 주관 부서를 두 번 지정할 수 없습니다"),
 	FEATURE_NOT_AVAILABLE(400, "선택한 운영 방식에서 사용할 수 없는 기능 모듈입니다"),

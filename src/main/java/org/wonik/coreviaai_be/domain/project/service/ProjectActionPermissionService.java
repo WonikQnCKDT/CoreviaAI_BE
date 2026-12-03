@@ -16,6 +16,7 @@ import org.wonik.coreviaai_be.domain.project.entity.ProjectFeatureAssignment;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectPermissionScope;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectActionGate;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectActionDefaults;
@@ -23,6 +24,7 @@ import org.wonik.coreviaai_be.domain.project.policy.ProjectActionPolicy;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectActionPermissionRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectActorAssignmentRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectFeatureAssignmentRepository;
+import org.wonik.coreviaai_be.domain.project.repository.ProjectPhaseRepository;
 import org.wonik.coreviaai_be.domain.project.service.command.ActionPermissionChangeCommand;
 import org.wonik.coreviaai_be.domain.project.service.result.ActionPermissionResult;
 import org.wonik.global.audit.AuditAction;
@@ -52,16 +54,21 @@ public class ProjectActionPermissionService {
 	private final ProjectActionPermissionRepository permissionRepository;
 	private final ProjectFeatureAssignmentRepository featureRepository;
 	private final ProjectActorAssignmentRepository actorRepository;
+	private final ProjectPhaseRepository phaseRepository;
 	private final AuditLogger auditLogger;
 	private final EntityManager entityManager;
 
 	/** 프로젝트 생성 시 호출한다. 모든 (액터, 행위) 조합에 기본값을 한 행씩 넣는다. */
 	@Transactional
-	public void initializeDefaults(final Long projectId) {
+	public void initializeDefaults(final Long projectId, final List<ActionPermissionChangeCommand> changes) {
+		final Map<String, ActionPermissionChangeCommand> overrides = changes.stream().collect(Collectors.toMap(
+			change -> change.actor() + ":" + change.action(), change -> change));
 		final List<ProjectActionPermission> rows = new ArrayList<>();
 		for (final ProjectAction action : ProjectAction.values()) {
 			for (final ProjectActor actor : ProjectActor.values()) {
-				rows.add(ProjectActionPermission.of(projectId, actor, action, ProjectActionDefaults.scopeOf(actor, action)));
+				final ActionPermissionChangeCommand override = overrides.get(actor + ":" + action);
+				rows.add(ProjectActionPermission.of(projectId, actor, action,
+					override == null ? ProjectActionDefaults.scopeOf(actor, action) : override.scope()));
 			}
 		}
 		permissionRepository.saveAll(rows);
@@ -99,6 +106,11 @@ public class ProjectActionPermissionService {
 				throw new CustomException(ErrorCode.ACTOR_NOT_AVAILABLE);
 			}
 			actionPolicy.validateChange(change.action(), change.actor(), change.scope(), enabledFeatures);
+			if (change.action() == ProjectAction.DELIVERABLE_REVIEW && change.scope() != ProjectPermissionScope.ALL
+				&& phaseRepository.findAllByProjectIdOrderByPhaseOrder(projectId).stream()
+					.anyMatch(phase -> phase.getGateApproverActor() == change.actor())) {
+				throw new CustomException(ErrorCode.GATE_APPROVER_REQUIRED);
+			}
 			final ProjectActionPermission row = permissionRepository
 				.findByProjectIdAndActorAndAction(projectId, change.actor(), change.action())
 				.orElseThrow(() -> new CustomException(ErrorCode.ACTION_PERMISSION_NOT_FOUND));

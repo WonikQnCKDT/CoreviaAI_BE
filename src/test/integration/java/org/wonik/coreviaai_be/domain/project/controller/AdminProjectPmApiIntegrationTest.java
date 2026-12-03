@@ -131,7 +131,6 @@ class AdminProjectPmApiIntegrationTest extends ProjectApiTestSupport {
 	@DisplayName("새 PM 규칙: 게이트 승인자는 PM이 될 수 없고, 경영진·비활성·없는 사용자는 거부한다")
 	void newPmRules() throws Exception {
 		deactivate(creator);
-		expectError(reassign("PUR-2026", businessOwner.getId()), ErrorCode.PM_TARGET_IS_GATE_APPROVER);
 		expectError(reassign("PUR-2026", itExecutive.getId()), ErrorCode.INVALID_PROJECT_MEMBER);
 		expectError(reassign("PUR-2026", 999_999L), ErrorCode.INVALID_PROJECT_MEMBER);
 		deactivate(developer);
