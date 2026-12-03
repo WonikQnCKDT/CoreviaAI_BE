@@ -81,8 +81,8 @@ public class ProjectCreationPolicy {
 	}
 
 	/**
-	 * 비활성 모듈(Git·캘린더)과 기능 의존성(산출물·게이트는 단계 필요), 그 기능에 필요한 액터를 검증한다(FR-PRJ-06).
-	 * 산출물·게이트의 승인자는 PM이 될 수 없으므로 PM 외 액터가 있어야 한다.
+	 * 비활성 모듈(Git·캘린더)과 기능 의존성(산출물·게이트는 단계 필요)을 검증한다(FR-PRJ-06).
+	 * 게이트 승인자는 선택이다. 지정할 때만 산출물 기능과 PM이 아닌 멤버인지 본다.
 	 */
 	private void validateFeatures(final CreateProjectCommand command) {
 		final boolean hasPhases = !command.phases().isEmpty();
@@ -90,11 +90,6 @@ public class ProjectCreationPolicy {
 			if (!feature.selectableFor(hasPhases)) {
 				throw new CustomException(ErrorCode.FEATURE_NOT_AVAILABLE);
 			}
-		}
-		final boolean deliverable = command.features().contains(ProjectFeature.DELIVERABLE);
-		final boolean onlyPm = command.actors().stream().allMatch(actor -> actor == ProjectActor.PM);
-		if (deliverable && onlyPm) {
-			throw new CustomException(ErrorCode.FEATURE_ACTOR_REQUIRED);
 		}
 	}
 
