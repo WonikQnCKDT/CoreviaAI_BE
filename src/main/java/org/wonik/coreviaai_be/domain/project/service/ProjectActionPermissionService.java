@@ -77,8 +77,8 @@ public class ProjectActionPermissionService {
 
 	@Transactional
 	public void update(final AuditActor actor, final Long projectId, final List<ActionPermissionChangeCommand> changes) {
-		projectActionGate.require(actor.userId(), projectId, ProjectAction.PERMISSION_MANAGE);
 		final Project project = accessPolicy.getManagedProjectForUpdate(actor.userId(), projectId);
+		projectActionGate.require(actor.userId(), projectId, ProjectAction.PERMISSION_MANAGE);
 		final Set<ProjectFeature> enabledFeatures = featureRepository.findAllByProjectIdOrderById(projectId).stream()
 			.map(ProjectFeatureAssignment::getFeature)
 			.collect(Collectors.toSet());

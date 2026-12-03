@@ -59,8 +59,8 @@ public class ProjectFileService {
 
 	@Transactional
 	public ProjectFileResponse upload(final AuditActor actor, final Long projectId, final MultipartFile file) {
-		projectActionGate.require(actor.userId(), projectId, ProjectAction.FILE_UPLOAD);
 		requireAccess(actor.userId(), projectId);
+		projectActionGate.require(actor.userId(), projectId, ProjectAction.FILE_UPLOAD);
 		if (file.isEmpty()) {
 			throw new CustomException(ErrorCode.PROJECT_FILE_EMPTY);
 		}
@@ -115,8 +115,8 @@ public class ProjectFileService {
 
 	@Transactional
 	public void delete(final AuditActor actor, final Long projectId, final Long fileId) {
-		projectActionGate.require(actor.userId(), projectId, ProjectAction.FILE_UPLOAD);
 		requireAccess(actor.userId(), projectId);
+		projectActionGate.require(actor.userId(), projectId, ProjectAction.FILE_UPLOAD);
 		final ProjectFile file = findFile(projectId, fileId);
 		if (!file.getUploadedBy().equals(actor.userId()) && !accessPolicy.isPm(actor.userId(), projectId)) {
 			throw new CustomException(ErrorCode.PROJECT_FILE_DELETE_FORBIDDEN);

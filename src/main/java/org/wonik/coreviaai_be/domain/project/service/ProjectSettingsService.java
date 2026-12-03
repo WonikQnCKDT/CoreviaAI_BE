@@ -88,8 +88,8 @@ public class ProjectSettingsService {
 			&& command.features() == null && !command.gateApproverPresent()) {
 			throw new CustomException(ErrorCode.INVALID_PROJECT_SETTINGS);
 		}
-		projectActionGate.require(actor.userId(), projectId, ProjectAction.PROJECT_SETTINGS);
 		final Project project = accessPolicy.getManagedProjectForUpdate(actor.userId(), projectId);
+		projectActionGate.require(actor.userId(), projectId, ProjectAction.PROJECT_SETTINGS);
 		if (project.getVersion() != command.version()) {
 			throw new CustomException(ErrorCode.CONCURRENT_MODIFICATION);
 		}
