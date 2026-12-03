@@ -10,7 +10,7 @@ import static org.wonik.coreviaai_be.domain.project.entity.type.ProjectPermissio
 
 /**
  * 기본 IT(폭포수) 템플릿의 행위 권한(요구사항 명세서 3.3, FR-PRJ-09). 프로젝트 생성 시 이 값을 복사하고 이후에는 PM이 바꾼다.
- * 여기 값과 V37 마이그레이션의 기존 프로젝트 백필 값은 같아야 한다.
+ * 여기 값과 V39 마이그레이션의 기존 프로젝트 백필 값은 같아야 한다.
  * 제조 부서 액터는 MVP에서 비활성이라 모든 행위가 NONE이다(FR-PRJ-01 액터 지정).
  */
 public final class ProjectActionDefaults {

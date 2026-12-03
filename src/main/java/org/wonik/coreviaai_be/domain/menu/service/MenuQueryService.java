@@ -1,6 +1,9 @@
 package org.wonik.coreviaai_be.domain.menu.service;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -14,6 +17,7 @@ import org.wonik.coreviaai_be.domain.menu.repository.MenuRepository;
 import org.wonik.coreviaai_be.domain.menu.service.result.VisibleMenu;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
+import org.wonik.global.common.type.SystemRole;
 import org.wonik.global.user.entity.User;
 import org.wonik.global.user.repository.UserRepository;
 
@@ -21,6 +25,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * 로그인 사용자의 메뉴(FR-ADM-08). 문구는 다국어 라벨에서 읽고, 역할이 맞지 않거나 비활성인 메뉴는 빼 준다.
+ * 상위 메뉴가 빠지면 그 아래 메뉴도 빠진다. 시스템 관리와 프로젝트 관리가 이렇게 갈린다.
  * 사용자 선호 언어가 있으면 그 언어를 쓰고, 없으면 요청 언어를 쓴다. 번역이 없으면 한국어다.
  */
 @Service
@@ -36,9 +41,10 @@ public class MenuQueryService {
 		final User user = userRepository.findById(userId)
 			.orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
 		final LabelLanguage language = resolveLanguage(user.getPreferredLanguage(), lang, acceptLanguage);
-		final List<Menu> visible = menuRepository.findAllByOrderBySortOrderAscIdAsc().stream()
-			.filter(menu -> menu.visibleTo(user.getSystemRole()))
-			.toList();
+		final List<Menu> menus = menuRepository.findAllByOrderBySortOrderAscIdAsc();
+		final Map<Long, Menu> byId = menus.stream().collect(Collectors.toMap(Menu::getId, Function.identity()));
+		final Set<Long> visibleIds = visibleIds(menus, user.getSystemRole());
+		final List<Menu> visible = menus.stream().filter(menu -> visibleIds.contains(menu.getId())).toList();
 		if (visible.isEmpty()) {
 			return List.of();
 		}
@@ -51,10 +57,40 @@ public class MenuQueryService {
 				if (label == null) {
 					throw new CustomException(ErrorCode.LABEL_NOT_FOUND);
 				}
+				final Menu parent = menu.getParentId() == null ? null : byId.get(menu.getParentId());
 				return new VisibleMenu(
-					menu.getMenuKey(), menu.getLabelKey(), label.displayText(language), menu.getUrlPath(), menu.getSortOrder());
+					menu.getMenuKey(),
+					menu.getLabelKey(),
+					label.displayText(language),
+					menu.getUrlPath(),
+					menu.getSortOrder(),
+					menu.getParentId(),
+					parent == null ? null : parent.getMenuKey());
 			})
 			.toList();
+	}
+
+	/**
+	 * 역할에 맞는 활성 메뉴만 고른다. 상위가 목록에 없으면 하위도 넣지 않는다.
+	 * 상위가 나중에 열릴 수 있으므로 더 이상 늘지 않을 때까지 반복한다.
+	 */
+	private static Set<Long> visibleIds(final List<Menu> menus, final SystemRole role) {
+		final Set<Long> visibleIds = new HashSet<>();
+		boolean grew = true;
+		while (grew) {
+			grew = false;
+			for (final Menu menu : menus) {
+				if (visibleIds.contains(menu.getId()) || !menu.visibleTo(role)) {
+					continue;
+				}
+				if (menu.getParentId() != null && !visibleIds.contains(menu.getParentId())) {
+					continue;
+				}
+				visibleIds.add(menu.getId());
+				grew = true;
+			}
+		}
+		return visibleIds;
 	}
 
 	private static LabelLanguage resolveLanguage(final String preferred, final String lang, final String acceptLanguage) {

@@ -19,7 +19,8 @@ import lombok.NoArgsConstructor;
 
 /**
  * 메뉴(FR-ADM-08, menus). 화면 문구는 labelKey가 가리키는 다국어 라벨이고, 메뉴 키는 바꾸지 않는다.
- * requiredRole이 null이면 로그인한 모든 시스템 역할에 보인다.
+ * parentId로 시스템 관리(admin)와 프로젝트 관리(project-admin)를 나눈다.
+ * requiredRole이 null이면 로그인한 모든 시스템 역할에 보인다. 상위 메뉴가 보이지 않으면 하위도 보이지 않는다.
  */
 @Getter
 @Entity
