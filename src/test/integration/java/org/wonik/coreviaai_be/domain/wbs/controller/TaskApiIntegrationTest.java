@@ -120,7 +120,7 @@ class TaskApiIntegrationTest extends ProjectApiTestSupport {
 		expectError(patchJson(loginAs(qa), body("progress", 40, "version", version(taskId)),
 			PROGRESS, projectId, taskId), ErrorCode.WBS_TASK_ASSIGNEE_ONLY);
 		expectError(patchJson(loginAs(businessOwner), body("progress", 40, "version", version(taskId)),
-			PROGRESS, projectId, taskId), ErrorCode.WBS_TASK_ASSIGNEE_ONLY);
+			PROGRESS, projectId, taskId), ErrorCode.PROJECT_ACTION_FORBIDDEN);
 	}
 
 	@Test
@@ -208,6 +208,23 @@ class TaskApiIntegrationTest extends ProjectApiTestSupport {
 	// ---- 상세 필드 수정 ----
 
 	@Test
+	@DisplayName("행위 권한을 낮추면 본인 업무도 바로 막히고, 다시 올리면 수정이 허용된다")
+	void lowering_action_permission_blocks_owner_until_restored() throws Exception {
+		final long devTask = createTask(pm, null, "개발자 작업", developer.getId());
+		final Cookie dev = loginAs(developer);
+
+		readResponse(patchJson(pm, body("changes", List.of(body("actor", "DEVELOPER", "action", "TASK_EDIT", "scope", "NONE"))),
+			PROJECTS + "/{id}/action-permissions", projectId));
+		expectError(patchJson(dev, attributesBody("DEFECT", "LOW", null, version(devTask)), TASK, projectId, devTask),
+			ErrorCode.PROJECT_ACTION_FORBIDDEN);
+
+		readResponse(patchJson(pm, body("changes", List.of(body("actor", "DEVELOPER", "action", "TASK_EDIT", "scope", "OWN"))),
+			PROJECTS + "/{id}/action-permissions", projectId));
+		updateAttributes(dev, devTask, "DEFECT", "LOW", "권한 복구 후");
+		assertThat(taskRepository.findById(devTask).orElseThrow().getPriority()).isEqualTo(TaskPriority.LOW);
+	}
+
+	@Test
 	@DisplayName("권한 매트릭스: PM은 모든 업무, 개발자·QA는 본인 담당 업무만 상세 필드 수정, 현업 담당자·경영진·비멤버는 403")
 	void updatePermissions() throws Exception {
 		final long devTask = createTask(pm, null, "개발자 작업", developer.getId());
@@ -228,7 +245,7 @@ class TaskApiIntegrationTest extends ProjectApiTestSupport {
 		// 현업 담당자·경영진·멤버 아닌 열람자는 조회만
 		for (final User viewer : List.of(businessOwner, itExecutive, outsider)) {
 			expectError(patchJson(loginAs(viewer), attributesBody("DEFECT", "LOW", null, version(devTask)), TASK,
-				projectId, devTask), ErrorCode.WBS_TASK_ASSIGNEE_ONLY);
+				projectId, devTask), ErrorCode.PROJECT_ACTION_FORBIDDEN);
 		}
 		assertThat(taskRepository.findById(devTask).orElseThrow().getTaskType()).isEqualTo(TaskType.TASK);
 	}
