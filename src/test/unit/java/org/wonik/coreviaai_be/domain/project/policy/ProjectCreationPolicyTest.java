@@ -152,9 +152,9 @@ class ProjectCreationPolicyTest {
 		}
 
 		@Test
-		@DisplayName("산출물·게이트는 PM만 있는 프로젝트에서 켤 수 없다")
-		void deliverableNeedsNonPmActor() {
-			assertError(base().features(Set.of(ProjectFeature.DELIVERABLE)).build(), ErrorCode.FEATURE_ACTOR_REQUIRED);
+		@DisplayName("산출물·게이트는 게이트 승인자를 비워 두면 PM만으로도 켤 수 있다")
+		void deliverableAllowsPmOnlyWithoutApprover() {
+			assertPasses(base().features(Set.of(ProjectFeature.DELIVERABLE)).build());
 		}
 
 		@Test
