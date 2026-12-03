@@ -60,7 +60,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * 생성 후 프로젝트 설정 변경(FR-PRJ-14). PM만 바꿀 수 있고, 바뀐 구역마다 변경 전후 이력을 남긴다.
- * 기능 구성은 생성 시 확정한다. 운영 방식은 업무가 없을 때만 바꾼다.
+ * 기능을 끄면 관련 데이터는 보존한다. 운영 방식은 업무가 없을 때만 바꾼다.
  */
 @Service
 @RequiredArgsConstructor
@@ -93,10 +93,10 @@ public class ProjectSettingsService {
 		if (project.getVersion() != command.version()) {
 			throw new CustomException(ErrorCode.CONCURRENT_MODIFICATION);
 		}
-		if (command.features() != null) {
-			requireUnchangedFeatures(projectId, command.features());
-		}
 		final List<ProjectSettingChangeType> changed = new ArrayList<>();
+		if (command.features() != null && changeFeatures(project, command.features(), actor)) {
+			changed.add(ProjectSettingChangeType.FEATURES);
+		}
 		if (command.basicInfo() != null && changeBasicInfo(project, command.basicInfo(), actor)) {
 			changed.add(ProjectSettingChangeType.BASIC_INFO);
 		}
@@ -106,13 +106,14 @@ public class ProjectSettingsService {
 		if (command.actors() != null && changeActors(project, command.actors(), actor)) {
 			changed.add(ProjectSettingChangeType.ACTORS);
 		}
-		if (command.gateApproverPresent() && changeGateApprover(project, command.gateApproverUserId(), actor)) {
+		if (command.gateApproverPresent() && changeGateApprover(project, command.gateApproverUserId(), actor,
+			command.features())) {
 			changed.add(ProjectSettingChangeType.GATE_APPROVER);
 		}
 		if (changed.isEmpty()) {
 			return;
 		}
-		entityManager.lock(project, LockModeType.OPTIMISTIC_FORCE_INCREMENT);
+		entityManager.lock(project, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
 		auditLogger.record(actor, AuditAction.PROJECT_SETTINGS_CHANGED, AuditTargetType.PROJECT, projectId,
 			AuditChanges.create().value("changeTypes", changed));
 	}
@@ -222,18 +223,35 @@ public class ProjectSettingsService {
 		return true;
 	}
 
-	private void requireUnchangedFeatures(final Long projectId, final Set<ProjectFeature> features) {
-		final Set<ProjectFeature> current = featureRepository.findAllByProjectIdOrderById(projectId).stream()
+	private boolean changeFeatures(final Project project, final Set<ProjectFeature> features, final AuditActor actor) {
+		final Long projectId = project.getId();
+		final List<ProjectFeatureAssignment> assignments = featureRepository.findAllByProjectIdOrderById(projectId);
+		final Set<ProjectFeature> current = assignments.stream()
 			.map(ProjectFeatureAssignment::getFeature)
 			.collect(Collectors.toSet());
-		// 기존 설정 클라이언트가 현재 기능 목록을 함께 보내도 다른 설정은 저장할 수 있다.
-		if (!current.equals(features)) {
-			throw new CustomException(ErrorCode.PROJECT_FEATURES_IMMUTABLE);
+		if (current.equals(features)) {
+			return false;
 		}
+		final boolean hasPhases = phaseRepository.countByProjectId(projectId) > 0;
+		for (final ProjectFeature feature : features) {
+			if (!feature.selectableFor(hasPhases)) {
+				throw new CustomException(ErrorCode.FEATURE_NOT_AVAILABLE);
+			}
+		}
+		featureRepository.deleteAll(assignments.stream().filter(row -> !features.contains(row.getFeature())).toList());
+		features.stream().filter(feature -> !current.contains(feature))
+			.map(feature -> ProjectFeatureAssignment.of(projectId, feature)).forEach(featureRepository::save);
+		saveHistory(projectId, ProjectSettingChangeType.FEATURES,
+			Map.of("features", names(current)), Map.of("features", names(features)), actor);
+		return true;
 	}
 
-	private boolean changeGateApprover(final Project project, final Long userId, final AuditActor actor) {
-		if (!featureRepository.existsByProjectIdAndFeature(project.getId(), ProjectFeature.DELIVERABLE)) {
+	private boolean changeGateApprover(final Project project, final Long userId, final AuditActor actor,
+		final Set<ProjectFeature> requestedFeatures) {
+		final boolean deliverableEnabled = requestedFeatures == null
+			? featureRepository.existsByProjectIdAndFeature(project.getId(), ProjectFeature.DELIVERABLE)
+			: requestedFeatures.contains(ProjectFeature.DELIVERABLE);
+		if (!deliverableEnabled) {
 			throw new CustomException(ErrorCode.FEATURE_DISABLED);
 		}
 		final List<ProjectPhase> phases = phaseRepository.findAllByProjectIdOrderByPhaseOrder(project.getId());

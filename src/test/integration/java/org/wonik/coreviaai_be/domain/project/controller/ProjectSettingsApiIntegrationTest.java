@@ -86,29 +86,70 @@ class ProjectSettingsApiIntegrationTest extends ProjectApiTestSupport {
 	}
 
 	@Test
-	@DisplayName("생성 후 기능 추가·제거를 거부하고 기존 데이터와 접근 상태를 유지한다")
-	void featureConfigurationIsFixedAfterCreation() throws Exception {
+	@DisplayName("기능을 끄면 접근이 차단되고 다시 켜면 기존 데이터가 유지된다")
+	void featureConfigurationCanBeChangedWithoutLosingData() throws Exception {
 		final Cookie pm = loginAs(creator);
 		final long projectId = readResponse(create(pm, validCreateBody("SET-FIXED"))).get("id").asLong();
 		final long version = readResponse(getAs(pm, PROJECTS + "/{id}", projectId)).get("version").asLong();
 		final int columnsBefore = jdbcTemplate.queryForObject(
 			"select count(*) from board_columns where project_id = ?", Integer.class, projectId);
+		final Long columnId = jdbcTemplate.queryForObject(
+			"select min(id) from board_columns where project_id = ?", Long.class, projectId);
+		jdbcTemplate.update("update board_columns set name = ? where id = ?", "보존할 컬럼", columnId);
 
-		for (final List<String> features : List.of(
-			List.of("WBS", "DELIVERABLE"),
-			List.of("WBS", "KANBAN", "DELIVERABLE", "MEETING"),
-			List.<String>of()
-		)) {
-			expectError(patchJson(pm, settings(version, "features", features), PROJECTS + "/{id}/settings", projectId),
-				ErrorCode.PROJECT_FEATURES_IMMUTABLE);
-		}
+		final var disabled = readResponse(patchJson(pm, settings(version, "features", List.of("WBS", "DELIVERABLE")),
+			PROJECTS + "/{id}/settings", projectId));
+		expectError(getAs(pm, PROJECTS + "/{id}/board", projectId), ErrorCode.FEATURE_DISABLED);
+		assertThat(jdbcTemplate.queryForObject("select count(*) from board_columns where project_id = ?",
+			Integer.class, projectId)).isEqualTo(columnsBefore);
+		final var enabled = readResponse(patchJson(pm, settings(disabled.get("version").asLong(), "features",
+			List.of("WBS", "KANBAN", "DELIVERABLE", "MEETING")), PROJECTS + "/{id}/settings", projectId));
 		getAs(pm, PROJECTS + "/{id}/board", projectId)
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.response.columns.length()").value(columnsBefore));
-		expectError(getAs(pm, PROJECTS + "/{id}/meetings", projectId), ErrorCode.FEATURE_DISABLED);
+		assertThat(jdbcTemplate.queryForObject("select name from board_columns where id = ?", String.class, columnId))
+			.isEqualTo("보존할 컬럼");
+		getAs(pm, PROJECTS + "/{id}/meetings", projectId).andExpect(status().isOk());
+		getAs(pm, PROJECTS + "/{id}", projectId)
+			.andExpect(jsonPath("$.response.version").value(enabled.get("version").asLong()))
+			.andExpect(jsonPath("$.response.features.length()").value(4));
+		assertThat(auditLogs(AuditAction.PROJECT_SETTINGS_CHANGED)).hasSize(2);
+		getAs(pm, PROJECTS + "/{id}/setting-histories", projectId)
+			.andExpect(jsonPath("$.response.items.length()").value(2));
+		expectError(patchJson(pm, settings(version, "features", List.of()), PROJECTS + "/{id}/settings", projectId),
+			ErrorCode.CONCURRENT_MODIFICATION);
+	}
+
+	@Test
+	@DisplayName("칸반 기능 변경 후에도 쓰기 권한과 비활성 기능 차단이 적용된다")
+	void kanbanWriteAuthorizationFollowsFeatureChanges() throws Exception {
+		final Cookie pm = loginAs(creator);
+		final Cookie member = loginAs(developer);
+		final long projectId = readResponse(create(pm, validCreateBody("SET-GATE"))).get("id").asLong();
+		final String columnsUrl = "/api/projects/" + projectId + "/board/columns";
+		final Map<String, Object> column = body("name", "검토", "statusCategory", "REVIEW", "wipLimit", null);
+		final long version = readResponse(getAs(pm, PROJECTS + "/{id}", projectId)).get("version").asLong();
+		final var disabled = readResponse(patchJson(pm, settings(version, "features", List.of("WBS", "DELIVERABLE")),
+			PROJECTS + "/{id}/settings", projectId));
+		expectError(postJson(columnsUrl, pm, column), ErrorCode.FEATURE_DISABLED);
+		readResponse(patchJson(pm, settings(disabled.get("version").asLong(), "features",
+			List.of("WBS", "KANBAN", "DELIVERABLE")), PROJECTS + "/{id}/settings", projectId));
+		postJson(columnsUrl, pm, column).andExpect(status().isOk());
+		expectError(postJson(columnsUrl, member, column), ErrorCode.PROJECT_PM_ONLY);
+	}
+
+	@Test
+	void incompatibleFeatureAndApproverChangeRollsBackTogether() throws Exception {
+		final Cookie pm = loginAs(creator);
+		final long projectId = readResponse(create(pm, validCreateBody("SET-ATOMIC"))).get("id").asLong();
+		final long version = readResponse(getAs(pm, PROJECTS + "/{id}", projectId)).get("version").asLong();
+		expectError(patchJson(pm, body("version", version, "features", List.of("WBS"),
+			"gateApprover", body("userId", developer.getId())), PROJECTS + "/{id}/settings", projectId),
+			ErrorCode.FEATURE_DISABLED);
 		getAs(pm, PROJECTS + "/{id}", projectId)
 			.andExpect(jsonPath("$.response.version").value(version))
 			.andExpect(jsonPath("$.response.features.length()").value(3));
+		getAs(pm, PROJECTS + "/{id}/board", projectId).andExpect(status().isOk());
 		assertThat(auditLogs(AuditAction.PROJECT_SETTINGS_CHANGED)).isEmpty();
 	}
 
@@ -172,7 +213,7 @@ class ProjectSettingsApiIntegrationTest extends ProjectApiTestSupport {
 		expectError(patchJson(pm, body("version", version, "gateApprover", body("userId", developer.getId())),
 			PROJECTS + "/{id}/settings", projectId), ErrorCode.FEATURE_DISABLED);
 		expectError(patchJson(pm, settings(version, "features", List.of("DELIVERABLE")),
-			PROJECTS + "/{id}/settings", projectId), ErrorCode.PROJECT_FEATURES_IMMUTABLE);
+			PROJECTS + "/{id}/settings", projectId), ErrorCode.FEATURE_NOT_AVAILABLE);
 	}
 
 	private static Map<String, Object> settings(final long version, final String field, final Object value) {
