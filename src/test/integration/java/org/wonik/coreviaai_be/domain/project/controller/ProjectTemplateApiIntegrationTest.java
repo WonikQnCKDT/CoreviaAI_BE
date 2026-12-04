@@ -75,7 +75,7 @@ class ProjectTemplateApiIntegrationTest extends ProjectApiTestSupport {
 
 	private Map<String, Object> emptyTemplateWithPhase(final String phase) {
 		return body(
-			"version", 0,
+			"version", 1,
 			"name", "빈 템플릿",
 			"methodology", "NONE",
 			"phases", List.of(phase),
@@ -113,7 +113,7 @@ class ProjectTemplateApiIntegrationTest extends ProjectApiTestSupport {
 
 	private Map<String, Object> emptyTemplateWithDeliverable() {
 		return body(
-			"version", 0,
+			"version", 1,
 			"name", "빈 템플릿",
 			"methodology", "NONE",
 			"phases", List.of(),
