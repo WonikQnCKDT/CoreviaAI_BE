@@ -10,6 +10,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectTemplateDefinition;
 import org.wonik.coreviaai_be.domain.project.entity.type.Methodology;
+import org.wonik.coreviaai_be.domain.project.policy.ProjectActionPolicy;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectTemplateRepository;
 import org.wonik.global.audit.AuditLogger;
 import org.wonik.global.common.exception.CustomException;
@@ -18,7 +19,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 class ProjectTemplateSelectionTest {
 	private final ProjectTemplateRepository repository = mock(ProjectTemplateRepository.class);
-	private final ProjectTemplateService service = new ProjectTemplateService(repository, mock(AuditLogger.class), new JsonMapper());
+	private final ProjectTemplateService service = new ProjectTemplateService(repository, mock(AuditLogger.class), new JsonMapper(),
+		new ProjectActionPolicy());
 
 	@Test
 	void rejectsMissingAndInactiveTemplates() {
