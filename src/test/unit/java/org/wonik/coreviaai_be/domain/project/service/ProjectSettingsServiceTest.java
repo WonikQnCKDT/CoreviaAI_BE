@@ -122,6 +122,6 @@ class ProjectSettingsServiceTest {
 	}
 
 	private static UpdateProjectSettingsCommand features(final Set<ProjectFeature> features) {
-		return new UpdateProjectSettingsCommand(VERSION, null, null, null, features, null, false);
+		return new UpdateProjectSettingsCommand(VERSION, null, null, features, null, false);
 	}
 }

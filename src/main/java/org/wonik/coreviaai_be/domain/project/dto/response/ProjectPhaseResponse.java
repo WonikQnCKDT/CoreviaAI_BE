@@ -1,5 +1,6 @@
 package org.wonik.coreviaai_be.domain.project.dto.response;
 
+import java.time.LocalDate;
 import java.util.Map;
 
 import org.wonik.coreviaai_be.domain.project.entity.ProjectPhase;
@@ -19,7 +20,9 @@ public record ProjectPhaseResponse(
 	GateStatus gateStatus,
 	Long gateApproverUserId,
 	String gateApproverName,
-	ProjectActor gateApproverActor
+	ProjectActor gateApproverActor,
+	LocalDate actualStartDate,
+	LocalDate actualEndDate
 ) {
 
 	public static ProjectPhaseResponse of(final ProjectPhase phase, final Map<Long, String> userNames,
@@ -34,7 +37,9 @@ public record ProjectPhaseResponse(
 			phase.getGateStatus(),
 			approverId,
 			approverId == null ? null : userNames.get(approverId),
-			phase.getGateApproverActor()
+			phase.getGateApproverActor(),
+			phase.getActualStartDate(),
+			phase.getActualEndDate()
 		);
 	}
 
