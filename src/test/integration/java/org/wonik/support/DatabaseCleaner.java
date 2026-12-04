@@ -47,6 +47,8 @@ public class DatabaseCleaner {
 		jdbcTemplate.update("DELETE FROM board_columns");
 		jdbcTemplate.update("DELETE FROM project_setting_histories");
 		jdbcTemplate.update("DELETE FROM project_member_histories");
+		// 게이트 이력은 단계를 참조하므로 단계보다 먼저 지운다.
+		jdbcTemplate.update("DELETE FROM phase_gate_histories");
 		jdbcTemplate.update("DELETE FROM project_phases");
 		jdbcTemplate.update("DELETE FROM project_member_actors");
 		jdbcTemplate.update("DELETE FROM project_members");
