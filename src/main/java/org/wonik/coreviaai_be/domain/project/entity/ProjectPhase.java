@@ -1,5 +1,7 @@
 package org.wonik.coreviaai_be.domain.project.entity;
 
+import java.time.LocalDate;
+
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.wonik.coreviaai_be.domain.project.entity.type.GateStatus;
@@ -60,6 +62,12 @@ public class ProjectPhase extends BaseTimeEntity {
 	@Column(name = "gate_approver_actor", length = 30)
 	private ProjectActor gateApproverActor;
 
+	@Column(name = "actual_start_date")
+	private LocalDate actualStartDate;
+
+	@Column(name = "actual_end_date")
+	private LocalDate actualEndDate;
+
 	@Version
 	@Column(name = "version", nullable = false)
 	private long version;
@@ -94,5 +102,22 @@ public class ProjectPhase extends BaseTimeEntity {
 
 	public void assignGateApproverActor(final ProjectActor actor) {
 		this.gateApproverActor = actor;
+	}
+
+	/** 단계 시작(FR-PRJ-05). 승인 없이 가능하며 호출자가 상태를 먼저 확인한다. */
+	public void start(final LocalDate today) {
+		this.status = PhaseStatus.IN_PROGRESS;
+		this.actualStartDate = today;
+	}
+
+	/** 단계 완료(FR-PRJ-05). 게이트 판정은 완료 뒤에 한다. */
+	public void complete(final LocalDate today) {
+		this.status = PhaseStatus.COMPLETED;
+		this.actualEndDate = today;
+	}
+
+	/** 게이트 판정 결과 기록(PASSED 또는 REJECTED). 호출자가 판정 권한과 자기 승인을 확인한다. */
+	public void decideGate(final GateStatus result) {
+		this.gateStatus = result;
 	}
 }

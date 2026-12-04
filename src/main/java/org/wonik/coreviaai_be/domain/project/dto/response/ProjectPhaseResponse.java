@@ -1,5 +1,7 @@
 package org.wonik.coreviaai_be.domain.project.dto.response;
 
+import java.time.LocalDate;
+
 import org.wonik.coreviaai_be.domain.project.entity.ProjectPhase;
 import org.wonik.coreviaai_be.domain.project.entity.type.GateStatus;
 import org.wonik.coreviaai_be.domain.project.entity.type.PhaseStatus;
@@ -15,7 +17,9 @@ public record ProjectPhaseResponse(
 	int progress,
 	PhaseStatus status,
 	GateStatus gateStatus,
-	ProjectActor gateApproverActor
+	ProjectActor gateApproverActor,
+	LocalDate actualStartDate,
+	LocalDate actualEndDate
 ) {
 
 	public static ProjectPhaseResponse of(final ProjectPhase phase, final int progress) {
@@ -26,7 +30,9 @@ public record ProjectPhaseResponse(
 			progress,
 			phase.getStatus(),
 			phase.getGateStatus(),
-			phase.getGateApproverActor()
+			phase.getGateApproverActor(),
+			phase.getActualStartDate(),
+			phase.getActualEndDate()
 		);
 	}
 }
