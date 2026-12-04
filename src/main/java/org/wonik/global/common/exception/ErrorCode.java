@@ -40,6 +40,7 @@ public enum ErrorCode {
 	GATE_APPROVER_REQUIRED(400, "게이트 승인 액터를 지정해 주세요"),
 	GATE_APPROVER_CANNOT_BE_PM(400, "PM은 게이트 승인자로 지정할 수 없습니다"),
 	DUPLICATE_PROJECT_DEPARTMENT(400, "같은 주관 부서를 두 번 지정할 수 없습니다"),
+	WBS_FEATURE_REQUIRED(400, "칸반 기능을 사용하려면 WBS 기능을 선택해야 합니다"),
 	FEATURE_NOT_AVAILABLE(400, "선택한 운영 방식에서 사용할 수 없는 기능 모듈입니다"),
 	DELIVERABLE_FEATURE_REQUIRED(400, "산출물·게이트 기능이 꺼져 있으면 게이트 승인자를 지정할 수 없습니다"),
 	TEMPLATE_NOT_FOUND(404, "프로젝트 템플릿을 찾을 수 없습니다"),
