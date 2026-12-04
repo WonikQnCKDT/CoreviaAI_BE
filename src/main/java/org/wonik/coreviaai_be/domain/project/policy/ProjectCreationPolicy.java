@@ -91,11 +91,7 @@ public class ProjectCreationPolicy {
 	 */
 	private void validateFeatures(final CreateProjectCommand command) {
 		final boolean hasPhases = !command.phases().isEmpty();
-		for (final ProjectFeature feature : command.features()) {
-			if (!feature.selectableFor(hasPhases)) {
-				throw new CustomException(ErrorCode.FEATURE_NOT_AVAILABLE);
-			}
-		}
+		ProjectFeaturePolicy.validate(command.features(), hasPhases);
 	}
 
 	/** 멤버 역할은 지정한 액터 중에서만 고르고, PM 역할은 생성자 자동 등록이라 초대로 줄 수 없다. */

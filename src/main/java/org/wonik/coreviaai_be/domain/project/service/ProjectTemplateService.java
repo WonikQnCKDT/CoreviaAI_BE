@@ -19,6 +19,7 @@ import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectTemplate;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectTemplateRepository;
+import org.wonik.coreviaai_be.domain.project.policy.ProjectFeaturePolicy;
 import org.wonik.coreviaai_be.domain.project.service.command.CreateProjectTemplateCommand;
 import org.wonik.coreviaai_be.domain.project.service.command.UpdateProjectTemplateCommand;
 import org.wonik.coreviaai_be.domain.project.service.result.TemplateDefaults;
@@ -161,11 +162,7 @@ public class ProjectTemplateService {
 			throw new CustomException(ErrorCode.INVALID_TEMPLATE_CONFIG);
 		}
 		final boolean hasPhases = !phases.isEmpty();
-		for (final ProjectFeature feature : command.features()) {
-			if (!feature.selectableFor(hasPhases)) {
-				throw new CustomException(ErrorCode.FEATURE_NOT_AVAILABLE);
-			}
-		}
+		ProjectFeaturePolicy.validate(command.features(), hasPhases);
 		final List<RequiredDeliverable> deliverables = normalizeDeliverables(command.requiredDeliverables(), phases);
 		return new TemplateDefaults(
 			phases,
