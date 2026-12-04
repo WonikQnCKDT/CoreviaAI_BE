@@ -111,8 +111,9 @@ class NoteShareApiIntegrationTest extends ProjectApiTestSupport {
 
 	@Test
 	@DisplayName("프로젝트 공유는 읽을 때마다 멤버 여부를 확인하므로, 멤버에서 빠지면 즉시 접근이 막힌다")
-	void projectShareFollowsCurrentMembership() throws Exception {
-		final Cookie owner = loginAs(developer);
+		void projectShareFollowsCurrentMembership() throws Exception {
+		// 게이트 승인 액터(BUSINESS_OWNER)의 마지막 보유자는 제외할 수 없으므로(GATE_APPROVER_NOT_REMOVABLE) 제외 대상은 DEVELOPER로 둔다
+		final Cookie owner = loginAs(businessOwner);
 		final long projectId = createProject(validCreateBody("NOTE-PJ"));
 		final long noteId = createNote(owner, "프로젝트 공유");
 
@@ -120,11 +121,11 @@ class NoteShareApiIntegrationTest extends ProjectApiTestSupport {
 			body("shareType", "PROJECT", "targetId", projectId)));
 		assertThat(share.get("targetName").asString()).isEqualTo("구매 발주 시스템 구축");
 
-		final Cookie member = loginAs(businessOwner);
+		final Cookie member = loginAs(developer);
 		assertThat(readResponse(getAs(member, NOTES + "/{id}", noteId)).get("readOnly").asBoolean()).isTrue();
 		expectError(getAs(loginAs(outsider), NOTES + "/{id}", noteId), ErrorCode.NOTE_NOT_FOUND);
 
-		deleteAs(loginAs(creator), "/api/projects/{id}/members/{userId}", projectId, businessOwner.getId())
+		deleteAs(loginAs(creator), "/api/projects/{id}/members/{userId}", projectId, developer.getId())
 			.andExpect(status().isOk());
 
 		expectError(getAs(member, NOTES + "/{id}", noteId), ErrorCode.NOTE_NOT_FOUND);
