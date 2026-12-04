@@ -50,7 +50,7 @@ public class ProjectTemplateDefinition extends BaseTimeEntity {
 	private DepartmentType departmentType;
 
 	/** JSON 텍스트. JSON 타입 매핑은 값을 한 번 더 감싸므로 문자열로 읽고 서버가 파싱한다. */
-	@Column(name = "default_config", nullable = false, length = 4000)
+	@Column(name = "default_config", nullable = false, length = 20000)
 	private String defaultConfig;
 
 	@Column(name = "status", nullable = false, length = 20)

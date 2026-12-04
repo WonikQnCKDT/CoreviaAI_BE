@@ -19,6 +19,7 @@ public record ProjectTemplateResponse(
 	List<ProjectActor> actors,
 	List<ProjectFeature> features,
 	List<TemplateDefaults.RequiredDeliverable> requiredDeliverables,
+	List<TemplatePermissionResponse> defaultPermissions,
 	String status,
 	long version
 ) {
@@ -34,6 +35,7 @@ public record ProjectTemplateResponse(
 			defaults.actors(),
 			defaults.features(),
 			defaults.requiredDeliverables(),
+			defaults.permissions().stream().map(TemplatePermissionResponse::from).toList(),
 			template.getStatus(),
 			template.getVersion()
 		);

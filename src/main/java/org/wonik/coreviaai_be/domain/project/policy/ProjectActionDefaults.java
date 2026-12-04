@@ -1,8 +1,11 @@
 package org.wonik.coreviaai_be.domain.project.policy;
 
+import java.util.List;
+
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectPermissionScope;
+import org.wonik.coreviaai_be.domain.project.service.command.ActionPermissionChangeCommand;
 
 import static org.wonik.coreviaai_be.domain.project.entity.type.ProjectPermissionScope.ALL;
 import static org.wonik.coreviaai_be.domain.project.entity.type.ProjectPermissionScope.NONE;
@@ -30,6 +33,23 @@ public final class ProjectActionDefaults {
 			return NONE;
 		}
 		return softwareScopeOf(actor, action);
+	}
+
+	/**
+	 * 템플릿이 명시한 칸이 있으면 그 값을, 없으면 공통 기본값을 돌려준다(SCRUM-188).
+	 * 프로젝트 생성 행과 승인 액터 검사가 같은 값을 보도록 이 함수로만 조회한다.
+	 */
+	public static ProjectPermissionScope templateScopeOf(
+		final ProjectActor actor,
+		final ProjectAction action,
+		final List<ActionPermissionChangeCommand> templatePermissions
+	) {
+		for (final ActionPermissionChangeCommand permission : templatePermissions) {
+			if (permission.actor() == actor && permission.action() == action) {
+				return permission.scope();
+			}
+		}
+		return scopeOf(actor, action);
 	}
 
 	private static boolean isSoftwareActor(final ProjectActor actor) {

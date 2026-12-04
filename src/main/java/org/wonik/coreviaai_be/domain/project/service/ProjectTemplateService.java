@@ -1,6 +1,7 @@
 package org.wonik.coreviaai_be.domain.project.service;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -15,11 +16,15 @@ import org.wonik.coreviaai_be.domain.project.dto.response.TemplateOptionResponse
 import org.wonik.coreviaai_be.domain.project.entity.ProjectTemplateDefinition;
 import org.wonik.coreviaai_be.domain.project.entity.type.DepartmentType;
 import org.wonik.coreviaai_be.domain.project.entity.type.Methodology;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectPermissionScope;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectTemplate;
+import org.wonik.coreviaai_be.domain.project.policy.ProjectActionPolicy;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectTemplateRepository;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectFeaturePolicy;
+import org.wonik.coreviaai_be.domain.project.service.command.ActionPermissionChangeCommand;
 import org.wonik.coreviaai_be.domain.project.service.command.CreateProjectTemplateCommand;
 import org.wonik.coreviaai_be.domain.project.service.command.UpdateProjectTemplateCommand;
 import org.wonik.coreviaai_be.domain.project.service.result.TemplateDefaults;
@@ -40,6 +45,7 @@ import lombok.RequiredArgsConstructor;
 /**
  * 템플릿 기본값(FR-PRJ-09). 조회는 생성 화면이 쓰고, 수정은 시스템 관리자만 한다.
  * 프로젝트 행을 갱신하지 않으므로 수정은 이후 생성에만 적용된다.
+ * 템플릿 기본 권한(SCRUM-188)은 템플릿에 명시한 (액터, 행위) 칸만 저장하고, 나머지는 공통 기본값을 따른다.
  */
 @Service
 @RequiredArgsConstructor
@@ -50,6 +56,7 @@ public class ProjectTemplateService {
 	private final ProjectTemplateRepository templateRepository;
 	private final AuditLogger auditLogger;
 	private final JsonMapper jsonMapper;
+	private final ProjectActionPolicy actionPolicy;
 
 	@Transactional(readOnly = true)
 	public CreationOptionsResponse creationOptions() {
@@ -67,6 +74,12 @@ public class ProjectTemplateService {
 	@Transactional(readOnly = true)
 	public Methodology defaultMethodology(final String template) {
 		return requireActiveTemplate(template).getMethodology();
+	}
+
+	/** 생성 시 이 템플릿이 명시한 (액터, 행위) 권한. 목록에 없는 칸은 공통 기본값을 쓴다. */
+	@Transactional(readOnly = true)
+	public List<ActionPermissionChangeCommand> defaultPermissions(final String template) {
+		return readConfig(requireActiveTemplate(template)).permissions();
 	}
 
 	private ProjectTemplateDefinition requireActiveTemplate(final String template) {
@@ -92,7 +105,11 @@ public class ProjectTemplateService {
 			throw new CustomException(ErrorCode.CONCURRENT_MODIFICATION);
 		}
 		final TemplateDefaults before = readConfig(template);
-		final TemplateDefaults after = validate(command);
+		// defaultPermissions가 null이면 기존 명시 설정을 유지한다. 목록을 주면 그 목록으로 명시 설정 전체를 바꾼다.
+		final List<ActionPermissionChangeCommand> permissions = command.defaultPermissions() == null
+			? before.permissions()
+			: command.defaultPermissions();
+		final TemplateDefaults after = validate(command, permissions);
 		final String beforeName = template.getName();
 		final Methodology beforeMethodology = template.getMethodology();
 		template.replaceDefaults(
@@ -106,7 +123,8 @@ public class ProjectTemplateService {
 				.value("templateKey", template.getTemplateKey())
 				.change("name", beforeName, template.getName())
 				.change("methodology", beforeMethodology, template.getMethodology())
-				.change("phaseCount", before.phases().size(), after.phases().size()));
+				.change("phaseCount", before.phases().size(), after.phases().size())
+				.change("defaultPermissionCount", before.permissions().size(), after.permissions().size()));
 		return ProjectTemplateResponse.from(template, after);
 	}
 
@@ -115,7 +133,7 @@ public class ProjectTemplateService {
 		if (templateRepository.findByTemplateKey(command.templateKey()).isPresent()) {
 			throw new CustomException(ErrorCode.TEMPLATE_KEY_DUPLICATED);
 		}
-		final TemplateDefaults defaults = validate(command.toValidationCommand());
+		final TemplateDefaults defaults = validate(command.toValidationCommand(), command.defaultPermissions());
 		final ProjectTemplateDefinition template = templateRepository.save(ProjectTemplateDefinition.create(
 			command.templateKey(),
 			command.name().strip(),
@@ -129,7 +147,8 @@ public class ProjectTemplateService {
 			AuditChanges.create()
 				.value("templateKey", template.getTemplateKey())
 				.value("methodology", template.getMethodology())
-				.value("phaseCount", defaults.phases().size()));
+				.value("phaseCount", defaults.phases().size())
+				.value("defaultPermissionCount", defaults.permissions().size()));
 		return ProjectTemplateResponse.from(template, defaults);
 	}
 
@@ -138,7 +157,10 @@ public class ProjectTemplateService {
 			.orElseThrow(() -> new CustomException(ErrorCode.TEMPLATE_NOT_FOUND));
 	}
 
-	private TemplateDefaults validate(final UpdateProjectTemplateCommand command) {
+	private TemplateDefaults validate(
+		final UpdateProjectTemplateCommand command,
+		final List<ActionPermissionChangeCommand> permissions
+	) {
 		if (!command.methodology().isEnabled()) {
 			throw new CustomException(ErrorCode.METHODOLOGY_NOT_AVAILABLE);
 		}
@@ -168,8 +190,35 @@ public class ProjectTemplateService {
 			phases,
 			command.actors().stream().sorted().toList(),
 			command.features().stream().sorted().toList(),
-			deliverables
+			deliverables,
+			normalizePermissions(permissions, command.actors(), command.features())
 		);
+	}
+
+	/**
+	 * 템플릿 기본 권한 한 칸씩 검증한다. 대상 액터는 템플릿 액터여야 하고, 같은 (액터, 행위)는 한 번만 쓴다.
+	 * PM 필수·PM 전용·산출물 승인 규칙과 기능 활성 여부는 프로젝트 행위 권한 설정과 같은 판정을 쓴다.
+	 */
+	private List<ActionPermissionChangeCommand> normalizePermissions(
+		final List<ActionPermissionChangeCommand> permissions,
+		final Set<ProjectActor> actors,
+		final Set<ProjectFeature> features
+	) {
+		final Set<String> seen = new HashSet<>();
+		final List<ActionPermissionChangeCommand> normalized = new ArrayList<>(permissions.size());
+		for (final ActionPermissionChangeCommand permission : permissions) {
+			if (!seen.add(permission.actor() + ":" + permission.action())) {
+				throw new CustomException(ErrorCode.DUPLICATE_ACTION_PERMISSION);
+			}
+			if (!actors.contains(permission.actor())) {
+				throw new CustomException(ErrorCode.ACTOR_NOT_AVAILABLE);
+			}
+			actionPolicy.validateChange(permission.action(), permission.actor(), permission.scope(), features);
+			normalized.add(permission);
+		}
+		normalized.sort(Comparator.comparing(ActionPermissionChangeCommand::actor)
+			.thenComparing(ActionPermissionChangeCommand::action));
+		return List.copyOf(normalized);
 	}
 
 	private static List<String> normalizePhases(final List<String> phases) {
@@ -216,7 +265,8 @@ public class ProjectTemplateService {
 				enumsOf(stored.features(), ProjectFeature.class),
 				stored.requiredDeliverables() == null ? List.of() : stored.requiredDeliverables().stream()
 					.map(item -> new RequiredDeliverable(item.phaseName(), item.name()))
-					.toList()
+					.toList(),
+				permissionsOf(stored.permissions())
 			);
 		} catch (final JacksonException | IllegalArgumentException exception) {
 			throw new CustomException(ErrorCode.INVALID_TEMPLATE_CONFIG, exception);
@@ -230,8 +280,23 @@ public class ProjectTemplateService {
 			defaults.features().stream().map(Enum::name).toList(),
 			defaults.requiredDeliverables().stream()
 				.map(item -> new StoredDeliverable(item.phaseName(), item.name()))
+				.toList(),
+			defaults.permissions().stream()
+				.map(item -> new StoredPermission(item.actor().name(), item.action().name(), item.scope().name()))
 				.toList()
 		));
+	}
+
+	private static List<ActionPermissionChangeCommand> permissionsOf(final List<StoredPermission> stored) {
+		if (stored == null) {
+			return List.of();
+		}
+		return stored.stream()
+			.map(item -> new ActionPermissionChangeCommand(
+				ProjectActor.valueOf(item.actor()),
+				ProjectAction.valueOf(item.action()),
+				ProjectPermissionScope.valueOf(item.scope())))
+			.toList();
 	}
 
 	private static <E extends Enum<E>> List<E> enumsOf(final List<String> names, final Class<E> type) {
@@ -245,10 +310,14 @@ public class ProjectTemplateService {
 		List<String> phases,
 		List<String> actors,
 		List<String> features,
-		List<StoredDeliverable> requiredDeliverables
+		List<StoredDeliverable> requiredDeliverables,
+		List<StoredPermission> permissions
 	) {
 	}
 
 	private record StoredDeliverable(String phaseName, String name) {
+	}
+
+	private record StoredPermission(String actor, String action, String scope) {
 	}
 }
