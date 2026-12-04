@@ -1,5 +1,12 @@
 # ERD develop 동기화 (e2cd24b)
 
+## 스프린트 4 남은 ERD 검토 (develop 9005579)
+
+- SCRUM-196: `user_additional_roles`는 V37에서 구현되며 `users` FK, `(user_id, role)` UNIQUE 및 role CHECK를 갖는다.
+- SCRUM-134·195: 지식 허브는 승인된 원본 노트 버전을 참조한다. 독립 본문을 보관하는 기존 KB 그림·표는 과거 계획이며 신규 스키마는 아직 확정되지 않았다.
+- SCRUM-190·191: 기존 worklogs·meetings 구조는 구현되어 있으나, 공통 노트·템플릿 연동의 상세 구조는 후속 범위다.
+- SCRUM-194: 노트 템플릿의 스키마와 CRUD는 아직 구현되지 않았다.
+
 ## SCRUM-193·188·139 및 101·182 확인 (develop 7ba119a)
 
 - `project_action_permissions` (V39): 프로젝트별 액터·행위 권한. `project_id`는 projects FK, `(project_id, actor, action_key)`는 UNIQUE, `scope`는 NONE/OWN/ALL CHECK다. 그림의 같은 UK 표시는 세 컬럼을 함께 뜻한다.
