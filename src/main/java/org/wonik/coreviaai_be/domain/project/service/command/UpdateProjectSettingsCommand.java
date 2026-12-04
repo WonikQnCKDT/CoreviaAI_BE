@@ -4,7 +4,6 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 
-import org.wonik.coreviaai_be.domain.project.entity.type.Methodology;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectVisibility;
@@ -15,7 +14,6 @@ import org.wonik.coreviaai_be.domain.project.entity.type.ProjectVisibility;
 public record UpdateProjectSettingsCommand(
 	long version,
 	BasicInfo basicInfo,
-	Methodology methodology,
 	Set<ProjectActor> actors,
 	Set<ProjectFeature> features,
 	ProjectActor gateApproverActor,
