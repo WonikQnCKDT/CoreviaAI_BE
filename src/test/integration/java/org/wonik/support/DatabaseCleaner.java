@@ -22,6 +22,12 @@ public class DatabaseCleaner {
 		jdbcTemplate.update("DELETE FROM meeting_decisions");
 		jdbcTemplate.update("DELETE FROM meeting_attendees");
 		jdbcTemplate.update("DELETE FROM meetings");
+		// 노트는 폴더와 사용자를 참조하므로 노트·하위 폴더·폴더 순서로 지운다.
+		jdbcTemplate.update("DELETE FROM note_links");
+		jdbcTemplate.update("DELETE FROM note_shares");
+		jdbcTemplate.update("DELETE FROM notes");
+		jdbcTemplate.update("DELETE FROM note_folders WHERE parent_id IS NOT NULL");
+		jdbcTemplate.update("DELETE FROM note_folders");
 		jdbcTemplate.update("DELETE FROM personal_todos");
 		jdbcTemplate.update("DELETE FROM personal_events");
 		jdbcTemplate.update("DELETE FROM worklog_tasks");

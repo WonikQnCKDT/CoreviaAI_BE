@@ -1,0 +1,34 @@
+package org.wonik.coreviaai_be.domain.note.dto.response;
+
+import java.time.Instant;
+
+import org.wonik.coreviaai_be.domain.note.entity.Note;
+import org.wonik.coreviaai_be.domain.note.service.result.NoteView;
+
+/**
+ * 노트 상세. readOnly가 true면 공유받은 사람이 보는 노트다. 이때 소유자의 폴더 ID는 내리지 않는다.
+ */
+public record NoteResponse(
+	Long id,
+	Long folderId,
+	String title,
+	String content,
+	Instant createdAt,
+	Instant updatedAt,
+	boolean readOnly
+) {
+
+	public static NoteResponse from(final Note note) {
+		return new NoteResponse(note.getId(), note.getFolderId(), note.getTitle(), note.getContent(),
+			note.getCreatedAt(), note.getUpdatedAt(), false);
+	}
+
+	public static NoteResponse from(final NoteView view) {
+		final Note note = view.note();
+		if (!view.readOnly()) {
+			return from(note);
+		}
+		return new NoteResponse(note.getId(), null, note.getTitle(), note.getContent(),
+			note.getCreatedAt(), note.getUpdatedAt(), true);
+	}
+}
