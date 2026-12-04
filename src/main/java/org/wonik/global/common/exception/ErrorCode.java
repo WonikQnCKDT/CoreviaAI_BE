@@ -134,7 +134,6 @@ public enum ErrorCode {
 	MEMBER_HAS_ASSIGNED_TASKS(409, "담당 중인 업무가 있어 제외할 수 없습니다. 업무를 먼저 재배정해 주세요"),
 	LAST_PM_REQUIRED(409, "프로젝트에는 PM이 1명 이상 있어야 합니다. 다른 멤버를 PM으로 추가한 뒤 다시 시도해 주세요"),
 	ACTOR_HAS_MEMBERS(409, "멤버가 있는 액터는 해제할 수 없습니다. 해당 역할의 멤버를 먼저 바꾸거나 제외해 주세요"),
-	METHODOLOGY_CHANGE_NOT_ALLOWED(409, "업무가 있는 프로젝트의 운영 방식은 바꿀 수 없습니다"),
 	PM_REASSIGN_NOT_ALLOWED(409, "PM을 재지정할 수 없는 프로젝트입니다. 프로젝트 코드와 활성 PM이 남아 있지 않은지 확인해 주세요"),
 	AI_DRAFT_ALREADY_APPLIED(409, "이미 반영한 AI 초안입니다"),
 	DUPLICATE_LABEL_KEY(409, "이미 등록된 라벨 키입니다"),
