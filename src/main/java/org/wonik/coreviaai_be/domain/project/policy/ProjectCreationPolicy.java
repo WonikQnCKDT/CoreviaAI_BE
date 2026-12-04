@@ -127,6 +127,10 @@ public class ProjectCreationPolicy {
 		if (approver == ProjectActor.PM) {
 			throw new CustomException(ErrorCode.GATE_APPROVER_CANNOT_BE_PM);
 		}
+		if (command.members().stream()
+			.anyMatch(member -> member.actors().contains(ProjectActor.PM) && member.actors().contains(approver))) {
+			throw new CustomException(ErrorCode.GATE_APPROVER_CANNOT_BE_PM);
+		}
 		final ProjectPermissionScope review = command.permissions().stream()
 			.filter(change -> change.actor() == approver && change.action() == ProjectAction.DELIVERABLE_REVIEW)
 			.map(ActionPermissionChangeCommand::scope).findFirst()

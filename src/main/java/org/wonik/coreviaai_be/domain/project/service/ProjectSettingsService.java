@@ -74,6 +74,7 @@ public class ProjectSettingsService {
 	private final ProjectDepartmentRepository departmentRepository;
 	private final DepartmentRepository orgDepartmentRepository;
 	private final ProjectActorAssignmentRepository actorRepository;
+	private final ProjectMemberService memberService;
 	private final ProjectActionPermissionRepository permissionRepository;
 	private final ProjectFeatureAssignmentRepository featureRepository;
 	private final ProjectMemberRepository memberRepository;
@@ -279,6 +280,9 @@ public class ProjectSettingsService {
 			|| permissionRepository.findByProjectIdAndActorAndAction(project.getId(), approver, ProjectAction.DELIVERABLE_REVIEW)
 				.map(permission -> permission.getScope() != ProjectPermissionScope.ALL).orElse(true)) {
 			throw new CustomException(ErrorCode.ACTOR_NOT_AVAILABLE);
+		}
+		if (memberService.pmMemberHolds(project.getId(), approver)) {
+			throw new CustomException(ErrorCode.GATE_APPROVER_CANNOT_BE_PM);
 		}
 		if (phases.stream().allMatch(phase -> phase.getGateApproverActor() == approver)) {
 			return false;

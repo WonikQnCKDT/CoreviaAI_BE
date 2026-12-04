@@ -1,14 +1,12 @@
 package org.wonik.coreviaai_be.domain.project.dto.response;
 
-import java.util.Map;
-
 import org.wonik.coreviaai_be.domain.project.entity.ProjectPhase;
 import org.wonik.coreviaai_be.domain.project.entity.type.GateStatus;
 import org.wonik.coreviaai_be.domain.project.entity.type.PhaseStatus;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 
 /**
- * 단계 하나와 게이트 상태. 게이트 승인자가 미지정이면 gateApproverUserId·gateApproverName이 null이다.
+ * 단계 하나와 게이트 상태. 게이트 승인 액터가 미지정이면 gateApproverActor가 null이다.
  */
 public record ProjectPhaseResponse(
 	Long id,
@@ -17,14 +15,10 @@ public record ProjectPhaseResponse(
 	int progress,
 	PhaseStatus status,
 	GateStatus gateStatus,
-	Long gateApproverUserId,
-	String gateApproverName,
 	ProjectActor gateApproverActor
 ) {
 
-	public static ProjectPhaseResponse of(final ProjectPhase phase, final Map<Long, String> userNames,
-		final int progress) {
-		final Long approverId = phase.getGateApproverUserId();
+	public static ProjectPhaseResponse of(final ProjectPhase phase, final int progress) {
 		return new ProjectPhaseResponse(
 			phase.getId(),
 			phase.getName(),
@@ -32,13 +26,7 @@ public record ProjectPhaseResponse(
 			progress,
 			phase.getStatus(),
 			phase.getGateStatus(),
-			approverId,
-			approverId == null ? null : userNames.get(approverId),
 			phase.getGateApproverActor()
 		);
-	}
-
-	public static ProjectPhaseResponse of(final ProjectPhase phase, final Map<Long, String> userNames) {
-		return of(phase, userNames, 0);
 	}
 }

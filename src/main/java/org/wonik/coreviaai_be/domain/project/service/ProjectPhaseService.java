@@ -45,7 +45,7 @@ public class ProjectPhaseService {
 		if (count >= CreateProjectRequest.MAX_PHASES) {
 			throw new CustomException(ErrorCode.PROJECT_PHASE_LIMIT_EXCEEDED);
 		}
-		final ProjectPhase phase = phaseRepository.save(ProjectPhase.of(projectId, name.strip(), (int) count + 1, null));
+		final ProjectPhase phase = phaseRepository.save(ProjectPhase.of(projectId, name.strip(), (int) count + 1));
 		if (featureRepository.existsByProjectIdAndFeature(projectId, ProjectFeature.DELIVERABLE)) {
 			final var existing = phaseRepository.findAllByProjectIdOrderByPhaseOrder(projectId).stream()
 				.filter(item -> !item.getId().equals(phase.getId()))

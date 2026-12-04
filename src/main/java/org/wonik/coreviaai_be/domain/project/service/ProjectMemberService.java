@@ -7,6 +7,8 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
@@ -19,6 +21,7 @@ import org.wonik.coreviaai_be.domain.project.entity.ProjectActorAssignment;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectMember;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectMemberActor;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectMemberHistory;
+import org.wonik.coreviaai_be.domain.project.entity.ProjectPhase;
 import org.wonik.coreviaai_be.domain.project.entity.type.MemberChangeType;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
@@ -188,13 +191,15 @@ public class ProjectMemberService {
 			return memberResult(member);
 		}
 		final boolean becomesPm = newActors.contains(ProjectActor.PM);
+		final ProjectActor approver = gateApproverActorOf(projectId).orElse(null);
 		memberPolicy.validateRoleChange(
 			assignedActorsOf(projectId),
 			currentActors,
 			newActors,
 			memberRepository.countByProjectIdAndActor(projectId, ProjectActor.PM),
 			becomesPm && userRepository.findById(userId).map(User::isActive).orElse(false),
-			becomesPm && phaseRepository.existsByProjectIdAndGateApproverUserId(projectId, userId)
+			approver,
+			approver != null && hasOtherHolder(projectId, userId, approver)
 		);
 		final ProjectActor before = member.getActor();
 		final ProjectActor after = ProjectMemberActors.primaryOf(newActors);
@@ -216,9 +221,13 @@ public class ProjectMemberService {
 		final Project project = accessPolicy.getManagedProjectForUpdate(actor.userId(), projectId);
 		projectActionGate.require(actor.userId(), projectId, ProjectAction.MEMBER_MANAGE);
 		final ProjectMember member = getMember(projectId, userId);
+		final ProjectActor approver = gateApproverActorOf(projectId).orElse(null);
+		final boolean lastApproverHolder = approver != null
+			&& currentActorsOf(member).contains(approver)
+			&& !hasOtherHolder(projectId, userId, approver);
 		memberPolicy.validateRemoval(
 			member,
-			phaseRepository.existsByProjectIdAndGateApproverUserId(projectId, userId),
+			lastApproverHolder,
 			memberRepository.countByProjectIdAndActor(projectId, ProjectActor.PM)
 		);
 		final List<AssignedTaskSummary> assignedTasks = taskRepository
@@ -298,6 +307,35 @@ public class ProjectMemberService {
 		return actorAssignmentRepository.findAllByProjectIdOrderById(projectId).stream()
 			.map(ProjectActorAssignment::getActor)
 			.collect(Collectors.toSet());
+	}
+
+	/** 프로젝트의 게이트 승인 액터(단계마다 같은 값). 아직 지정하지 않았으면 빈 값이다. */
+	Optional<ProjectActor> gateApproverActorOf(final Long projectId) {
+		return phaseRepository.findAllByProjectIdOrderByPhaseOrder(projectId).stream()
+			.map(ProjectPhase::getGateApproverActor)
+			.filter(Objects::nonNull)
+			.findFirst();
+	}
+
+	/** 이 액터를 가진 멤버의 사용자 ID 집합. */
+	Set<Long> userIdsHolding(final Long projectId, final ProjectActor actor) {
+		final List<ProjectMember> members = memberRepository.findAllByProjectIdOrderById(projectId);
+		final Map<Long, List<ProjectActor>> actorsByMemberId = actorsOf(members);
+		return members.stream()
+			.filter(member -> actorsByMemberId.get(member.getId()).contains(actor))
+			.map(ProjectMember::getUserId)
+			.collect(Collectors.toSet());
+	}
+
+	/** PM 액터를 가진 멤버 중 이 액터도 가진 멤버가 있는지(PM은 게이트 승인 액터를 가질 수 없다). */
+	boolean pmMemberHolds(final Long projectId, final ProjectActor actor) {
+		final List<ProjectMember> members = memberRepository.findAllByProjectIdOrderById(projectId);
+		return actorsOf(members).values().stream()
+			.anyMatch(actors -> actors.contains(ProjectActor.PM) && actors.contains(actor));
+	}
+
+	private boolean hasOtherHolder(final Long projectId, final Long userId, final ProjectActor actor) {
+		return userIdsHolding(projectId, actor).stream().anyMatch(holder -> !holder.equals(userId));
 	}
 
 	Map<Long, String> userNamesOf(final Collection<Long> userIds) {
