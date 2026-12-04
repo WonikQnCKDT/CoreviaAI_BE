@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.wonik.coreviaai_be.domain.note.dto.request.CreateNoteFolderRequest;
 import org.wonik.coreviaai_be.domain.note.dto.request.RenameNoteFolderRequest;
+import org.wonik.coreviaai_be.domain.note.dto.request.MoveNoteFolderRequest;
 import org.wonik.coreviaai_be.domain.note.dto.response.NoteFolderResponse;
 import org.wonik.coreviaai_be.domain.note.service.NoteService;
 import org.wonik.global.common.response.ApiResponse;
@@ -57,5 +58,12 @@ public class NoteFolderController {
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	public void delete(@AuthenticationPrincipal final LoginUser viewer, @PathVariable @Positive final Long folderId) {
 		noteService.deleteFolder(viewer.userId(), folderId);
+	}
+
+	@PatchMapping("/{folderId}/move")
+	public ApiResponse<NoteFolderResponse> move(@AuthenticationPrincipal final LoginUser viewer,
+		@PathVariable @Positive final Long folderId, @RequestBody final MoveNoteFolderRequest request) {
+		return ApiResponse.success(NoteFolderResponse.from(
+			noteService.moveFolder(viewer.userId(), folderId, request.parentId())));
 	}
 }

@@ -55,4 +55,10 @@ public class NoteFolder extends BaseTimeEntity {
 	public void rename(final String newName) {
 		this.name = newName;
 	}
+
+	/** 다른 부모 폴더 아래(또는 최상위, parentId가 null)로 옮기고 새 순서를 정한다. 순환 검사는 서비스가 한다. */
+	public void moveTo(final Long newParentId, final int newSortOrder) {
+		this.parentId = newParentId;
+		this.sortOrder = newSortOrder;
+	}
 }
