@@ -27,6 +27,7 @@ import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectSettingChangeType;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectActionGate;
+import org.wonik.coreviaai_be.domain.project.policy.ProjectFeaturePolicy;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectPermissionScope;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectActionPermissionRepository;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
@@ -246,11 +247,7 @@ public class ProjectSettingsService {
 			return false;
 		}
 		final boolean hasPhases = phaseRepository.countByProjectId(projectId) > 0;
-		for (final ProjectFeature feature : features) {
-			if (!feature.selectableFor(hasPhases)) {
-				throw new CustomException(ErrorCode.FEATURE_NOT_AVAILABLE);
-			}
-		}
+		ProjectFeaturePolicy.validate(features, hasPhases);
 		featureRepository.deleteAll(assignments.stream().filter(row -> !features.contains(row.getFeature())).toList());
 		features.stream().filter(feature -> !current.contains(feature))
 			.map(feature -> ProjectFeatureAssignment.of(projectId, feature)).forEach(featureRepository::save);

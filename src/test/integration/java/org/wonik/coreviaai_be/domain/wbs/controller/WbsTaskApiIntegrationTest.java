@@ -164,7 +164,7 @@ class WbsTaskApiIntegrationTest extends ProjectApiTestSupport {
 			taskBody(null, "작업", null, "2026-12-01", "2026-12-02", null)), ErrorCode.PROJECT_NOT_FOUND);
 
 		final Map<String, Object> noWbs = validCreateBody("NOWBS-2026");
-		noWbs.put("features", List.of("KANBAN"));
+		noWbs.put("features", List.of("BOARD"));
 		noWbs.put("gateApproverActor", null);
 		final long noWbsId = createProject(noWbs);
 		expectError(getAs(pm, TASKS, noWbsId), ErrorCode.FEATURE_DISABLED);

@@ -24,7 +24,7 @@ public enum ProjectTemplate {
 		Methodology.NONE,
 		List.of(),
 		EnumSet.of(ProjectActor.PM),
-		EnumSet.of(ProjectFeature.KANBAN, ProjectFeature.BOARD, ProjectFeature.MEETING, ProjectFeature.ISSUE,
+		EnumSet.of(ProjectFeature.BOARD, ProjectFeature.MEETING, ProjectFeature.ISSUE,
 			ProjectFeature.FILE, ProjectFeature.NOTE)
 	),
 	IT_PROJECT(
