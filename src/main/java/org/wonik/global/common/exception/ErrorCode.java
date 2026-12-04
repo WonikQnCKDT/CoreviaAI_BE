@@ -143,6 +143,13 @@ public enum ErrorCode {
 	MILESTONE_LIMIT_EXCEEDED(409, "프로젝트 마일스톤은 최대 200개까지 등록할 수 있습니다"),
 	BOARD_COLUMN_LIMIT_EXCEEDED(409, "보드 컬럼은 최대 20개까지 만들 수 있습니다"),
 	PROJECT_PHASE_LIMIT_EXCEEDED(409, "프로젝트 단계는 최대 20개까지 만들 수 있습니다"),
+	PHASE_STATUS_INVALID(409, "현재 단계 상태에서는 할 수 없는 전환입니다"),
+	PHASE_NOT_COMPLETED(409, "완료된 단계만 게이트 판정할 수 있습니다"),
+	PHASE_GATE_NOT_CONFIGURED(409, "이 단계는 선택적 승인을 설정하지 않았습니다"),
+	GATE_ALREADY_DECIDED(409, "이미 판정된 게이트입니다"),
+	GATE_DECISION_NOT_ALLOWED(403, "게이트 승인 액터만 판정할 수 있습니다. PM은 게이트를 판정할 수 없습니다"),
+	SELF_APPROVAL_NOT_ALLOWED(403, "단계를 완료한 사람은 같은 단계의 게이트를 판정할 수 없습니다"),
+	GATE_COMMENT_REQUIRED(400, "반려할 때는 의견을 입력해 주세요"),
 	BOARD_COLUMN_NOT_EMPTY(409, "카드가 있는 컬럼은 삭제할 수 없습니다. 카드를 다른 컬럼으로 옮긴 뒤 다시 시도해 주세요"),
 	BOARD_COLUMN_LAST_OF_STATUS(409, "상태마다 컬럼이 하나 이상 있어야 합니다. 같은 상태의 컬럼을 먼저 추가해 주세요"),
 
