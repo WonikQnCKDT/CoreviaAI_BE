@@ -79,5 +79,9 @@ public enum AuditAction {
 	/** 프로젝트 파일 다운로드(FR-DOC-09, NFR-07). */
 	FILE_DOWNLOADED,
 	/** 프로젝트 파일 삭제(FR-DOC-09, 데이터 삭제 감사). */
-	FILE_DELETED
+	FILE_DELETED,
+	/** 개인 노트 공유 추가(FR-PSN-05). 대상 종류와 대상 ID를 남긴다. */
+	NOTE_SHARE_ADDED,
+	/** 개인 노트 공유 해제(FR-PSN-05). */
+	NOTE_SHARE_REMOVED
 }
