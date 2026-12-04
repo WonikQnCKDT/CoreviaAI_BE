@@ -4,7 +4,6 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 
-import org.wonik.coreviaai_be.domain.project.entity.type.Methodology;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectVisibility;
@@ -16,6 +15,7 @@ import jakarta.validation.constraints.Size;
 
 /**
  * 생성 후 프로젝트 설정 변경(FR-PRJ-14). 넣은 구역만 바꾼다. gateApprover.actor로 승인 액터를 변경한다.
+ * 운영 방식은 별도 변경 항목이 없다(최종안 FR-PRJ-14).
  * features는 변경 후 사용할 기능 전체 집합이다. 제외한 기능의 데이터는 보존한다.
  */
 public record UpdateProjectSettingsRequest(
@@ -23,7 +23,6 @@ public record UpdateProjectSettingsRequest(
 	Long version,
 
 	@Valid BasicInfo basicInfo,
-	Methodology methodology,
 	Set<@NotNull(message = "액터 값을 확인해 주세요") ProjectActor> actors,
 	Set<@NotNull(message = "기능 모듈 값을 확인해 주세요") ProjectFeature> features,
 	@Valid GateApprover gateApprover
@@ -38,7 +37,6 @@ public record UpdateProjectSettingsRequest(
 				List.copyOf(basicInfo.departmentIds()),
 				basicInfo.visibility()
 			),
-			methodology,
 			actors == null ? null : Set.copyOf(actors),
 			features == null ? null : Set.copyOf(features),
 			gateApprover == null ? null : gateApprover.actor(),
