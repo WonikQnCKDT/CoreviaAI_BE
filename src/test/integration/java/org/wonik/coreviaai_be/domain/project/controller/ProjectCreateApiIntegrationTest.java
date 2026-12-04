@@ -171,7 +171,7 @@ class ProjectCreateApiIntegrationTest extends ProjectApiTestSupport {
 		final Map<String, Object> body = validCreateBody("CUS-3");
 		body.put("template", "EMPTY");
 		body.put("methodology", "NONE");
-		body.put("features", List.of("KANBAN", "MEETING", "FILE"));
+		body.put("features", List.of("MEETING", "FILE"));
 		body.put("gateApproverActor", null);
 		body.put("phases", List.of("분석"));
 
@@ -273,7 +273,7 @@ class ProjectCreateApiIntegrationTest extends ProjectApiTestSupport {
 		final Map<String, Object> body = validCreateBody("OPS-1");
 		body.put("template", "EMPTY");
 		body.put("methodology", "NONE");
-		body.put("features", List.of("KANBAN", "MEETING", "FILE"));
+		body.put("features", List.of("MEETING", "FILE"));
 		body.put("gateApproverActor", null);
 
 		final JsonNode project = readResponse(create(cookie, body));
@@ -291,7 +291,7 @@ class ProjectCreateApiIntegrationTest extends ProjectApiTestSupport {
 		final Map<String, Object> approver = validCreateBody("OPS-1");
 		approver.put("methodology", "NONE");
 		approver.put("phases", List.of());
-		approver.put("features", List.of("KANBAN"));
+		approver.put("features", List.of("BOARD"));
 		expectError(create(cookie, approver), ErrorCode.GATE_APPROVER_NOT_AVAILABLE);
 
 		final Map<String, Object> deliverable = validCreateBody("OPS-1");
