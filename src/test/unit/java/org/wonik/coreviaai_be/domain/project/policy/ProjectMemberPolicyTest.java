@@ -29,6 +29,11 @@ class ProjectMemberPolicyTest {
 	private static final long OWNER = 3L;
 	private static final Set<ProjectActor> ASSIGNED =
 		Set.of(ProjectActor.PM, ProjectActor.BUSINESS_OWNER, ProjectActor.DEVELOPER);
+	private static final ProjectActor APPROVER = ProjectActor.BUSINESS_OWNER;
+	private static final Set<ProjectActor> BO = Set.of(ProjectActor.BUSINESS_OWNER);
+	private static final Set<ProjectActor> DEV = Set.of(ProjectActor.DEVELOPER);
+	private static final Set<ProjectActor> PM_ONLY = Set.of(ProjectActor.PM);
+	private static final Set<ProjectActor> PM_AND_APPROVER = Set.of(ProjectActor.PM, ProjectActor.BUSINESS_OWNER);
 
 	private final ProjectMemberPolicy policy = new ProjectMemberPolicy();
 
@@ -59,38 +64,61 @@ class ProjectMemberPolicyTest {
 		@Test
 		@DisplayName("일반 역할끼리는 지정 액터 안에서 바꿀 수 있고, 지정하지 않은 액터는 고를 수 없다")
 		void ordinary() {
-			assertThatCode(() -> policy.validateRoleChange(ASSIGNED, Set.of(ProjectActor.DEVELOPER), Set.of(ProjectActor.BUSINESS_OWNER), 1, true, false))
+			assertThatCode(() -> policy.validateRoleChange(ASSIGNED, DEV, BO, 1, true, null, false))
 				.doesNotThrowAnyException();
-			assertError(() -> policy.validateRoleChange(ASSIGNED, Set.of(ProjectActor.DEVELOPER), Set.of(ProjectActor.QA), 1, true, false),
+			assertError(() -> policy.validateRoleChange(ASSIGNED, DEV, Set.of(ProjectActor.QA), 1, true, null, false),
 				ErrorCode.MEMBER_ACTOR_NOT_ASSIGNED);
 		}
 
 		@Test
-		@DisplayName("PM 추가: 활성 멤버만, 게이트 승인자는 PM이 될 수 없다")
+		@DisplayName("PM 추가: 활성 멤버만 되고, 승인 액터를 가진 멤버는 PM 액터를 더할 수 없다")
 		void addPm() {
-			assertThatCode(() -> policy.validateRoleChange(ASSIGNED, Set.of(ProjectActor.DEVELOPER), Set.of(ProjectActor.PM), 1, true, false))
+			assertThatCode(() -> policy.validateRoleChange(ASSIGNED, DEV, PM_ONLY, 1, true, APPROVER, false))
 				.doesNotThrowAnyException();
-			assertError(() -> policy.validateRoleChange(ASSIGNED, Set.of(ProjectActor.DEVELOPER), Set.of(ProjectActor.PM), 1, false, false),
+			assertError(() -> policy.validateRoleChange(ASSIGNED, DEV, PM_ONLY, 1, false, APPROVER, false),
 				ErrorCode.INVALID_PM_TARGET);
-			assertError(() -> policy.validateRoleChange(ASSIGNED, Set.of(ProjectActor.DEVELOPER), Set.of(ProjectActor.PM), 1, true, true),
+			assertError(() -> policy.validateRoleChange(ASSIGNED, BO, PM_AND_APPROVER, 1, true, APPROVER, true),
 				ErrorCode.PM_TARGET_IS_GATE_APPROVER);
+		}
+
+		@Test
+		@DisplayName("승인 액터를 내려놓으며 PM이 되는 것은 다른 보유자가 있으면 허용한다")
+		void releaseApproverWhilePromoting() {
+			assertThatCode(() -> policy.validateRoleChange(ASSIGNED, BO, PM_ONLY, 1, true, APPROVER, true))
+				.doesNotThrowAnyException();
+		}
+
+		@Test
+		@DisplayName("PM 보유자에게 승인 액터를 더하면 GATE_APPROVER_CANNOT_BE_PM")
+		void pmGainsApprover() {
+			assertError(() -> policy.validateRoleChange(ASSIGNED, PM_ONLY, PM_AND_APPROVER, 2, true, APPROVER, false),
+				ErrorCode.GATE_APPROVER_CANNOT_BE_PM);
+		}
+
+		@Test
+		@DisplayName("승인 액터의 마지막 보유자는 그 액터를 내려놓을 수 없고, 다른 보유자가 있으면 허용한다")
+		void lastApproverHolder() {
+			assertError(() -> policy.validateRoleChange(ASSIGNED, BO, DEV, 1, true, APPROVER, false),
+				ErrorCode.GATE_APPROVER_NOT_REMOVABLE);
+			assertThatCode(() -> policy.validateRoleChange(ASSIGNED, BO, DEV, 1, true, APPROVER, true))
+				.doesNotThrowAnyException();
 		}
 
 		@Test
 		@DisplayName("PM 해제: PM이 2명 이상이면 허용하고, 마지막 1명이면 LAST_PM_REQUIRED")
 		void releasePm() {
-			assertThatCode(() -> policy.validateRoleChange(ASSIGNED, Set.of(ProjectActor.PM), Set.of(ProjectActor.DEVELOPER), 2, true, false))
+			assertThatCode(() -> policy.validateRoleChange(ASSIGNED, PM_ONLY, DEV, 2, true, null, false))
 				.doesNotThrowAnyException();
-			assertError(() -> policy.validateRoleChange(ASSIGNED, Set.of(ProjectActor.PM), Set.of(ProjectActor.DEVELOPER), 1, true, false),
+			assertError(() -> policy.validateRoleChange(ASSIGNED, PM_ONLY, DEV, 1, true, null, false),
 				ErrorCode.LAST_PM_REQUIRED);
-			assertError(() -> policy.validateRoleChange(ASSIGNED, Set.of(ProjectActor.PM), Set.of(ProjectActor.DEVELOPER), 0, true, false),
+			assertError(() -> policy.validateRoleChange(ASSIGNED, PM_ONLY, DEV, 0, true, null, false),
 				ErrorCode.LAST_PM_REQUIRED);
 		}
 
 		@Test
-		@DisplayName("PM 해제 시에는 대상 활성 여부·승인자 여부를 보지 않는다(비활성 PM도 해제 가능)")
+		@DisplayName("PM 해제 시에는 대상 활성 여부를 보지 않는다(비활성 PM도 해제 가능)")
 		void releaseIgnoresTargetState() {
-			assertThatCode(() -> policy.validateRoleChange(ASSIGNED, Set.of(ProjectActor.PM), Set.of(ProjectActor.BUSINESS_OWNER), 2, false, true))
+			assertThatCode(() -> policy.validateRoleChange(ASSIGNED, PM_ONLY, BO, 2, false, APPROVER, true))
 				.doesNotThrowAnyException();
 		}
 	}
@@ -100,7 +128,7 @@ class ProjectMemberPolicyTest {
 	class Removal {
 
 		@Test
-		@DisplayName("일반 멤버는 제외할 수 있고, 게이트 승인자는 제외할 수 없다")
+		@DisplayName("일반 멤버는 제외할 수 있고, 승인 액터의 마지막 보유자는 제외할 수 없다")
 		void ordinary() {
 			assertThatCode(() -> policy.validateRemoval(developerMember, false, 1)).doesNotThrowAnyException();
 			assertError(() -> policy.validateRemoval(developerMember, true, 1), ErrorCode.GATE_APPROVER_NOT_REMOVABLE);
