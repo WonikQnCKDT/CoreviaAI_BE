@@ -1,0 +1,157 @@
+package org.wonik.coreviaai_be.domain.note.controller;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Map;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.ResultActions;
+import org.wonik.coreviaai_be.domain.project.controller.ProjectApiTestSupport;
+import org.wonik.coreviaai_be.domain.schedule.entity.PersonalEvent;
+import org.wonik.coreviaai_be.domain.schedule.repository.PersonalEventRepository;
+import org.wonik.global.common.exception.ErrorCode;
+
+import jakarta.servlet.http.Cookie;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class NoteApiIntegrationTest extends ProjectApiTestSupport {
+
+	private static final String FOLDERS = "/api/me/note-folders";
+	private static final String NOTES = "/api/me/notes";
+
+	@Autowired
+	private PersonalEventRepository personalEventRepository;
+
+	@Test
+	@DisplayName("노트는 수신함에 만들어지고, 폴더 간 이동·수정·Markdown 내보내기가 된다")
+	void notesCrudMoveAndExport() throws Exception {
+		final Cookie cookie = loginAs(developer);
+		final long inboxId = inboxId(cookie);
+
+		final JsonNode created = createdResponse(postJson(NOTES, cookie, body("title", "  회의 메모  ", "content", "# 결정")));
+		final long noteId = created.get("id").asLong();
+		assertThat(created.get("folderId").asLong()).isEqualTo(inboxId);
+		assertThat(created.get("title").asString()).isEqualTo("회의 메모");
+
+		final long designId = createdResponse(postJson(FOLDERS, cookie, body("name", "설계"))).get("id").asLong();
+		final JsonNode moved = readResponse(patchJson(cookie, body("title", "설계 회의", "content", "- 항목 1",
+			"folderId", designId), NOTES + "/{id}", noteId));
+		assertThat(moved.get("folderId").asLong()).isEqualTo(designId);
+		assertThat(moved.get("title").asString()).isEqualTo("설계 회의");
+
+		assertThat(readResponse(getAs(cookie, NOTES)).get("items").size()).isGreaterThanOrEqualTo(1);
+		assertThat(readResponse(getAs(cookie, NOTES + "?folderId={f}", designId)).get("items").size()).isEqualTo(1);
+		assertThat(readResponse(getAs(cookie, NOTES + "?folderId={f}", inboxId)).get("items").size()).isZero();
+
+		final var exported = getAs(cookie, NOTES + "/{id}/export", noteId).andExpect(status().isOk()).andReturn();
+		assertThat(exported.getResponse().getHeader("Content-Disposition")).contains("attachment");
+		assertThat(exported.getResponse().getContentAsString(StandardCharsets.UTF_8))
+			.isEqualTo("# 설계 회의\n\n- 항목 1\n");
+
+		deleteAs(cookie, NOTES + "/{id}", noteId).andExpect(status().isNoContent());
+		expectError(getAs(cookie, NOTES + "/{id}", noteId), ErrorCode.NOTE_NOT_FOUND);
+	}
+
+	@Test
+	@DisplayName("기본 폴더는 삭제할 수 없고, 내용이 있는 폴더도 삭제할 수 없다. 빈 폴더는 삭제된다")
+	void folderDeleteGuards() throws Exception {
+		final Cookie cookie = loginAs(developer);
+		final long inboxId = inboxId(cookie);
+		expectError(deleteAs(cookie, FOLDERS + "/{id}", inboxId), ErrorCode.NOTE_FOLDER_DEFAULT_DELETE_FORBIDDEN);
+
+		final long folderId = createdResponse(postJson(FOLDERS, cookie, body("name", "임시"))).get("id").asLong();
+		postJson(NOTES, cookie, body("folderId", folderId, "title", "내용")).andExpect(status().isCreated());
+		expectError(deleteAs(cookie, FOLDERS + "/{id}", folderId), ErrorCode.NOTE_FOLDER_NOT_EMPTY);
+
+		final long emptyId = createdResponse(postJson(FOLDERS, cookie, body("name", "빈 폴더"))).get("id").asLong();
+		deleteAs(cookie, FOLDERS + "/{id}", emptyId).andExpect(status().isNoContent());
+	}
+
+	@Test
+	@DisplayName("다른 사용자의 노트와 폴더는 존재를 드러내지 않고 404로 응답한다")
+	void otherUsersNotesAreHidden() throws Exception {
+		final Cookie owner = loginAs(developer);
+		final long noteId = createdResponse(postJson(NOTES, owner, body("title", "비밀"))).get("id").asLong();
+		final long folderId = createdResponse(postJson(FOLDERS, owner, body("name", "개인"))).get("id").asLong();
+		final Cookie other = loginAs(outsider);
+
+		expectError(getAs(other, NOTES + "/{id}", noteId), ErrorCode.NOTE_NOT_FOUND);
+		expectError(patchJson(other, body("title", "변경"), NOTES + "/{id}", noteId), ErrorCode.NOTE_NOT_FOUND);
+		expectError(deleteAs(other, NOTES + "/{id}", noteId), ErrorCode.NOTE_NOT_FOUND);
+		expectError(getAs(other, NOTES + "/{id}/export", noteId), ErrorCode.NOTE_NOT_FOUND);
+		expectError(getAs(other, NOTES + "?folderId={f}", folderId), ErrorCode.NOTE_FOLDER_NOT_FOUND);
+		expectError(postJson(NOTES, other, body("folderId", folderId, "title", "침입")), ErrorCode.NOTE_FOLDER_NOT_FOUND);
+	}
+
+	@Test
+	@DisplayName("제목이 비어 있으면 노트를 만들 수 없다")
+	void blankTitleIsRejected() throws Exception {
+		final Cookie cookie = loginAs(developer);
+		postJson(NOTES, cookie, body("title", "   ")).andExpect(status().isBadRequest());
+	}
+
+	@Test
+	@DisplayName("노트는 본인 일정만 연결할 수 있고, 중복 연결과 다른 사람 항목 연결은 거부된다")
+	void linksOnlyToOwnEvents() throws Exception {
+		final Cookie owner = loginAs(developer);
+		final Cookie other = loginAs(outsider);
+		final long noteId = createdResponse(postJson(NOTES, owner, body("title", "회의 준비"))).get("id").asLong();
+		final long otherNoteId = createdResponse(postJson(NOTES, other, body("title", "남의 노트"))).get("id").asLong();
+		final long eventId = personalEventRepository.save(PersonalEvent.create(developer.getId(), "스프린트 리뷰",
+			Instant.parse("2026-12-10T01:00:00Z"), Instant.parse("2026-12-10T02:00:00Z"), false, null)).getId();
+
+		final String links = NOTES + "/" + noteId + "/links";
+		final JsonNode link = createdResponse(postJson(links, owner,
+			body("targetType", "PERSONAL_EVENT", "targetId", eventId)));
+		assertThat(link.get("targetType").asString()).isEqualTo("PERSONAL_EVENT");
+		assertThat(link.get("targetId").asLong()).isEqualTo(eventId);
+		assertThat(readResponse(getAs(owner, links)).size()).isEqualTo(1);
+
+		expectError(postJson(links, owner, body("targetType", "PERSONAL_EVENT", "targetId", eventId)),
+			ErrorCode.NOTE_LINK_DUPLICATED);
+		expectError(postJson(NOTES + "/" + otherNoteId + "/links", other,
+			body("targetType", "PERSONAL_EVENT", "targetId", eventId)), ErrorCode.NOTE_LINK_TARGET_NOT_FOUND);
+		expectError(postJson(links, owner, body("targetType", "PERSONAL_EVENT", "targetId", 999_999_999L)),
+			ErrorCode.NOTE_LINK_TARGET_NOT_FOUND);
+		expectError(postJson(links, owner, body("targetType", "TASK", "targetId", 999_999_999L)),
+			ErrorCode.NOTE_LINK_TARGET_NOT_FOUND);
+
+		final long linkId = link.get("id").asLong();
+		deleteAs(owner, links + "/{id}", linkId).andExpect(status().isNoContent());
+		assertThat(readResponse(getAs(owner, links)).size()).isZero();
+		expectError(deleteAs(owner, links + "/{id}", linkId), ErrorCode.NOTE_LINK_NOT_FOUND);
+
+		postJson(links, owner, body("targetType", "PERSONAL_EVENT", "targetId", eventId))
+			.andExpect(status().isCreated());
+		deleteAs(owner, NOTES + "/{id}", noteId).andExpect(status().isNoContent());
+	}
+
+	/** 생성 응답(201)의 response 본문. readResponse는 200만 받으므로 따로 읽는다. */
+	private static JsonNode createdResponse(final ResultActions actions) throws Exception {
+		final String json = actions.andExpect(status().isCreated()).andReturn().getResponse()
+			.getContentAsString(StandardCharsets.UTF_8);
+		return JsonMapper.builder().build().readTree(json).get("response");
+	}
+
+	private long inboxId(final Cookie cookie) throws Exception {
+		final JsonNode folders = readResponse(getAs(cookie, FOLDERS));
+		for (final JsonNode folder : folders) {
+			if (folder.get("defaultFolder").asBoolean()) {
+				return folder.get("id").asLong();
+			}
+		}
+		throw new AssertionError("수신함이 없습니다");
+	}
+}
