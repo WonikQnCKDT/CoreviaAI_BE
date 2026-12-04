@@ -22,11 +22,7 @@ import jakarta.servlet.http.Cookie;
 import tools.jackson.databind.JsonNode;
 
 /**
- * GET /api/me/calendar 의 마일스톤(MILESTONE)·회의(MEETING) 항목을 HTTP 경계에서 검증한다.
- * <p>
- * 준비: 전사 공개 프로젝트(WBS·MEETING 기능 사용)의 멤버 developer와 PM creator. outsider는 같은 부서의 비멤버라
- * 전사 공개여도 보이지 않아야 한다. 마일스톤 기한일 2026-12-01은 한국 시간 하루(11-30T15:00Z ~ 12-01T15:00Z)다.
- * 회의는 기간이 없는 점 구간이라 시작 시각이 조회 구간 시작과 정확히 같을 때만 포함된다.
+ * 일정 조회에서 마일스톤과 회의가 제외되는지 HTTP 경계에서 검증한다.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -54,27 +50,13 @@ class CalendarApiIntegrationTest extends ProjectApiTestSupport {
 	}
 
 	@Test
-	@DisplayName("멤버에게 마일스톤은 기한일 하루짜리 종일 항목으로, 회의는 회의 시각의 항목으로 나온다")
+	@DisplayName("프로젝트 멤버의 일정에도 마일스톤과 회의는 표시하지 않는다")
 	void membersSeeMilestoneAndMeetingItems() throws Exception {
-		final long milestoneId = createMilestone("오픈", "2026-12-01");
-		final long meetingId = createMeeting("주간 회의", HELD_AT);
+		createMilestone("오픈", "2026-12-01");
+		createMeeting("주간 회의", HELD_AT);
 
 		final List<JsonNode> onDay = list(member, DAY_FROM, DAY_TO);
-		final JsonNode milestone = find(onDay, "MILESTONE");
-		assertThat(milestone.get("id").asLong()).isEqualTo(milestoneId);
-		assertThat(milestone.get("title").asString()).isEqualTo("오픈");
-		assertThat(milestone.get("projectId").asLong()).isEqualTo(projectId);
-		assertThat(milestone.get("allDay").asBoolean()).isTrue();
-		assertThat(milestone.get("startAt").asString()).isEqualTo(DAY_FROM);
-		assertThat(milestone.get("endAt").asString()).isEqualTo(DAY_TO);
-
-		final JsonNode meeting = find(onDay, "MEETING");
-		assertThat(meeting.get("id").asLong()).isEqualTo(meetingId);
-		assertThat(meeting.get("title").asString()).isEqualTo("주간 회의");
-		assertThat(meeting.get("projectId").asLong()).isEqualTo(projectId);
-		assertThat(meeting.get("allDay").asBoolean()).isFalse();
-		assertThat(meeting.get("startAt").asString()).isEqualTo(HELD_AT);
-		assertThat(meeting.get("endAt").asString()).isEqualTo(HELD_AT);
+		assertThat(onDay).noneMatch(item -> isType(item, "MILESTONE") || isType(item, "MEETING"));
 	}
 
 	@Test
@@ -87,11 +69,11 @@ class CalendarApiIntegrationTest extends ProjectApiTestSupport {
 	}
 
 	@Test
-	@DisplayName("회의는 조회 구간 시작 시각과 같을 때 포함되고, 1초라도 지나면 빠진다")
+	@DisplayName("회의는 조회 구간 경계에서도 표시하지 않는다")
 	void meetingPointIsIncludedOnlyWhenInsideRange() throws Exception {
 		createMeeting("주간 회의", HELD_AT);
 
-		assertThat(list(member, HELD_AT, "2026-12-01T02:00:00Z")).anyMatch(item -> isType(item, "MEETING"));
+		assertThat(list(member, HELD_AT, "2026-12-01T02:00:00Z")).noneMatch(item -> isType(item, "MEETING"));
 		assertThat(list(member, "2026-12-01T01:00:01Z", "2026-12-01T02:00:00Z"))
 			.noneMatch(item -> isType(item, "MEETING"));
 		assertThat(list(member, "2026-12-01T00:00:00Z", HELD_AT)).noneMatch(item -> isType(item, "MEETING"));
@@ -132,8 +114,4 @@ class CalendarApiIntegrationTest extends ProjectApiTestSupport {
 		return source.equals(item.get("source").asString());
 	}
 
-	private static JsonNode find(final List<JsonNode> items, final String source) {
-		return items.stream().filter(item -> isType(item, source)).findFirst()
-			.orElseThrow(() -> new AssertionError("캘린더에 없는 항목: " + source));
-	}
 }
