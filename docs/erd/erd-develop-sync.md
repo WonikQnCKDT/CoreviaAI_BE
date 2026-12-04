@@ -1,5 +1,11 @@
 # ERD develop 동기화 (e2cd24b)
 
+## ERD 구현 컬럼 재대조 (develop c44684a)
+
+- Flyway CREATE/ALTER 기준 구현 테이블의 컬럼 이름을 Confluence 도메인 표와 대조했다. `users.preferred_language`, `wbs_tasks.phase_id`, `project_phases.gate_approver_actor` 누락을 표에 보완했다.
+- 관리·AI 그림에 `account_requests.pending_login_id`, `ai_drafts.input_hash`를 추가했다. 사용자 그림에는 `department_id`, `job_title`, `preferred_language`를 추가했다.
+- 범위에서 제외된 SCRUM-133·178·189·192의 세부 다이어그램과 미구현 지식 허브 스키마는 별도 검토 대상이다. 계획 테이블은 실제 구현으로 표시하지 않는다.
+
 ## 스프린트 4 남은 ERD 검토 (develop 9005579)
 
 - SCRUM-196: `user_additional_roles`는 V37에서 구현되며 `users` FK, `(user_id, role)` UNIQUE 및 role CHECK를 갖는다.
