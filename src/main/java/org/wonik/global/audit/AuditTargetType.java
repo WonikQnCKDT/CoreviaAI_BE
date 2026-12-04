@@ -25,5 +25,7 @@ public enum AuditTargetType {
 	/** 회의록(meetings.id) */
 	MEETING,
 	/** 칸반 보드 컬럼(board_columns.id) */
-	BOARD_COLUMN
+	BOARD_COLUMN,
+	/** 개인 노트(notes.id) */
+	NOTE
 }
