@@ -240,12 +240,13 @@ class ProjectMemberApiIntegrationTest extends ProjectApiTestSupport {
 	}
 
 	@Test
-	@DisplayName("제외 규칙: 마지막 PM·게이트 승인자는 409, 멤버가 아니면 404")
+	@DisplayName("제외 규칙: 마지막 PM·승인 액터의 마지막 보유자는 409, 멤버가 아니면 404")
 	void removeRules() throws Exception {
 		expectError(deleteAs(pm, MEMBER, projectId, creator.getId()), ErrorCode.LAST_PM_REQUIRED);
-		deleteAs(pm, MEMBER, projectId, businessOwner.getId()).andExpect(status().isOk());
+		// 게이트 승인 액터(BUSINESS_OWNER)를 가진 유일한 멤버라 제외할 수 없다.
+		expectError(deleteAs(pm, MEMBER, projectId, businessOwner.getId()), ErrorCode.GATE_APPROVER_NOT_REMOVABLE);
 		expectError(deleteAs(pm, MEMBER, projectId, newcomer.getId()), ErrorCode.PROJECT_MEMBER_NOT_FOUND);
-		assertThat(memberRoles(pm, projectId)).hasSize(2);
+		assertThat(memberRoles(pm, projectId)).hasSize(3);
 	}
 
 	@Test

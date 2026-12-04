@@ -16,7 +16,6 @@ import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberHistoryRepo
 import org.wonik.coreviaai_be.domain.project.entity.ProjectMemberActor;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberActorRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberRepository;
-import org.wonik.coreviaai_be.domain.project.repository.ProjectPhaseRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectRepository;
 import org.wonik.coreviaai_be.domain.project.service.command.ReassignPmCommand;
 import org.wonik.coreviaai_be.domain.project.service.result.NamedRef;
@@ -49,7 +48,6 @@ public class ProjectPmService {
 	private final ProjectMemberRepository memberRepository;
 	private final ProjectMemberActorRepository memberActorRepository;
 	private final ProjectMemberHistoryRepository historyRepository;
-	private final ProjectPhaseRepository phaseRepository;
 	private final UserRepository userRepository;
 	private final AuditLogger auditLogger;
 
@@ -72,7 +70,9 @@ public class ProjectPmService {
 			throw new CustomException(ErrorCode.PM_REASSIGN_NOT_ALLOWED);
 		}
 		memberService.requireInvitableUsers(Set.of(command.newPmUserId()));
-		if (phaseRepository.existsByProjectIdAndGateApproverUserId(project.getId(), command.newPmUserId())) {
+		final Optional<ProjectActor> approver = memberService.gateApproverActorOf(project.getId());
+		if (approver.isPresent()
+			&& memberService.userIdsHolding(project.getId(), approver.get()).contains(command.newPmUserId())) {
 			throw new CustomException(ErrorCode.PM_TARGET_IS_GATE_APPROVER);
 		}
 
