@@ -2,10 +2,10 @@ package org.wonik.coreviaai_be.domain.project.dto.response;
 
 import java.util.List;
 
-import org.wonik.coreviaai_be.domain.project.entity.type.Methodology;
-import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectTemplateDefinition;
 import org.wonik.coreviaai_be.domain.project.entity.type.DepartmentType;
+import org.wonik.coreviaai_be.domain.project.entity.type.Methodology;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.service.result.TemplateDefaults;
 
@@ -20,7 +20,8 @@ public record TemplateOptionResponse(
 	List<String> defaultPhases,
 	List<ProjectActor> defaultActors,
 	List<ProjectFeature> defaultFeatures,
-	List<TemplateDefaults.RequiredDeliverable> requiredDeliverables
+	List<TemplateDefaults.RequiredDeliverable> requiredDeliverables,
+	List<TemplatePermissionResponse> defaultPermissions
 ) {
 
 	public static TemplateOptionResponse from(
@@ -35,7 +36,8 @@ public record TemplateOptionResponse(
 			defaults.phases(),
 			defaults.actors(),
 			defaults.features(),
-			defaults.requiredDeliverables()
+			defaults.requiredDeliverables(),
+			defaults.permissions().stream().map(TemplatePermissionResponse::from).toList()
 		);
 	}
 }

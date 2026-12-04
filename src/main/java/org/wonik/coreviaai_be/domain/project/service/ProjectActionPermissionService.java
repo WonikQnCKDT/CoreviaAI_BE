@@ -60,7 +60,11 @@ public class ProjectActionPermissionService {
 
 	/** 프로젝트 생성 시 호출한다. 모든 (액터, 행위) 조합에 기본값을 한 행씩 넣는다. */
 	@Transactional
-	public void initializeDefaults(final Long projectId, final List<ActionPermissionChangeCommand> changes) {
+	public void initializeDefaults(
+		final Long projectId,
+		final List<ActionPermissionChangeCommand> templatePermissions,
+		final List<ActionPermissionChangeCommand> changes
+	) {
 		final Map<String, ActionPermissionChangeCommand> overrides = changes.stream().collect(Collectors.toMap(
 			change -> change.actor() + ":" + change.action(), change -> change));
 		final List<ProjectActionPermission> rows = new ArrayList<>();
@@ -68,7 +72,8 @@ public class ProjectActionPermissionService {
 			for (final ProjectActor actor : ProjectActor.values()) {
 				final ActionPermissionChangeCommand override = overrides.get(actor + ":" + action);
 				rows.add(ProjectActionPermission.of(projectId, actor, action,
-					override == null ? ProjectActionDefaults.scopeOf(actor, action) : override.scope()));
+					override == null ? ProjectActionDefaults.templateScopeOf(actor, action, templatePermissions)
+						: override.scope()));
 			}
 		}
 		permissionRepository.saveAll(rows);

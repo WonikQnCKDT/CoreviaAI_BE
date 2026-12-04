@@ -1,6 +1,7 @@
 package org.wonik.coreviaai_be.domain.project.policy;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
@@ -28,6 +29,17 @@ public class ProjectCreationPolicy {
 
 	/** @param creatorUserId 생성자. PM으로 자동 등록되므로 초대 멤버·게이트 승인자가 될 수 없다 */
 	public void validate(final CreateProjectCommand command, final Long creatorUserId) {
+		validate(command, creatorUserId, List.of());
+	}
+
+	/**
+	 * @param templatePermissions 선택한 템플릿의 명시 권한. 요청 permissions에 없는 승인 액터의 산출물 승인 권한을 이 값으로 판정한다
+	 */
+	public void validate(
+		final CreateProjectCommand command,
+		final Long creatorUserId,
+		final List<ActionPermissionChangeCommand> templatePermissions
+	) {
 		validatePeriod(command);
 		validateDepartments(command);
 		validateMethodology(command);
@@ -36,7 +48,7 @@ public class ProjectCreationPolicy {
 		validateFeatures(command);
 		validateMembers(command, creatorUserId);
 		validatePermissions(command);
-		validateGateApprover(command);
+		validateGateApprover(command, templatePermissions);
 	}
 
 	/** 기간은 생성 후 입력할 수 있어 비어 있어도 된다. 둘 다 있을 때만 순서를 본다(시작일 = 종료일 허용). */
@@ -110,7 +122,10 @@ public class ProjectCreationPolicy {
 	}
 
 	/** 게이트 승인 액터는 프로젝트에 지정되어야 하며 승인 권한이 있어야 한다. */
-	private void validateGateApprover(final CreateProjectCommand command) {
+	private void validateGateApprover(
+		final CreateProjectCommand command,
+		final List<ActionPermissionChangeCommand> templatePermissions
+	) {
 		final ProjectActor approver = command.gateApproverActor();
 		if (approver == null) {
 			if (command.features().contains(ProjectFeature.DELIVERABLE)) {
@@ -134,7 +149,8 @@ public class ProjectCreationPolicy {
 		final ProjectPermissionScope review = command.permissions().stream()
 			.filter(change -> change.actor() == approver && change.action() == ProjectAction.DELIVERABLE_REVIEW)
 			.map(ActionPermissionChangeCommand::scope).findFirst()
-			.orElseGet(() -> ProjectActionDefaults.scopeOf(approver, ProjectAction.DELIVERABLE_REVIEW));
+			.orElseGet(() -> ProjectActionDefaults.templateScopeOf(
+				approver, ProjectAction.DELIVERABLE_REVIEW, templatePermissions));
 		if (!command.actors().contains(approver) || review != ProjectPermissionScope.ALL) {
 			throw new CustomException(ErrorCode.ACTOR_NOT_AVAILABLE);
 		}

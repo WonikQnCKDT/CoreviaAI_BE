@@ -2,6 +2,8 @@ package org.wonik.coreviaai_be.domain.project.dto.request;
 
 import java.util.List;
 import java.util.Set;
+
+import org.wonik.coreviaai_be.domain.project.dto.request.UpdateActionPermissionsRequest.ActionPermissionChangeRequest;
 import org.wonik.coreviaai_be.domain.project.dto.request.UpdateProjectTemplateRequest.RequiredDeliverableRequest;
 import org.wonik.coreviaai_be.domain.project.entity.type.DepartmentType;
 import org.wonik.coreviaai_be.domain.project.entity.type.Methodology;
@@ -20,6 +22,7 @@ import jakarta.validation.constraints.Size;
 /**
  * 템플릿 신규 등록(FR-PRJ-09). 시스템 관리자만 호출한다. 키는 영문 대문자로 시작하는 2~20자이며,
  * 프로젝트 테이블의 template 컬럼(VARCHAR(20))에 그대로 들어가므로 20자를 넘을 수 없다.
+ * defaultPermissions를 생략하면 공통 기본 권한을 그대로 쓴다.
  */
 public record CreateProjectTemplateRequest(
 	@NotBlank(message = "템플릿 키를 입력해 주세요")
@@ -48,7 +51,10 @@ public record CreateProjectTemplateRequest(
 
 	@NotNull(message = "필수 산출물을 확인해 주세요")
 	@Size(max = 100, message = "필수 산출물은 최대 100개까지 지정할 수 있습니다")
-	List<@NotNull(message = "필수 산출물 값을 확인해 주세요") @Valid RequiredDeliverableRequest> requiredDeliverables
+	List<@NotNull(message = "필수 산출물 값을 확인해 주세요") @Valid RequiredDeliverableRequest> requiredDeliverables,
+
+	@Size(max = 90, message = "기본 권한 설정은 최대 90개까지 지정할 수 있습니다")
+	List<@NotNull(message = "권한 값을 확인해 주세요") @Valid ActionPermissionChangeRequest> defaultPermissions
 ) {
 
 	public CreateProjectTemplateCommand toCommand() {
@@ -62,7 +68,9 @@ public record CreateProjectTemplateRequest(
 			Set.copyOf(features),
 			requiredDeliverables.stream()
 				.map(item -> new RequiredDeliverable(item.phaseName(), item.name()))
-				.toList()
+				.toList(),
+			defaultPermissions == null ? List.of()
+				: defaultPermissions.stream().map(ActionPermissionChangeRequest::toCommand).toList()
 		);
 	}
 }

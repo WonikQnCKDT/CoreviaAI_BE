@@ -29,6 +29,7 @@ import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberActorReposi
 import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectPhaseRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectRepository;
+import org.wonik.coreviaai_be.domain.project.service.command.ActionPermissionChangeCommand;
 import org.wonik.coreviaai_be.domain.project.service.command.CreateProjectCommand;
 import org.wonik.coreviaai_be.domain.project.service.command.InitialMember;
 import org.wonik.coreviaai_be.domain.project.structure.ProjectDefaultDataInitializer;
@@ -82,7 +83,9 @@ public class ProjectCreationService {
 	public Long create(final AuditActor actor, CreateProjectCommand command) {
 		final User creator = requireProjectCreator(actor.userId());
 		command = applyTemplatePhases(command);
-		creationPolicy.validate(command, creator.getId());
+		final List<ActionPermissionChangeCommand> templatePermissions =
+			templateService.defaultPermissions(command.template());
+		creationPolicy.validate(command, creator.getId(), templatePermissions);
 		requireAssignableDepartments(command.departmentIds());
 		memberService.requireInvitableUsers(command.members().stream().map(InitialMember::userId).toList());
 		if (projectRepository.existsByCode(command.code())) {
@@ -112,7 +115,7 @@ public class ProjectCreationService {
 		featureAssignmentRepository.saveAll(
 			features.stream().map(feature -> ProjectFeatureAssignment.of(project.getId(), feature)).toList()
 		);
-		actionPermissionService.initializeDefaults(project.getId(), command.permissions());
+		actionPermissionService.initializeDefaults(project.getId(), templatePermissions, command.permissions());
 		final List<ProjectMember> savedMembers = memberRepository.saveAll(membersOf(project, creator, command.members()));
 		memberActorRepository.saveAll(ProjectMemberService.actorRows(savedMembers, actorsByUserIdOf(creator, command.members())));
 		phaseRepository.saveAll(phasesOf(project.getId(), command.phases(), command.gateApproverActor()));
