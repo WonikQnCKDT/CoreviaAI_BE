@@ -1,6 +1,5 @@
 package org.wonik.coreviaai_be.domain.project.controller;
 
-import java.util.Map;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -41,7 +40,7 @@ public class ProjectPhaseGateController {
 		@PathVariable @Positive final Long phaseId
 	) {
 		return ApiResponse.success(ProjectPhaseResponse.of(
-			phaseGateService.start(actor, projectId, phaseId), Map.of()));
+			phaseGateService.start(actor, projectId, phaseId), 0));
 	}
 
 	@PostMapping("/{projectId}/phases/{phaseId}/complete")
@@ -51,7 +50,7 @@ public class ProjectPhaseGateController {
 		@PathVariable @Positive final Long phaseId
 	) {
 		return ApiResponse.success(ProjectPhaseResponse.of(
-			phaseGateService.complete(actor, projectId, phaseId), Map.of()));
+			phaseGateService.complete(actor, projectId, phaseId), 0));
 	}
 
 	@PostMapping("/{projectId}/phases/{phaseId}/gate-decision")
@@ -63,7 +62,7 @@ public class ProjectPhaseGateController {
 	) {
 		return ApiResponse.success(ProjectPhaseResponse.of(
 			phaseGateService.decideGate(actor, projectId, phaseId, request.decision(), request.comment()),
-			Map.of()));
+			0));
 	}
 
 	@GetMapping("/{projectId}/phases/{phaseId}/gate-histories")

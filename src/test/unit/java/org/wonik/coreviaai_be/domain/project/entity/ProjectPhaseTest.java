@@ -10,7 +10,7 @@ class ProjectPhaseTest {
 	@Test
 	@DisplayName("사용자 정의 단계는 이름·순서를 변경하고 상태·게이트 초기값을 유지한다")
 	void renameAndReorder() {
-		final ProjectPhase phase = ProjectPhase.of(1L, "준비", 1, null);
+		final ProjectPhase phase = ProjectPhase.of(1L, "준비", 1);
 
 		phase.rename("기획");
 		phase.reorder(2);

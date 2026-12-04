@@ -1,7 +1,6 @@
 package org.wonik.coreviaai_be.domain.project.controller;
 
 import java.util.List;
-import java.util.Map;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -89,8 +88,8 @@ public class ProjectController {
 	) {
 		final ProjectPhasesResult result = projectQueryService.getPhases(loginUser.userId(), projectId);
 		return ApiResponse.success(
-			result.phases().stream().map(phase -> ProjectPhaseResponse.of(phase, result.userNames(),
-				result.progressByPhaseId().getOrDefault(phase.getId(), 0))).toList()
+			result.phases().stream().map(phase ->
+				ProjectPhaseResponse.of(phase, result.progressByPhaseId().getOrDefault(phase.getId(), 0))).toList()
 		);
 	}
 
@@ -101,7 +100,7 @@ public class ProjectController {
 		@Valid @RequestBody final CreateProjectPhaseRequest request
 	) {
 		return ApiResponse.success(ProjectPhaseResponse.of(
-			projectPhaseService.create(actor, projectId, request.name()), Map.of()));
+			projectPhaseService.create(actor, projectId, request.name()), 0));
 	}
 
 	@PatchMapping("/{projectId}/phases/{phaseId}")

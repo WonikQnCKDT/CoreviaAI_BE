@@ -223,7 +223,7 @@ public class ProjectCreationService {
 	) {
 		final List<ProjectPhase> phases = new ArrayList<>(names.size());
 		for (int index = 0; index < names.size(); index++) {
-			final ProjectPhase phase = ProjectPhase.of(projectId, names.get(index), index + 1, null);
+			final ProjectPhase phase = ProjectPhase.of(projectId, names.get(index), index + 1);
 			phase.assignGateApproverActor(gateApproverActor);
 			phases.add(phase);
 		}

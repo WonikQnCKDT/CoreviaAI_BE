@@ -96,7 +96,7 @@ class ProjectSettingsServiceTest {
 		givenProjectFeatures(ProjectFeature.WBS);
 		when(phaseRepository.countByProjectId(PROJECT_ID)).thenReturn(1L);
 		when(phaseRepository.findAllByProjectIdOrderByPhaseOrder(PROJECT_ID)).thenReturn(List.of(
-			org.wonik.coreviaai_be.domain.project.entity.ProjectPhase.of(PROJECT_ID, "준비", 1, null)));
+			org.wonik.coreviaai_be.domain.project.entity.ProjectPhase.of(PROJECT_ID, "준비", 1)));
 		when(clock.instant()).thenReturn(Instant.parse("2026-12-03T00:00:00Z"));
 		assertThatThrownBy(() -> service.update(PM, PROJECT_ID,
 			features(Set.of(ProjectFeature.WBS, ProjectFeature.DELIVERABLE))))

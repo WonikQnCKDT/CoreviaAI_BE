@@ -143,17 +143,13 @@ public class ProjectQueryService {
 	public ProjectPhasesResult getPhases(final Long viewerId, final Long projectId) {
 		accessPolicy.getVisibleProject(viewerId, projectId);
 		final List<ProjectPhase> phases = phaseRepository.findAllByProjectIdOrderByPhaseOrder(projectId);
-		final Set<Long> approverIds = phases.stream()
-			.map(ProjectPhase::getGateApproverUserId)
-			.filter(Objects::nonNull)
-			.collect(Collectors.toSet());
 		final Map<Long, List<WbsTask>> tasksByPhase = leafTasks(projectId).stream()
 			.filter(task -> task.getPhaseId() != null)
 			.collect(Collectors.groupingBy(WbsTask::getPhaseId));
 		final Map<Long, Integer> progressByPhaseId = phases.stream().collect(Collectors.toMap(
 			ProjectPhase::getId,
 			phase -> ProgressCalculator.weightedAverage(tasksByPhase.getOrDefault(phase.getId(), List.of()))));
-		return new ProjectPhasesResult(phases, userNamesOf(approverIds), progressByPhaseId);
+		return new ProjectPhasesResult(phases, progressByPhaseId);
 	}
 
 	/** 상위 집계 행을 중복 계산하지 않고 실제 작업량 기준으로 집계할 말단 작업 목록. */
