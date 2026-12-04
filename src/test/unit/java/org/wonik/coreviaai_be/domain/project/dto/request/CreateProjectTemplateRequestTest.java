@@ -50,7 +50,8 @@ class CreateProjectTemplateRequestTest {
 			List.of(),
 			Set.of(ProjectActor.PM),
 			Set.of(ProjectFeature.FILE),
-			List.of()
+			List.of(),
+			null
 		);
 	}
 }
