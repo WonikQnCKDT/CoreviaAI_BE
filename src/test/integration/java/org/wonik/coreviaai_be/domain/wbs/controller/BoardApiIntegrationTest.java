@@ -213,9 +213,11 @@ class BoardApiIntegrationTest extends ProjectApiTestSupport {
 	@DisplayName("칸반만 켠 프로젝트: 보드·업무 상세·카드 이동은 되고 WBS 트리는 404. 컬럼이 비어 있는 기존 작업은 같은 상태 첫 컬럼에 보인다")
 	void kanbanOnlyProject() throws Exception {
 		final Map<String, Object> kanbanOnly = validCreateBody("KB-2026");
-		kanbanOnly.put("features", List.of("KANBAN"));
+		kanbanOnly.put("features", List.of("WBS", "KANBAN"));
 		kanbanOnly.put("gateApproverActor", null);
 		final long kanbanId = createProject(kanbanOnly);
+		// 기존 칸반 전용 프로젝트가 업그레이드 후에도 동작하는지 확인한다.
+		jdbcTemplate.update("DELETE FROM project_features WHERE project_id = ? AND feature = ?", kanbanId, "WBS");
 		jdbcTemplate.update("""
 			INSERT INTO wbs_tasks (project_id, sort_order, name, start_date, end_date, status, source, created_by,
 			                       created_at, updated_at)
