@@ -89,4 +89,26 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
 		@Param("scopeDepartmentIds") Collection<Long> scopeDepartmentIds,
 		Pageable pageable
 	);
+
+	@Query("""
+		select p from Project p
+		where (:cursorId is null or p.id < :cursorId)
+		  and (:status is null or p.status = :status)
+		  and (:departmentId is null or exists (select d.id from ProjectDepartment d
+		       where d.projectId = p.id and d.departmentId = :departmentId))
+		  and (:pmUserId is null or exists (select pm.id from ProjectMember pm
+		       where pm.projectId = p.id and pm.userId = :pmUserId
+		         and pm.actor = org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor.PM))
+	  and exists (select e.id from ExternalAccountProject e
+		       where e.projectId = p.id and e.userId = :viewerId)
+		order by p.id desc
+		""")
+	List<Project> findPageForExternal(
+		@Param("cursorId") Long cursorId,
+		@Param("status") ProjectStatus status,
+		@Param("departmentId") Long departmentId,
+		@Param("pmUserId") Long pmUserId,
+		@Param("viewerId") Long viewerId,
+		Pageable pageable
+	);
 }

@@ -1,5 +1,11 @@
 # ERD develop 동기화 (e2cd24b)
 
+## SCRUM-183 외부 사용자 계정 (V57)
+
+- `users.account_type`은 `INTERNAL`/`EXTERNAL`, `external_expires_on`은 외부 계정의 마지막 유효일이다. 내부 계정은 만료일이 NULL이다.
+- `external_account_projects`는 외부 사용자의 명시적 프로젝트 범위이며 사용자·프로젝트 조합은 UNIQUE다.
+- 만료일은 Asia/Seoul 기준 포함 날짜로 해석한다. 다음 날 00:00 스케줄이 계정을 비활성화하고 세션을 끊는다.
+
 ## ERD 구현 컬럼 재대조 (develop c44684a)
 
 - Flyway CREATE/ALTER 기준 구현 테이블의 컬럼 이름을 Confluence 도메인 표와 대조했다. `users.preferred_language`, `wbs_tasks.phase_id`, `project_phases.gate_approver_actor` 누락을 표에 보완했다.

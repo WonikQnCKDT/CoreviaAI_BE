@@ -5,6 +5,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.stream.Collectors;
 
 import org.springframework.dao.DataAccessException;
@@ -37,6 +39,10 @@ import org.wonik.global.security.UserSessionTerminator;
 import org.wonik.global.user.entity.User;
 import org.wonik.global.user.entity.UserAdditionalRoleAssignment;
 import org.wonik.global.user.entity.UserStatus;
+import org.wonik.global.user.entity.UserAccountType;
+import org.wonik.global.user.entity.ExternalAccountProject;
+import org.wonik.global.user.repository.ExternalAccountProjectRepository;
+import org.wonik.coreviaai_be.domain.project.repository.ProjectRepository;
 import org.wonik.global.user.repository.UserAdditionalRoleRepository;
 import org.wonik.global.user.repository.UserRepository;
 
@@ -57,6 +63,8 @@ import lombok.RequiredArgsConstructor;
 public class AdminUserService {
 
 	private final UserRepository userRepository;
+	private final ExternalAccountProjectRepository externalAccountProjectRepository;
+	private final ProjectRepository projectRepository;
 	private final UserAdditionalRoleRepository additionalRoleRepository;
 	private final DepartmentRepository departmentRepository;
 	private final AuditLogRepository auditLogRepository;
@@ -86,10 +94,12 @@ public class AdminUserService {
 		final CursorPage<User> users = CursorPage.of(fetched, page.size(), User::getId);
 		final Map<Long, String> departmentNames = departmentNamesOf(users.items());
 		final Map<Long, Set<AdditionalRole>> additionalRoles = additionalRolesOf(users.items());
+		final Map<Long, List<Long>> externalProjectIds = externalProjectIdsOf(users.items());
 		return users.map(user -> new AdminUserResult(
 			user,
 			departmentNames.get(user.getDepartmentId()),
-			additionalRoles.getOrDefault(user.getId(), Set.of())
+			additionalRoles.getOrDefault(user.getId(), Set.of()),
+			externalProjectIds.getOrDefault(user.getId(), List.of())
 		));
 	}
 
@@ -135,15 +145,28 @@ public class AdminUserService {
 			requireAssignableDepartment(command.departmentId());
 		}
 
-		final User user = User.create(command.loginId(), name, command.systemRole(), command.departmentId(), jobTitle);
+		final UserAccountType accountType = command.accountType() == null ? UserAccountType.INTERNAL : command.accountType();
+		validateAccountAccess(accountType, command.externalExpiresOn(), command.externalProjectIds());
+		if (accountType == UserAccountType.EXTERNAL && command.systemRole() != SystemRole.USER) {
+			throw new CustomException(ErrorCode.INVALID_EXTERNAL_ACCOUNT);
+		}
+		final User user = accountType == UserAccountType.EXTERNAL
+			? User.createExternal(command.loginId(), name, command.systemRole(), command.departmentId(), jobTitle, command.externalExpiresOn())
+			: User.create(command.loginId(), name, command.systemRole(), command.departmentId(), jobTitle);
 		final User saved = saveAndFlushNewUser(user);
+		if (accountType == UserAccountType.EXTERNAL) {
+			saveExternalProjects(saved.getId(), command.externalProjectIds());
+		}
 		final String temporaryPassword = initialPasswordIssuer.issueInitialPassword(saved.getId());
 		auditLogger.record(actor, AuditAction.USER_CREATED, AuditTargetType.USER, saved.getId(), AuditChanges.create()
 			.value("loginId", saved.getLoginId())
 			.value("name", saved.getName())
 			.value("systemRole", saved.getSystemRole())
 			.value("departmentId", saved.getDepartmentId())
-			.value("jobTitle", saved.getJobTitle()));
+			.value("jobTitle", saved.getJobTitle())
+			.value("accountType", saved.getAccountType())
+			.value("externalExpiresOn", saved.getExternalExpiresOn())
+			.value("externalProjectIds", command.externalProjectIds()));
 		return new AdminUserCreatedResult(toResult(saved), temporaryPassword);
 	}
 
@@ -196,6 +219,35 @@ public class AdminUserService {
 		});
 		terminateSessions(userId);
 		return result;
+	}
+
+	@Transactional
+	public AdminUserResult changeExternalAccount(
+		final AuditActor actor, final Long userId, final UserAccountType accountType,
+		final LocalDate expiresOn, final Set<Long> projectIds
+	) {
+		final User user = userRepository.findByIdForUpdate(userId)
+			.orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
+		validateAccountAccess(accountType, expiresOn, projectIds);
+		if (accountType == UserAccountType.EXTERNAL && user.getSystemRole() != SystemRole.USER) {
+			throw new CustomException(ErrorCode.INVALID_EXTERNAL_ACCOUNT);
+		}
+		final UserAccountType beforeType = user.getAccountType();
+		final LocalDate beforeExpiry = user.getExternalExpiresOn();
+		final List<Long> beforeProjects = externalAccountProjectRepository.findAllByUserId(userId).stream()
+			.map(ExternalAccountProject::getProjectId).sorted().toList();
+		final List<Long> afterProjects = accountType == UserAccountType.EXTERNAL ? projectIds.stream().sorted().toList() : List.of();
+		if (beforeType == accountType && Objects.equals(beforeExpiry, expiresOn) && beforeProjects.equals(afterProjects)) {
+			return toResult(user);
+		}
+		user.changeAccountAccess(accountType, expiresOn);
+		externalAccountProjectRepository.deleteAllByUserId(userId);
+		if (accountType == UserAccountType.EXTERNAL) saveExternalProjects(userId, projectIds);
+		auditLogger.record(actor, AuditAction.USER_PROFILE_CHANGED, AuditTargetType.USER, userId, AuditChanges.create()
+			.change("accountType", beforeType, accountType)
+			.change("externalExpiresOn", beforeExpiry, user.getExternalExpiresOn())
+			.change("externalProjectIds", beforeProjects, afterProjects));
+		return toResult(user);
 	}
 
 	public AdminUserResult changeStatus(final AuditActor actor, final Long userId, final UserStatus status) {
@@ -332,7 +384,31 @@ public class AdminUserService {
 		final String departmentName = user.getDepartmentId() == null
 			? null
 			: departmentRepository.findById(user.getDepartmentId()).map(Department::getName).orElse(null);
-		return new AdminUserResult(user, departmentName, Set.copyOf(roles));
+		final List<Long> externalProjectIds = externalAccountProjectRepository.findAllByUserId(user.getId()).stream()
+			.map(ExternalAccountProject::getProjectId).sorted().toList();
+		return new AdminUserResult(user, departmentName, Set.copyOf(roles), externalProjectIds);
+	}
+
+	private Map<Long, List<Long>> externalProjectIdsOf(final List<User> users) {
+		if (users.isEmpty()) return Map.of();
+		return externalAccountProjectRepository.findAllByUserIdIn(users.stream().map(User::getId).toList()).stream()
+			.collect(Collectors.groupingBy(ExternalAccountProject::getUserId,
+				Collectors.mapping(ExternalAccountProject::getProjectId, Collectors.collectingAndThen(Collectors.toList(), ids -> ids.stream().sorted().toList()))));
+	}
+
+	private void saveExternalProjects(final Long userId, final Set<Long> projectIds) {
+		externalAccountProjectRepository.saveAll(projectIds.stream().sorted().map(id -> ExternalAccountProject.of(userId, id)).toList());
+	}
+
+	private void validateAccountAccess(final UserAccountType type, final LocalDate expiresOn, final Set<Long> projectIds) {
+		if (type == UserAccountType.INTERNAL) {
+			if (expiresOn != null || (projectIds != null && !projectIds.isEmpty())) throw new CustomException(ErrorCode.INVALID_EXTERNAL_ACCOUNT);
+			return;
+		}
+		if (expiresOn == null || expiresOn.isBefore(LocalDate.now(ZoneId.of("Asia/Seoul"))) || projectIds == null || projectIds.isEmpty()) {
+			throw new CustomException(ErrorCode.INVALID_EXTERNAL_ACCOUNT);
+		}
+		if (projectIds.stream().anyMatch(id -> !projectRepository.existsById(id))) throw new CustomException(ErrorCode.PROJECT_NOT_FOUND);
 	}
 
 	private Map<Long, Set<AdditionalRole>> additionalRolesOf(final List<User> users) {
