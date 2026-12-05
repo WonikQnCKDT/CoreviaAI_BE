@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.wonik.coreviaai_be.domain.knowledge.dto.request.CompanyNoteRequest;
 import org.wonik.coreviaai_be.domain.knowledge.dto.request.RejectKnowledgeRegistrationRequest;
 import org.wonik.coreviaai_be.domain.knowledge.dto.response.KnowledgeHubRegistrationResponse;
+import org.wonik.coreviaai_be.domain.knowledge.dto.response.KnowledgeHubReviewNoteResponse;
 import org.wonik.coreviaai_be.domain.knowledge.entity.type.KnowledgeRegistrationStatus;
 import org.wonik.coreviaai_be.domain.knowledge.service.KnowledgeHubCompanyNoteService;
 import org.wonik.coreviaai_be.domain.knowledge.service.KnowledgeHubRegistrationService;
@@ -47,6 +48,13 @@ public class KnowledgeHubController {
 		return ApiResponse.success(registrationService.listForAdmin(admin.userId(), status).stream()
 			.map(KnowledgeHubRegistrationResponse::from)
 			.toList());
+	}
+
+	@GetMapping("/registrations/{registrationId}/note")
+	public ApiResponse<KnowledgeHubReviewNoteResponse> getRegistrationSource(@AuthenticationPrincipal final LoginUser admin,
+		@PathVariable @Positive final Long registrationId) {
+		return ApiResponse.success(KnowledgeHubReviewNoteResponse.from(
+			registrationService.getSourceNoteForAdmin(admin.userId(), registrationId)));
 	}
 
 	@PostMapping("/registrations/{registrationId}/approve")

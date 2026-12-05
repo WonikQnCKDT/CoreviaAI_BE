@@ -57,6 +57,15 @@ public class KnowledgeHubRegistrationService {
 			: registrationRepository.findAllByStatusOrderByIdDesc(status);
 	}
 
+	/** 관리자 검토 화면이 원본 노트 제목과 본문을 확인한다. 본문은 승인 버전으로 복사하지 않고 기존 Note를 반환한다. */
+	@Transactional(readOnly = true)
+	public Note getSourceNoteForAdmin(final Long adminId, final Long registrationId) {
+		adminPolicy.requireKnowledgeHubAdmin(adminId);
+		final KnowledgeHubRegistration registration = find(registrationId);
+		return noteRepository.findById(registration.getNoteId())
+			.orElseThrow(() -> new CustomException(ErrorCode.NOTE_NOT_FOUND));
+	}
+
 	/** 승인하면 현재 본문을 버전 스냅샷으로 남기고, 그 버전을 공개 버전으로 지정한다. */
 	@Transactional
 	public KnowledgeHubRegistration approve(final Long adminId, final Long registrationId) {
