@@ -43,9 +43,9 @@ class WorklogSummaryIntegrationTest extends ProjectApiTestSupport {
 	void summarizesOnlyOwnedEntriesInArbitraryInclusiveRange() {
 		final LocalDate from = LocalDate.of(2026, 11, 23);
 		final LocalDate to = from.plusDays(3);
-		worklogs.upsert(developer.getId(), from, "Test result 9/10. Contact: tester@example.test");
-		worklogs.upsert(developer.getId(), to, "Release approval pending");
-		worklogs.upsert(outsider.getId(), from.plusDays(1), "private");
+		worklogs.upsert(developer.getId(), from, "Test result 9/10. Contact: tester@example.test", null);
+		worklogs.upsert(developer.getId(), to, "Release approval pending", null);
+		worklogs.upsert(outsider.getId(), from.plusDays(1), "private", null);
 		when(generator.generate(any(), any())).thenAnswer(call -> {
 			final WorklogSummaryRequest request = call.getArgument(0);
 			assertThat(request.entries()).extracting(WorklogSummaryRequest.Entry::date).containsExactly(from, to);
@@ -68,7 +68,7 @@ class WorklogSummaryIntegrationTest extends ProjectApiTestSupport {
 	@Test
 	void rejectsUnknownSourceAndPreservesWorklog() {
 		final LocalDate date = LocalDate.of(2026, 11, 23);
-		worklogs.upsert(developer.getId(), date, "Approval pending");
+		worklogs.upsert(developer.getId(), date, "Approval pending", null);
 		when(generator.generate(any(), any())).thenReturn(new WorklogSummaryResult(
 			List.of(new Item("Completed", List.of(-1L))), List.of(), List.of(), List.of()));
 

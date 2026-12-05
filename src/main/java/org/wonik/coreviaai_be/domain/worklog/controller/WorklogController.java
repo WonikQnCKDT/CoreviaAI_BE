@@ -51,7 +51,7 @@ public class WorklogController {
 	public ApiResponse<WorklogResponse> upsert(@AuthenticationPrincipal final LoginUser viewer,
 		@PathVariable final LocalDate logDate, @Valid @RequestBody final UpsertWorklogRequest request) {
 		return ApiResponse.success(WorklogResponse.from(
-			worklogService.upsert(viewer.userId(), logDate, request.content())));
+			worklogService.upsert(viewer.userId(), logDate, request.content(), request.projectId())));
 	}
 
 	/** 기간의 본인 업무일지를 AI로 요약한다(FR-PSN-04). 결과는 ai_drafts에 DRAFT로만 남고 업무 데이터는 바뀌지 않는다. */
