@@ -15,6 +15,10 @@ public interface NoteShareRepository extends JpaRepository<NoteShare, Long> {
 
 	List<NoteShare> findAllByNoteIdOrderByIdAsc(Long noteId);
 
+	List<NoteShare> findAllByNoteIdAndShareType(Long noteId, NoteShareType shareType);
+
+	List<NoteShare> findAllByShareTypeAndTargetIdOrderByIdAsc(NoteShareType shareType, Long targetId);
+
 	Optional<NoteShare> findByIdAndNoteId(Long id, Long noteId);
 
 	boolean existsByNoteIdAndShareTypeAndTargetId(Long noteId, NoteShareType shareType, Long targetId);
