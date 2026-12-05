@@ -115,7 +115,7 @@ class NoteShareApiIntegrationTest extends ProjectApiTestSupport {
 		// 게이트 승인 액터(BUSINESS_OWNER)의 마지막 보유자는 제외할 수 없으므로(GATE_APPROVER_NOT_REMOVABLE) 제외 대상은 DEVELOPER로 둔다
 		final Cookie owner = loginAs(businessOwner);
 		final var projectBody = validCreateBody("NOTE-PJ");
-		projectBody.put("visibility", "MEMBERS");
+		projectBody.put("visibility", "MEMBERS_ONLY");
 		final long projectId = createProject(projectBody);
 		final long noteId = createNote(owner, "프로젝트 공유");
 
