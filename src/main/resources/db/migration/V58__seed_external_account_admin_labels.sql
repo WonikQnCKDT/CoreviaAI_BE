@@ -1,0 +1,20 @@
+-- SCRUM-183: 외부 사용자 계정 관리 화면 라벨.
+INSERT INTO i18n_labels (label_key, text_ko, text_en, text_zh_tw, created_at, updated_at) VALUES
+    ('admin.accountTypeExternal', '외부 협력사', NULL, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('admin.accountTypeInternal', '사내', NULL, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('admin.colAccountType', '계정 유형', NULL, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('admin.colExternalExpiry', '만료일', NULL, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('admin.externalAccountButton', '외부 계정 설정', NULL, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('admin.externalAccountDescription', '계정 유형과 외부 사용자의 만료일 및 접근 가능한 프로젝트를 설정합니다.', NULL, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('admin.externalAccountSaveFailed', '외부 계정 설정을 저장하지 못했습니다.', NULL, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('admin.externalAccountSaved', '계정 유형과 외부 접근 범위를 저장했습니다.', NULL, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('admin.externalAccountTitle', '외부 계정 설정', NULL, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('admin.externalExpiryRequired', '사용 만료일을 선택해 주세요.', NULL, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('admin.externalProjectRequired', '프로젝트를 하나 이상 선택해 주세요.', NULL, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('admin.externalProjectsEmpty', '선택할 수 있는 프로젝트가 없습니다.', NULL, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('admin.externalProjectsHint', '외부 사용자는 선택한 프로젝트만 조회할 수 있습니다.', NULL, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('admin.externalProjectsLoadFailed', '프로젝트 목록을 불러오지 못했습니다.', NULL, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('admin.externalProjectsLoading', '프로젝트 목록을 불러오는 중입니다.', NULL, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('admin.fieldAccountType', '계정 유형', NULL, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('admin.fieldExternalExpiresOn', '사용 만료일', NULL, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('admin.fieldExternalProjects', '허용 프로젝트', NULL, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
