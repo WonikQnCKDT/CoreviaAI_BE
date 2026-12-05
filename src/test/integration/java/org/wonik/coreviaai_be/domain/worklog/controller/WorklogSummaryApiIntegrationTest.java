@@ -49,9 +49,9 @@ class WorklogSummaryApiIntegrationTest extends ProjectApiTestSupport {
 	void summarizesOwnEntriesInRangeAndReturnsDraftWithoutChangingWorklogs() throws Exception {
 		final LocalDate from = LocalDate.of(2026, 11, 23);
 		final LocalDate to = from.plusDays(3);
-		worklogs.upsert(developer.getId(), from, "작업 A 완료");
-		worklogs.upsert(developer.getId(), to, "승인 대기");
-		worklogs.upsert(outsider.getId(), from.plusDays(1), "타인 업무일지");
+		worklogs.upsert(developer.getId(), from, "작업 A 완료", null);
+		worklogs.upsert(developer.getId(), to, "승인 대기", null);
+		worklogs.upsert(outsider.getId(), from.plusDays(1), "타인 업무일지", null);
 		when(generator.generate(any(), any())).thenAnswer(call -> {
 			final WorklogSummaryRequest request = call.getArgument(0);
 			assertThat(request.entries()).extracting(WorklogSummaryRequest.Entry::date).containsExactly(from, to);
@@ -104,7 +104,7 @@ class WorklogSummaryApiIntegrationTest extends ProjectApiTestSupport {
 	@Test
 	void aiFailureIsRecordedAsFailedDraftAndKeepsWorklog() throws Exception {
 		final LocalDate date = LocalDate.of(2026, 11, 23);
-		worklogs.upsert(developer.getId(), date, "승인 대기");
+		worklogs.upsert(developer.getId(), date, "승인 대기", null);
 		when(generator.generate(any(), any())).thenThrow(new CustomException(ErrorCode.AI_TIMEOUT));
 
 		expectError(postJson(SUMMARY, loginAs(developer), body("from", date.toString(), "to", date.toString())),
