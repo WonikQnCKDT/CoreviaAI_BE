@@ -206,7 +206,7 @@ public class ProjectMemberService {
 		member.changeActor(after);
 		replaceActorRows(member, currentActors, newActors);
 		final MemberChangeType changeType = changeTypeOf(currentActors.contains(ProjectActor.PM), becomesPm);
-		historyRepository.save(history(project, userId, changeType, before, after, actor));
+		historyRepository.save(history(project, userId, changeType, before, after, currentActors, newActors, actor));
 		auditLogger.record(actor, auditActionOf(changeType), AuditTargetType.PROJECT, projectId,
 			AuditChanges.create()
 				.value("userId", userId)
@@ -301,6 +301,20 @@ public class ProjectMemberService {
 		final AuditActor actor
 	) {
 		return ProjectMemberHistory.of(project.getId(), userId, changeType, before, after, actor.userId(), clock.instant());
+	}
+
+	ProjectMemberHistory history(
+		final Project project,
+		final Long userId,
+		final MemberChangeType changeType,
+		final ProjectActor before,
+		final ProjectActor after,
+		final Set<ProjectActor> beforeActors,
+		final Set<ProjectActor> afterActors,
+		final AuditActor actor
+	) {
+		return ProjectMemberHistory.withActors(
+			project.getId(), userId, changeType, before, after, beforeActors, afterActors, actor.userId(), clock.instant());
 	}
 
 	Set<ProjectActor> assignedActorsOf(final Long projectId) {
