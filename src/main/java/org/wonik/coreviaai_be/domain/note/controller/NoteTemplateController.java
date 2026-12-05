@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.wonik.coreviaai_be.domain.note.dto.request.ApplyNoteTemplateRequest;
 import org.wonik.coreviaai_be.domain.note.dto.request.CreateNoteTemplateRequest;
 import org.wonik.coreviaai_be.domain.note.dto.request.UpdateNoteTemplateRequest;
+import org.wonik.coreviaai_be.domain.note.dto.request.NoteTemplateWorklogFields;
 import org.wonik.coreviaai_be.domain.note.dto.response.NoteResponse;
 import org.wonik.coreviaai_be.domain.note.dto.response.NoteTemplatePreviewResponse;
 import org.wonik.coreviaai_be.domain.note.dto.response.NoteTemplateResponse;
@@ -83,9 +84,14 @@ public class NoteTemplateController {
 	@GetMapping("/{templateId}/preview")
 	public ApiResponse<NoteTemplatePreviewResponse> preview(@AuthenticationPrincipal final LoginUser viewer,
 		@PathVariable @Positive final Long templateId,
-		@RequestParam(required = false) final String title) {
+		@RequestParam(required = false) final String title,
+		@RequestParam(required = false) final String linkedTask,
+		@RequestParam(required = false) @Min(0) @Max(100) final Integer progress,
+		@RequestParam(required = false) @Min(0) @Max(1440) final Integer durationMinutes,
+		@RequestParam(required = false) final Boolean completed) {
 		return ApiResponse.success(new NoteTemplatePreviewResponse(
-			templateService.preview(viewer.userId(), templateId, title)));
+			templateService.preview(viewer.userId(), templateId, title,
+				new NoteTemplateWorklogFields(linkedTask, progress, durationMinutes, completed))));
 	}
 
 	/** 템플릿으로 개인 노트를 만든다. 생성된 노트는 템플릿의 복사본이다. */
@@ -94,6 +100,6 @@ public class NoteTemplateController {
 	public ApiResponse<NoteResponse> createNote(@AuthenticationPrincipal final LoginUser viewer,
 		@PathVariable @Positive final Long templateId, @Valid @RequestBody final ApplyNoteTemplateRequest request) {
 		return ApiResponse.success(NoteResponse.from(templateService.createNoteFromTemplate(
-			viewer.userId(), templateId, request.folderId(), request.title())));
+			viewer.userId(), templateId, request.folderId(), request.title(), request.worklogFields())));
 	}
 }
