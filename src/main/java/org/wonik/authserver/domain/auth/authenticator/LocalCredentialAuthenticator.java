@@ -2,6 +2,8 @@ package org.wonik.authserver.domain.auth.authenticator;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Optional;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -85,6 +87,9 @@ public class LocalCredentialAuthenticator implements CredentialAuthenticator {
 			return fail(user.getId(), loginId, LoginFailureReason.BAD_PASSWORD, clientIp, now, ErrorCode.INVALID_CREDENTIALS);
 		}
 
+		if (user.isExternal() && !user.isActiveAt(LocalDate.now(clock.withZone(ZoneId.of("Asia/Seoul"))))) {
+			user.deactivate();
+		}
 		if (!user.isActive()) {
 			return fail(user.getId(), loginId, LoginFailureReason.ACCOUNT_DISABLED, clientIp, now, ErrorCode.ACCOUNT_DISABLED);
 		}

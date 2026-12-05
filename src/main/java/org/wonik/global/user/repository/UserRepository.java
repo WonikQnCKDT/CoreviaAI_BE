@@ -3,6 +3,7 @@ package org.wonik.global.user.repository;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.time.LocalDate;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -12,6 +13,7 @@ import org.springframework.data.repository.query.Param;
 import org.wonik.global.common.type.SystemRole;
 import org.wonik.global.user.entity.User;
 import org.wonik.global.user.entity.UserStatus;
+import org.wonik.global.user.entity.UserAccountType;
 
 import jakarta.persistence.LockModeType;
 
@@ -95,6 +97,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
 	);
 
 	boolean existsByDepartmentIdAndStatus(Long departmentId, UserStatus status);
+
+	List<User> findAllByStatusAndAccountTypeAndExternalExpiresOnBefore(
+		UserStatus status, UserAccountType accountType, LocalDate date);
 
 	long countByDepartmentIdAndStatus(Long departmentId, UserStatus status);
 

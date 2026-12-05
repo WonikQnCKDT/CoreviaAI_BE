@@ -1,12 +1,15 @@
 package org.wonik.coreviaai_be.domain.admin.dto.response;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
 
 import org.wonik.coreviaai_be.domain.admin.service.result.AdminUserCreatedResult;
 import org.wonik.coreviaai_be.domain.admin.service.result.AdminUserResult;
 import org.wonik.global.common.type.SystemRole;
 import org.wonik.global.user.entity.User;
 import org.wonik.global.user.entity.UserStatus;
+import org.wonik.global.user.entity.UserAccountType;
 
 /**
  * 관리자 사용자 생성 응답. 생성 직후 한 번만 임시 비밀번호를 함께 돌려준다.
@@ -24,7 +27,10 @@ public record AdminUserCreatedResponse(
 	Instant lastLoginAt,
 	Instant createdAt,
 	Instant updatedAt,
-	String temporaryPassword
+	String temporaryPassword,
+	UserAccountType accountType,
+	LocalDate externalExpiresOn,
+	List<Long> externalProjectIds
 ) {
 
 	public static AdminUserCreatedResponse from(final AdminUserCreatedResult result) {
@@ -42,7 +48,10 @@ public record AdminUserCreatedResponse(
 			user.getLastLoginAt(),
 			user.getCreatedAt(),
 			user.getUpdatedAt(),
-			result.temporaryPassword()
+			result.temporaryPassword(),
+			user.getAccountType(),
+			user.getExternalExpiresOn(),
+			userResult.externalProjectIds()
 		);
 	}
 
