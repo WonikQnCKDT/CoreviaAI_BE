@@ -98,6 +98,22 @@ public class Meeting extends BaseTimeEntity {
 		}
 	}
 
+	/** 보존 대상이 아닌 결정사항만 교체한다. 보존 항목은 그대로 두고 새 항목은 그 뒤 순서로 붙인다. */
+	public void replaceManualDecisions(final List<String> contents) {
+		decisions.removeIf(MeetingDecision::isReplaceable);
+		final int base = decisions.size();
+		for (int index = 0; index < contents.size(); index++) {
+			decisions.add(MeetingDecision.manual(this, contents.get(index), base + index));
+		}
+	}
+
+	/** 보존 대상이 아닌 액션아이템만 교체한다. 업무 연결·승인 항목은 그대로 유지한다(FR-DOC-01). */
+	public void replaceManualActionItems(final List<ActionItemValue> values) {
+		actionItems.removeIf(ActionItem::isReplaceable);
+		values.forEach(value -> actionItems.add(
+			ActionItem.manual(this, value.content(), value.assigneeUserId(), value.dueDate())));
+	}
+
 	public void replaceActionItems(final List<ActionItemValue> values) {
 		actionItems.clear();
 		values.forEach(value -> actionItems.add(
