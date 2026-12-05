@@ -1,6 +1,7 @@
 package org.wonik.global.user.entity;
 
 import java.time.Instant;
+import java.time.LocalDate;
 
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -68,6 +69,14 @@ public class User extends BaseTimeEntity {
     @Column(name = "preferred_language", length = 5)
     private String preferredLanguage;
 
+	@Enumerated(EnumType.STRING)
+	@JdbcTypeCode(SqlTypes.VARCHAR)
+	@Column(name = "account_type", nullable = false, length = 20)
+	private UserAccountType accountType = UserAccountType.INTERNAL;
+
+	@Column(name = "external_expires_on")
+	private LocalDate externalExpiresOn;
+
     public void changePreferredLanguage(final String language) {
         this.preferredLanguage = language;
     }
@@ -101,8 +110,30 @@ public class User extends BaseTimeEntity {
 		return user;
 	}
 
+	public static User createExternal(
+		final String loginId, final String name, final SystemRole systemRole,
+		final Long departmentId, final String jobTitle, final LocalDate expiresOn
+	) {
+		final User user = create(loginId, name, systemRole, departmentId, jobTitle);
+		user.changeAccountAccess(UserAccountType.EXTERNAL, expiresOn);
+		return user;
+	}
+
 	public boolean isActive() {
 		return status == UserStatus.ACTIVE;
+	}
+
+	public boolean isExternal() {
+		return accountType == UserAccountType.EXTERNAL;
+	}
+
+	public boolean isActiveAt(final LocalDate today) {
+		return isActive() && (!isExternal() || (externalExpiresOn != null && !externalExpiresOn.isBefore(today)));
+	}
+
+	public void changeAccountAccess(final UserAccountType accountType, final LocalDate expiresOn) {
+		this.accountType = accountType;
+		this.externalExpiresOn = accountType == UserAccountType.EXTERNAL ? expiresOn : null;
 	}
 
 	public void changeProfile(final String name, final Long departmentId, final String jobTitle) {
