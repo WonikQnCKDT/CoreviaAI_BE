@@ -159,7 +159,6 @@ public class MeetingService {
 		if (meeting.getVersion() != version) {
 			throw new CustomException(ErrorCode.CONCURRENT_MODIFICATION);
 		}
-		requireReplaceable(meeting);
 		final PreparedMeeting prepared = prepare(command);
 		validateReferencedUsers(prepared);
 		if (Objects.equals(meeting.getTitle(), prepared.title())
@@ -262,10 +261,11 @@ public class MeetingService {
 		return normalized;
 	}
 
+	/** 수정은 업무 연결·승인·후속 생성 항목을 보존하고 나머지 결정사항·액션아이템만 교체한다. */
 	private static void apply(final Meeting meeting, final PreparedMeeting prepared) {
 		meeting.replaceAttendees(prepared.attendees());
-		meeting.replaceDecisions(prepared.decisions());
-		meeting.replaceActionItems(prepared.actionItems());
+		meeting.replaceManualDecisions(prepared.decisions());
+		meeting.replaceManualActionItems(prepared.actionItems());
 	}
 
 	private Meeting getMeeting(final Long projectId, final Long meetingId) {
