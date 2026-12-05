@@ -1,6 +1,7 @@
 package org.wonik.authserver.domain.auth.service;
 
 import java.time.Clock;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -13,12 +14,15 @@ import org.wonik.authserver.domain.auth.session.AuthSession;
 import org.wonik.authserver.domain.auth.session.AuthSessionStore;
 import org.wonik.authserver.domain.credential.entity.LocalCredential;
 import org.wonik.authserver.domain.credential.repository.LocalCredentialRepository;
+import org.wonik.global.common.type.AdditionalRole;
 import org.wonik.global.jwt.JwtTokenProvider;
 import org.wonik.global.jwt.TokenClaims;
 import org.wonik.global.jwt.TokenType;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
 import org.wonik.global.user.entity.User;
+import org.wonik.global.user.entity.UserAdditionalRoleAssignment;
+import org.wonik.global.user.repository.UserAdditionalRoleRepository;
 import org.wonik.global.user.repository.UserRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -38,6 +42,7 @@ public class AuthService {
 	private final JwtTokenProvider tokenProvider;
 	private final UserRepository userRepository;
 	private final LocalCredentialRepository credentialRepository;
+	private final UserAdditionalRoleRepository additionalRoleRepository;
 	private final Clock clock;
 
 	public IssuedLogin login(final String loginId, final String rawPassword, final String clientIp) {
@@ -90,6 +95,9 @@ public class AuthService {
 		final boolean mustChangePassword = credentialRepository.findById(userId)
 			.map(LocalCredential::isMustChangePassword)
 			.orElse(false);
-		return AccountResponse.from(user, mustChangePassword);
+		final List<AdditionalRole> additionalRoles = additionalRoleRepository.findAllByUserIdOrderByRole(userId).stream()
+			.map(UserAdditionalRoleAssignment::getRole)
+			.toList();
+		return AccountResponse.from(user, mustChangePassword).withAdditionalRoles(additionalRoles);
 	}
 }

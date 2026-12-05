@@ -8,10 +8,13 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.wonik.coreviaai_be.domain.note.entity.Note;
+import org.wonik.coreviaai_be.domain.note.entity.type.NoteOwnerType;
 
 public interface NoteRepository extends JpaRepository<Note, Long> {
 
 	Optional<Note> findByIdAndUserId(Long id, Long userId);
+
+	List<Note> findAllByOwnerTypeOrderByIdDesc(NoteOwnerType ownerType);
 
 	long countByUserIdAndFolderId(Long userId, Long folderId);
 
@@ -19,6 +22,7 @@ public interface NoteRepository extends JpaRepository<Note, Long> {
 	@Query("""
 		select n from Note n
 		where n.userId = :userId
+		  and n.ownerType = org.wonik.coreviaai_be.domain.note.entity.type.NoteOwnerType.PERSONAL
 		  and (:folderId is null or n.folderId = :folderId)
 		  and (:cursorId is null or n.id < :cursorId)
 		order by n.id desc
