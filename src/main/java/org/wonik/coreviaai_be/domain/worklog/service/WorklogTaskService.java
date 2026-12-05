@@ -1,6 +1,7 @@
 package org.wonik.coreviaai_be.domain.worklog.service;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.data.domain.PageRequest;
@@ -9,6 +10,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
+import org.wonik.coreviaai_be.domain.project.repository.ProjectFeatureAssignmentRepository;
+import org.wonik.coreviaai_be.domain.worklog.service.result.ProjectNoteWorklogResult;
 import org.wonik.coreviaai_be.domain.wbs.policy.WbsTaskAccessPolicy;
 import org.wonik.coreviaai_be.domain.wbs.repository.WbsTaskRepository;
 import org.wonik.coreviaai_be.domain.wbs.service.TaskDetailService;
@@ -40,6 +44,7 @@ public class WorklogTaskService {
     private final WbsTaskAccessPolicy access;
     private final ProjectAccessPolicy projects;
     private final TaskDetailService taskDetails;
+    private final ProjectFeatureAssignmentRepository features;
     private final EntityManager em;
 
     @Transactional
@@ -99,6 +104,20 @@ public class WorklogTaskService {
         projects.getManagedProject(viewerId, projectId);
         QueryRangePolicy.requireDateRange(from, to);
         return results(entries.findProject(projectId, from, to, PageRequest.of(page, size)));
+    }
+
+    /**
+     * FR-PSN-03: 프로젝트 노트로 작성된 업무일지 원문을 PM이 기간 단위로 조회한다.
+     * PM이 아니거나 NOTE 기능이 꺼진 프로젝트는 거부하고, 개인 노트 원문과 제외된 멤버의 원문은 포함하지 않는다.
+     */
+    public List<ProjectNoteWorklogResult> findProjectNotes(Long viewerId, Long projectId, LocalDate from,
+                                                           LocalDate to) {
+        projects.getManagedProject(viewerId, projectId);
+        if (!features.existsByProjectIdAndFeature(projectId, ProjectFeature.NOTE)) {
+            throw new CustomException(ErrorCode.FEATURE_DISABLED);
+        }
+        QueryRangePolicy.requireDateRange(from, to);
+        return logs.findProjectNotes(projectId, from, to).stream().map(ProjectNoteWorklogResult::from).toList();
     }
 
     private WorklogTaskPage results(Slice<WorklogTask> page) {
