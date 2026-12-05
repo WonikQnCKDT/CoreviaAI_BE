@@ -25,6 +25,7 @@
 | --- | --- | --- |
 | POST | `/api/admin/users` | 내부 또는 외부 사용자 등록 |
 | PATCH | `/api/admin/users/{userId}/external-account` | 계정 유형, 만료일, 접근 프로젝트 전체 교체 |
+| GET | `/api/admin/projects/options` | 외부 계정 허용 범위 선택용 프로젝트 ID·코드·이름 목록(커서 페이지) |
 
 목록·상세·등록·수정 응답에는 `accountType`, `externalExpiresOn`, `externalProjectIds`를 포함한다. 수정 요청은 아래처럼 전체 교체한다.
 
