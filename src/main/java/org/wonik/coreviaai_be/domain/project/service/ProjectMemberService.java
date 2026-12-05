@@ -155,7 +155,8 @@ public class ProjectMemberService {
 			.toList());
 		memberActorRepository.saveAll(actorRows(invited, actorsByUserId));
 		historyRepository.saveAll(invited.stream()
-			.map(member -> history(project, member.getUserId(), MemberChangeType.INVITED, null, member.getActor(), actor))
+			.map(member -> history(project, member.getUserId(), MemberChangeType.INVITED, null, member.getActor(),
+				Set.of(), actorsByUserId.get(member.getUserId()), actor))
 			.toList());
 
 		// details 길이 제한(4000자) 안에 들도록 역할별 사용자 ID 목록으로 남긴다(최대 100명).
@@ -206,7 +207,7 @@ public class ProjectMemberService {
 		member.changeActor(after);
 		replaceActorRows(member, currentActors, newActors);
 		final MemberChangeType changeType = changeTypeOf(currentActors.contains(ProjectActor.PM), becomesPm);
-		historyRepository.save(history(project, userId, changeType, before, after, actor));
+		historyRepository.save(history(project, userId, changeType, before, after, currentActors, newActors, actor));
 		auditLogger.record(actor, auditActionOf(changeType), AuditTargetType.PROJECT, projectId,
 			AuditChanges.create()
 				.value("userId", userId)
@@ -239,9 +240,11 @@ public class ProjectMemberService {
 		if (!assignedTasks.isEmpty()) {
 			throw new CustomException(ErrorCode.MEMBER_HAS_ASSIGNED_TASKS, assignedTasks);
 		}
+		final Set<ProjectActor> removedActors = Set.copyOf(currentActorsOf(member));
+		historyRepository.save(history(project, userId, MemberChangeType.REMOVED, member.getActor(), null,
+			removedActors, Set.of(), actor));
 		memberActorRepository.deleteAll(memberActorRepository.findAllByProjectMemberIdIn(List.of(member.getId())));
 		memberRepository.delete(member);
-		historyRepository.save(history(project, userId, MemberChangeType.REMOVED, member.getActor(), null, actor));
 		auditLogger.record(actor, AuditAction.PROJECT_MEMBER_REMOVED, AuditTargetType.PROJECT, projectId,
 			AuditChanges.create().value("userId", userId).value("actor", member.getActor()));
 	}
@@ -301,6 +304,20 @@ public class ProjectMemberService {
 		final AuditActor actor
 	) {
 		return ProjectMemberHistory.of(project.getId(), userId, changeType, before, after, actor.userId(), clock.instant());
+	}
+
+	ProjectMemberHistory history(
+		final Project project,
+		final Long userId,
+		final MemberChangeType changeType,
+		final ProjectActor before,
+		final ProjectActor after,
+		final Set<ProjectActor> beforeActors,
+		final Set<ProjectActor> afterActors,
+		final AuditActor actor
+	) {
+		return ProjectMemberHistory.withActors(
+			project.getId(), userId, changeType, before, after, beforeActors, afterActors, actor.userId(), clock.instant());
 	}
 
 	Set<ProjectActor> assignedActorsOf(final Long projectId) {
@@ -370,6 +387,10 @@ public class ProjectMemberService {
 		return members.stream().collect(Collectors.toMap(
 			ProjectMember::getId,
 			member -> sortedActors(rows.getOrDefault(member.getId(), List.of(member.getActor())))));
+	}
+
+	Set<ProjectActor> actorsOf(final ProjectMember member) {
+		return Set.copyOf(currentActorsOf(member));
 	}
 
 	private List<ProjectActor> currentActorsOf(final ProjectMember member) {

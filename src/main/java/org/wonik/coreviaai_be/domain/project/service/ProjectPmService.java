@@ -1,5 +1,6 @@
 package org.wonik.coreviaai_be.domain.project.service;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -79,9 +80,14 @@ public class ProjectPmService {
 		final Optional<ProjectMember> existing = memberRepository.findByProjectIdAndUserId(
 			project.getId(), command.newPmUserId());
 		final ProjectActor newPmBefore = existing.map(ProjectMember::getActor).orElse(null);
+		final Set<ProjectActor> newPmBeforeActors = existing.map(memberService::actorsOf).orElse(Set.of());
+		final Map<Long, Set<ProjectActor>> previousActorsByUserId = previousPms.stream()
+			.collect(Collectors.toMap(ProjectMember::getUserId, memberService::actorsOf));
 		final ProjectMember newPm = existing.orElseGet(() -> memberRepository.save(
 			ProjectMember.of(project.getId(), command.newPmUserId(), ProjectActor.PM)));
 		newPm.changeActor(ProjectActor.PM);
+		final Set<ProjectActor> newPmAfterActors = new HashSet<>(newPmBeforeActors);
+		newPmAfterActors.add(ProjectActor.PM);
 		if (memberActorRepository.findAllByProjectMemberIdIn(List.of(newPm.getId())).stream()
 			.noneMatch(row -> row.getActor() == ProjectActor.PM)) {
 			memberActorRepository.save(ProjectMemberActor.of(newPm.getId(), ProjectActor.PM));
@@ -99,10 +105,12 @@ public class ProjectPmService {
 		memberRepository.deleteAll(removedPms);
 
 		historyRepository.save(memberService.history(
-			project, command.newPmUserId(), MemberChangeType.PM_REASSIGNED, newPmBefore, ProjectActor.PM, actor));
+			project, command.newPmUserId(), MemberChangeType.PM_REASSIGNED, newPmBefore, ProjectActor.PM,
+			newPmBeforeActors, Set.copyOf(newPmAfterActors), actor));
 		historyRepository.saveAll(removedPmUserIds.stream()
 			.map(userId -> memberService.history(
-				project, userId, MemberChangeType.PM_REASSIGNED, ProjectActor.PM, null, actor))
+				project, userId, MemberChangeType.PM_REASSIGNED, ProjectActor.PM, null,
+				previousActorsByUserId.getOrDefault(userId, Set.of(ProjectActor.PM)), Set.of(), actor))
 			.toList());
 		auditLogger.record(actor, AuditAction.PROJECT_PM_REASSIGNED, AuditTargetType.PROJECT, project.getId(),
 			AuditChanges.create()

@@ -1,6 +1,7 @@
 package org.wonik.coreviaai_be.domain.project.dto.response;
 
 import java.time.Instant;
+import java.util.List;
 
 import org.wonik.coreviaai_be.domain.project.entity.ProjectMemberHistory;
 import org.wonik.coreviaai_be.domain.project.entity.type.MemberChangeType;
@@ -19,6 +20,8 @@ public record MemberHistoryResponse(
 	MemberChangeType changeType,
 	ProjectActor beforeActor,
 	ProjectActor afterActor,
+	List<ProjectActor> beforeActors,
+	List<ProjectActor> afterActors,
 	Long changedBy,
 	String changedByName,
 	Instant occurredAt
@@ -33,6 +36,8 @@ public record MemberHistoryResponse(
 			history.getChangeType(),
 			history.getBeforeActor(),
 			history.getAfterActor(),
+			history.beforeActors(),
+			history.afterActors(),
 			history.getChangedBy(),
 			result.changedByName(),
 			history.getOccurredAt()

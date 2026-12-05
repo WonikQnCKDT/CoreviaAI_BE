@@ -1,6 +1,10 @@
 package org.wonik.coreviaai_be.domain.project.entity;
 
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -56,6 +60,13 @@ public class ProjectMemberHistory {
 	@Column(name = "after_actor", updatable = false, length = 30)
 	private ProjectActor afterActor;
 
+	/** 전체 역할 집합. 과거 행은 단일 역할 컬럼에서 읽어 호환한다. */
+	@Column(name = "before_actors", updatable = false, length = 300)
+	private String beforeActorsCsv;
+
+	@Column(name = "after_actors", updatable = false, length = 300)
+	private String afterActorsCsv;
+
 	/** 처리자(PM 또는 PM 재지정 시 시스템 관리자). */
 	@Column(name = "changed_by", nullable = false, updatable = false)
 	private Long changedBy;
@@ -77,6 +88,8 @@ public class ProjectMemberHistory {
 		this.changeType = changeType;
 		this.beforeActor = beforeActor;
 		this.afterActor = afterActor;
+		this.beforeActorsCsv = beforeActor == null ? null : beforeActor.name();
+		this.afterActorsCsv = afterActor == null ? null : afterActor.name();
 		this.changedBy = changedBy;
 		this.occurredAt = occurredAt;
 	}
@@ -91,5 +104,41 @@ public class ProjectMemberHistory {
 		final Instant occurredAt
 	) {
 		return new ProjectMemberHistory(projectId, userId, changeType, beforeActor, afterActor, changedBy, occurredAt);
+	}
+
+	public static ProjectMemberHistory withActors(
+		final Long projectId,
+		final Long userId,
+		final MemberChangeType changeType,
+		final ProjectActor beforeActor,
+		final ProjectActor afterActor,
+		final Set<ProjectActor> beforeActors,
+		final Set<ProjectActor> afterActors,
+		final Long changedBy,
+		final Instant occurredAt
+	) {
+		final ProjectMemberHistory history = of(projectId, userId, changeType, beforeActor, afterActor, changedBy, occurredAt);
+		history.beforeActorsCsv = encode(beforeActors);
+		history.afterActorsCsv = encode(afterActors);
+		return history;
+	}
+
+	public List<ProjectActor> beforeActors() {
+		return decode(beforeActorsCsv, beforeActor);
+	}
+
+	public List<ProjectActor> afterActors() {
+		return decode(afterActorsCsv, afterActor);
+	}
+
+	private static String encode(final Set<ProjectActor> actors) {
+		return actors.stream().sorted().map(Enum::name).collect(Collectors.joining(","));
+	}
+
+	private static List<ProjectActor> decode(final String encoded, final ProjectActor legacyActor) {
+		if (encoded == null || encoded.isBlank()) {
+			return legacyActor == null ? List.of() : List.of(legacyActor);
+		}
+		return Arrays.stream(encoded.split(",")).map(ProjectActor::valueOf).toList();
 	}
 }
