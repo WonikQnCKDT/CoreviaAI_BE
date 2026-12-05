@@ -22,13 +22,17 @@ public class NoteAccessPolicy {
 	private final NoteShareRepository shareRepository;
 	private final UserRepository userRepository;
 
+	/** 회사 노트는 개인 노트 API로 소유하거나 읽지 않는다. 지식 허브 API로만 다룬다. */
 	public boolean isOwner(final Note note, final Long userId) {
-		return note.getUserId().equals(userId);
+		return note.isPersonal() && note.getUserId().equals(userId);
 	}
 
 	/** 소유자이거나, 공유를 통해 읽을 수 있고 본인이 활성 사용자일 때 true. */
 	@Transactional(readOnly = true)
 	public boolean canRead(final Note note, final Long userId) {
+		if (!note.isPersonal()) {
+			return false;
+		}
 		if (isOwner(note, userId)) {
 			return true;
 		}

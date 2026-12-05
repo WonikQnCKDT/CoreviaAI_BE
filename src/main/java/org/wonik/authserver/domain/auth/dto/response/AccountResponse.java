@@ -1,6 +1,9 @@
 package org.wonik.authserver.domain.auth.dto.response;
 
+import java.util.List;
+
 import org.wonik.authserver.domain.auth.authenticator.AuthenticationOutcome;
+import org.wonik.global.common.type.AdditionalRole;
 import org.wonik.global.common.type.SystemRole;
 import org.wonik.global.user.entity.User;
 
@@ -13,7 +16,8 @@ public record AccountResponse(
 	String loginId,
 	String name,
 	SystemRole systemRole,
-	boolean mustChangePassword
+	boolean mustChangePassword,
+	List<AdditionalRole> additionalRoles
 ) {
 
 	public static AccountResponse from(final AuthenticationOutcome outcome) {
@@ -22,7 +26,8 @@ public record AccountResponse(
 			outcome.loginId(),
 			outcome.name(),
 			outcome.systemRole(),
-			outcome.mustChangePassword()
+			outcome.mustChangePassword(),
+			List.of()
 		);
 	}
 
@@ -32,7 +37,13 @@ public record AccountResponse(
 			user.getLoginId(),
 			user.getName(),
 			user.getSystemRole(),
-			mustChangePassword
+			mustChangePassword,
+			List.of()
 		);
+	}
+
+	/** 추가 역할을 붙인 응답을 만든다(/me 조회용). */
+	public AccountResponse withAdditionalRoles(final List<AdditionalRole> roles) {
+		return new AccountResponse(userId, loginId, name, systemRole, mustChangePassword, List.copyOf(roles));
 	}
 }

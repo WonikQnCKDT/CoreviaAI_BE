@@ -8,6 +8,7 @@ import java.util.Objects;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.wonik.coreviaai_be.domain.knowledge.service.KnowledgeHubRegistrationService;
 import org.wonik.coreviaai_be.domain.note.entity.Note;
 import org.wonik.coreviaai_be.domain.note.entity.NoteFolder;
 import org.wonik.coreviaai_be.domain.note.entity.NoteLink;
@@ -47,6 +48,7 @@ public class NoteService {
 	private final NoteRepository noteRepository;
 	private final NoteLinkRepository noteLinkRepository;
 	private final NoteShareRepository noteShareRepository;
+	private final KnowledgeHubRegistrationService knowledgeHubRegistrationService;
 	private final PersonalEventRepository personalEventRepository;
 	private final WbsTaskRepository wbsTaskRepository;
 	private final MilestoneRepository milestoneRepository;
@@ -143,6 +145,8 @@ public class NoteService {
 	public Note updateNote(final Long userId, final Long noteId, final String title, final String content,
 		final Long folderId) {
 		final Note note = requireWritableNote(userId, noteId);
+		final String previousTitle = note.getTitle();
+		final String previousContent = note.getContent();
 		if (title != null) {
 			note.rename(normalizeTitle(title));
 		}
@@ -152,6 +156,9 @@ public class NoteService {
 		if (folderId != null) {
 			note.moveTo(requireFolder(userId, folderId).getId());
 		}
+		if (!Objects.equals(previousTitle, note.getTitle()) || !Objects.equals(previousContent, note.getContent())) {
+			knowledgeHubRegistrationService.markChanged(noteId);
+		}
 		return note;
 	}
 
@@ -159,6 +166,7 @@ public class NoteService {
 	@Transactional
 	public void deleteNote(final Long userId, final Long noteId) {
 		final Note note = requireWritableNote(userId, noteId);
+		knowledgeHubRegistrationService.unregisterNote(noteId);
 		noteLinkRepository.deleteAll(noteLinkRepository.findAllByNoteIdOrderByIdAsc(noteId));
 		noteShareRepository.deleteAll(noteShareRepository.findAllByNoteIdOrderByIdAsc(noteId));
 		noteRepository.delete(note);

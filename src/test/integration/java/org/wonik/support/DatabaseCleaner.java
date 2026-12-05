@@ -23,6 +23,9 @@ public class DatabaseCleaner {
 		jdbcTemplate.update("DELETE FROM meeting_attendees");
 		jdbcTemplate.update("DELETE FROM meetings");
 		// 노트는 폴더와 사용자를 참조하므로 노트·하위 폴더·폴더 순서로 지운다.
+		// 지식 허브 등록은 버전 스냅샷을, 버전은 노트를 참조하므로 등록·버전·노트 순서로 지운다.
+		jdbcTemplate.update("DELETE FROM knowledge_hub_registrations");
+		jdbcTemplate.update("DELETE FROM note_versions");
 		jdbcTemplate.update("DELETE FROM note_links");
 		jdbcTemplate.update("DELETE FROM note_shares");
 		jdbcTemplate.update("DELETE FROM notes");
