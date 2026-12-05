@@ -10,6 +10,7 @@ import java.util.stream.Collectors;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.wonik.coreviaai_be.domain.knowledge.service.KnowledgeHubRegistrationService;
 import org.wonik.coreviaai_be.domain.note.entity.Note;
 import org.wonik.coreviaai_be.domain.note.entity.NoteShare;
 import org.wonik.coreviaai_be.domain.note.entity.type.NoteShareType;
@@ -50,6 +51,7 @@ public class NoteShareService {
 	private final ProjectMemberRepository projectMemberRepository;
 	private final ProjectRepository projectRepository;
 	private final AuditLogger auditLogger;
+	private final KnowledgeHubRegistrationService knowledgeHubRegistrationService;
 	private final Clock clock;
 
 	/**
@@ -94,6 +96,7 @@ public class NoteShareService {
 		final NoteShare share = shareRepository.findByIdAndNoteId(shareId, noteId)
 			.orElseThrow(() -> new CustomException(ErrorCode.NOTE_SHARE_NOT_FOUND));
 		shareRepository.delete(share);
+		knowledgeHubRegistrationService.unregisterNote(noteId);
 		auditLogger.record(actor, AuditAction.NOTE_SHARE_REMOVED, AuditTargetType.NOTE, noteId,
 			AuditChanges.create().value("shareType", share.getShareType().name())
 				.value("targetId", share.getTargetId()));
