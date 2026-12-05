@@ -87,16 +87,6 @@ def integrationTest = tasks.register('integrationTest', Test) {
     useJUnitPlatform()
 }
 
-def printFlywayDiagnostic = tasks.register('printFlywayDiagnostic') {
-    doLast {
-        def report = file("$buildDir/test-results/integrationTest/TEST-org.wonik.coreviaai_be.migration.FlywayResolverDiagnosticTest.xml")
-        def contents = report.exists() ? report.getText('UTF-8') : ''
-        def match = contents =~ /<failure message="([^"]*)"/
-        println("FLYWAY_DIAGNOSTIC=" + (match.find() ? match.group(1) : 'diagnostic report missing'))
-    }
-}
-integrationTest.configure { finalizedBy printFlywayDiagnostic }
-
 tasks.named('check') {
     dependsOn integrationTest
     finalizedBy tasks.named('jacocoTestReport')
