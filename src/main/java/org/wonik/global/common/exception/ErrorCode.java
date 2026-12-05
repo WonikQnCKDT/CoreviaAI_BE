@@ -41,6 +41,7 @@ public enum ErrorCode {
 	INVALID_MEETING_CONTENT(400, "회의록 입력값을 확인해 주세요"),
 	INVALID_MEETING_ATTENDEE(400, "회의 참석자 또는 액션아이템 담당자를 확인해 주세요"),
 	DEPARTMENT_REQUIRED(400, "시스템 관리자가 아닌 사용자는 소속 부서를 지정해야 합니다"),
+	INVALID_EXTERNAL_ACCOUNT(400, "외부 계정의 만료일과 접근 프로젝트를 확인해 주세요"),
 	REJECT_REASON_REQUIRED(400, "반려 사유를 입력해 주세요"),
 	DEPARTMENT_INACTIVE(400, "비활성 부서에는 사용자를 배치할 수 없습니다"),
 	INVALID_DEPARTMENT_PARENT(400, "상위 부서로 지정할 수 없는 부서입니다"),

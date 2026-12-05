@@ -76,7 +76,9 @@ public class ProjectQueryService {
 		final Long pmUserId
 	) {
 		final User viewer = accessPolicy.getViewer(viewerId);
-		final List<Project> fetched = viewer.getSystemRole() == SystemRole.EXECUTIVE
+		final List<Project> fetched = viewer.isExternal()
+			? projectRepository.findPageForExternal(page.cursorId(), status, departmentId, pmUserId, viewerId, page.fetchPageable())
+			: viewer.getSystemRole() == SystemRole.EXECUTIVE
 			? findPageForExecutive(viewer, page, status, departmentId, pmUserId)
 			: projectRepository.findPageForUser(
 				page.cursorId(), status, departmentId, pmUserId,
