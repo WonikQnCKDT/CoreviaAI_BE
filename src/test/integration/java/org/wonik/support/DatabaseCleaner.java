@@ -59,6 +59,8 @@ public class DatabaseCleaner {
 		jdbcTemplate.update("DELETE FROM files");
 		jdbcTemplate.update("DELETE FROM file_folders");
 		jdbcTemplate.update("DELETE FROM notifications");
+		// 노트 템플릿은 사용자·프로젝트를 참조하므로 그 전에 지운다. 시드 기본 템플릿(created_by NULL)은 남긴다.
+		jdbcTemplate.update("DELETE FROM note_templates WHERE created_by IS NOT NULL");
 		jdbcTemplate.update("DELETE FROM projects");
 		// project_templates는 V25 시드다. 테스트가 기본값을 바꾸면 그 테스트가 원래 값으로 되돌린다.
 		jdbcTemplate.update("DELETE FROM audit_logs");
