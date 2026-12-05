@@ -139,8 +139,8 @@ class KnowledgeHubRegistrationApiIntegrationTest extends ProjectApiTestSupport {
 		final long registrationId = createdResponse(postJson(MY_REGISTRATIONS, devCookie, body("noteId", noteId)))
 			.get("id").asLong();
 		readResponse(postEmpty(adminCookie(), HUB_REGISTRATIONS + "/{id}/approve", registrationId));
-		final long shareId = createdResponse(postJson(NOTES + "/{id}/shares", devCookie,
-			body("shareType", "USER", "targetId", outsider.getId()), noteId)).get("id").asLong();
+		final long shareId = createdResponse(postJson(NOTES + "/" + noteId + "/shares", devCookie,
+			body("shareType", "USER", "targetId", outsider.getId()))).get("id").asLong();
 		deleteAs(devCookie, NOTES + "/{noteId}/shares/{shareId}", noteId, shareId)
 			.andExpect(status().isNoContent());
 		assertThat(readResponse(getAs(devCookie, NOTES + "/{id}", noteId)).get("content").asString())
