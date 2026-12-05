@@ -132,6 +132,25 @@ class KnowledgeHubRegistrationApiIntegrationTest extends ProjectApiTestSupport {
 	}
 
 	@Test
+	@DisplayName("공유 철회 시 허브 등록이 해제되고 원본은 유지된다")
+	void revokingShareUnregistersButKeepsOriginal() throws Exception {
+		final Cookie devCookie = loginAs(developer);
+		final long noteId = noteId(devCookie, "공유 철회", "원본 본문");
+		final long registrationId = createdResponse(postJson(MY_REGISTRATIONS, devCookie, body("noteId", noteId)))
+			.get("id").asLong();
+		readResponse(postEmpty(adminCookie(), HUB_REGISTRATIONS + "/{id}/approve", registrationId));
+		final long shareId = createdResponse(postJson(NOTES + "/{id}/shares", devCookie,
+			body("shareType", "USER", "targetId", outsider.getId()), noteId)).get("id").asLong();
+		deleteAs(devCookie, NOTES + "/{noteId}/shares/{shareId}", noteId, shareId)
+			.andExpect(status().isNoContent());
+		assertThat(readResponse(getAs(devCookie, NOTES + "/{id}", noteId)).get("content").asString())
+			.isEqualTo("원본 본문");
+		for (final JsonNode item : readResponse(getAs(adminCookie(), HUB_REGISTRATIONS))) {
+			assertThat(item.get("id").asLong()).isNotEqualTo(registrationId);
+		}
+	}
+
+	@Test
 	@DisplayName("회사 노트는 관리자만 쓰고 모두 읽을 수 있으며, 개인 노트 목록에는 나오지 않는다")
 	void companyNotesAreAdminWritableAndAllReadable() throws Exception {
 		final JsonNode created = createdResponse(postJson(COMPANY_NOTES, adminCookie(),
