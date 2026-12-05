@@ -32,6 +32,7 @@ public enum ErrorCode {
 	NOTE_TEMPLATE_NAME_REQUIRED(400, "템플릿 이름은 1자 이상 100자 이하로 입력해 주세요"),
 	NOTE_TEMPLATE_SCOPE_INVALID(400, "템플릿 범위와 요청 값이 맞지 않습니다"),
 	NOTE_TEMPLATE_FORBIDDEN(403, "이 템플릿을 변경할 권한이 없습니다"),
+	NOTE_TEMPLATE_WORKLOG_FIELDS_REQUIRED(400, "업무일지 템플릿의 진척률, 소요 시간, 완료 상태를 입력해 주세요"),
 	INVALID_USER_SEARCH_KEYWORD(400, "검색어는 앞뒤 공백을 뺀 2~50자로 입력해 주세요. 제어 문자는 쓸 수 없습니다"),
 	INVALID_CURSOR(400, "목록 조회 위치(cursor)가 올바르지 않습니다"),
 	INVALID_SCHEDULE_PERIOD(400, "일정 종료 시각은 시작 시각보다 뒤여야 합니다"),
