@@ -43,6 +43,8 @@ services:
       AI_LLM_BASE_URL: ${AI_LLM_BASE_URL:-}
       AI_LLM_MODEL: ${AI_LLM_MODEL:-}
       AI_LLM_API_KEY: ${AI_LLM_API_KEY:-}
+      FILE_STORAGE_ROOT: ${FILE_STORAGE_ROOT:-/app/storage}
+      FILE_ENCRYPTION_KEY: ${FILE_ENCRYPTION_KEY:?FILE_ENCRYPTION_KEY is required}
     depends_on:
       redis:
         condition: service_healthy
