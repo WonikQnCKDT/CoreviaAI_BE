@@ -107,6 +107,11 @@ public enum ErrorCode {
 	MEETING_WRITE_FORBIDDEN(403, "회의록은 프로젝트 멤버가 작성하고 작성자 또는 PM이 수정·삭제할 수 있습니다"),
 	OVERLOAD_VIEW_FORBIDDEN(403, "인력 편중은 PM, 본인 담당 개발자·QA, 소속 범위의 경영진만 조회할 수 있습니다"),
 	KNOWLEDGE_HUB_ADMIN_REQUIRED(403, "지식 허브 관리자 역할이 필요합니다"),
+	KNOWLEDGE_REGISTRATION_NOT_FOUND(404, "등록 요청을 찾을 수 없습니다"),
+	KNOWLEDGE_REGISTRATION_DUPLICATED(409, "이미 등록 요청이 진행 중이거나 공개된 노트입니다"),
+	KNOWLEDGE_REGISTRATION_INVALID_STATE(409, "현재 상태에서는 수행할 수 없는 작업입니다"),
+	KNOWLEDGE_SELF_APPROVAL_FORBIDDEN(403, "본인이 요청한 노트는 직접 승인할 수 없습니다"),
+	KNOWLEDGE_COMPANY_NOTE_NOT_FOUND(404, "회사 노트를 찾을 수 없습니다"),
 
 	USER_NOT_FOUND(404, "사용자를 찾을 수 없습니다"),
 	NOT_FOUND(404, "페이지를 찾을 수 없습니다"),
