@@ -55,4 +55,9 @@ public class MeetingDecision extends BaseTimeEntity {
 		decision.source = MeetingItemSource.MANUAL;
 		return decision;
 	}
+
+	/** 수정 요청으로 바꿀 수 있는 결정사항인지. 후속 기능이 만든 결정사항은 보존한다. */
+	public boolean isReplaceable() {
+		return source == MeetingItemSource.MANUAL;
+	}
 }
