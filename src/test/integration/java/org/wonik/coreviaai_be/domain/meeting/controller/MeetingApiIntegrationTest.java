@@ -208,8 +208,10 @@ class MeetingApiIntegrationTest extends ProjectApiTestSupport {
 		assertThat(changed.get("version").asLong()).isEqualTo(1);
 		expectError(patchJson(member, update, MEETING, projectId, id), ErrorCode.CONCURRENT_MODIFICATION);
 		jdbcTemplate.update("UPDATE meeting_decisions SET source = 'AI' WHERE meeting_id = ?", id);
-		expectError(patchJson(member, updateBody("변경", 1), MEETING, projectId, id),
-			ErrorCode.MEETING_ITEMS_PROTECTED);
+		final JsonNode edited = readResponse(patchJson(member, updateBody("변경", 1), MEETING, projectId, id));
+		assertThat(edited.get("title").asText()).isEqualTo("변경");
+		assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM meeting_decisions WHERE meeting_id = ? AND source = 'AI'",
+			Integer.class, id)).isEqualTo(1);
 		expectError(deleteAs(member, MEETING, projectId, id), ErrorCode.MEETING_ITEMS_PROTECTED);
 		assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM meeting_decisions WHERE meeting_id = ?",
 			Integer.class, id)).isEqualTo(1);

@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.wonik.coreviaai_be.domain.meeting.entity.Meeting.ActionItemValue;
 import org.wonik.coreviaai_be.domain.meeting.entity.Meeting.AttendeeValue;
 import org.wonik.coreviaai_be.domain.meeting.entity.type.ActionItemStatus;
@@ -55,5 +56,28 @@ class MeetingTest {
 		assertThat(meeting.getTitle()).isEqualTo("변경");
 		assertThat(meeting.getHeldAt()).isEqualTo(Instant.parse("2026-11-25T02:00:00Z"));
 		assertThat(meeting.getContent()).isEqualTo("새 본문");
+	}
+
+	@Test
+	void manualReplacementKeepsLinkedApprovedAndDerivedItems() {
+		final Meeting meeting = Meeting.create(10L, "주간 회의", Instant.parse("2026-11-24T01:00:00Z"), "본문", 20L);
+		meeting.replaceDecisions(List.of("수동 결정"));
+		meeting.replaceActionItems(List.of(
+			new ActionItemValue("업무 연결", 21L, LocalDate.of(2026, 11, 30)),
+			new ActionItemValue("승인됨", 21L, LocalDate.of(2026, 11, 30)),
+			new ActionItemValue("미연결", null, null)));
+		ReflectionTestUtils.setField(meeting.getDecisions().get(0), "source", MeetingItemSource.AI);
+		ReflectionTestUtils.setField(meeting.getActionItems().get(0), "taskId", 99L);
+		ReflectionTestUtils.setField(meeting.getActionItems().get(1), "approvedBy", 20L);
+		ReflectionTestUtils.setField(meeting.getActionItems().get(1), "approvedAt", Instant.parse("2026-11-25T00:00:00Z"));
+
+		meeting.replaceManualDecisions(List.of("새 결정"));
+		meeting.replaceManualActionItems(List.of(new ActionItemValue("새 항목", null, null)));
+
+		assertThat(meeting.getDecisions()).extracting(MeetingDecision::getContent)
+			.containsExactly("수동 결정", "새 결정");
+		assertThat(meeting.getDecisions()).extracting(MeetingDecision::getSortOrder).containsExactly(0, 1);
+		assertThat(meeting.getActionItems()).extracting(ActionItem::getContent)
+			.containsExactly("업무 연결", "승인됨", "새 항목");
 	}
 }

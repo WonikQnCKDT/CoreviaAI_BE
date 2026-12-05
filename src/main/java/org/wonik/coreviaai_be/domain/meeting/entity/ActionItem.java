@@ -83,4 +83,12 @@ public class ActionItem extends BaseTimeEntity {
 		item.source = MeetingItemSource.MANUAL;
 		return item;
 	}
+
+	/**
+	 * 수정 요청으로 바꿀 수 있는 항목인지. 업무로 연결되었거나 승인되었거나 후속 기능이 만든 항목은 보존한다(FR-DOC-01·03).
+	 */
+	public boolean isReplaceable() {
+		return source == MeetingItemSource.MANUAL && status == ActionItemStatus.OPEN && taskId == null
+			&& approvedBy == null && approvedAt == null;
+	}
 }
