@@ -1,11 +1,8 @@
 package org.wonik.coreviaai_be.domain.note.controller;
 
-import java.util.List;
-
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -14,7 +11,6 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.wonik.coreviaai_be.domain.note.dto.request.CreateNoteRequest;
 import org.wonik.coreviaai_be.domain.note.entity.type.NoteShareType;
-import org.wonik.coreviaai_be.domain.note.repository.NoteShareRepository;
 import org.wonik.coreviaai_be.domain.note.service.NoteService;
 import org.wonik.coreviaai_be.domain.note.service.NoteShareService;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
@@ -40,18 +36,8 @@ public class ProjectNoteController {
 	private final ProjectAccessPolicy projectAccessPolicy;
 	private final ProjectFeatureAssignmentRepository featureRepository;
 	private final ProjectMemberRepository memberRepository;
-	private final NoteShareRepository shareRepository;
 	private final NoteService noteService;
 	private final NoteShareService shareService;
-
-	@GetMapping
-	public ApiResponse<List<Long>> list(@AuthenticationPrincipal final LoginUser viewer,
-		@PathVariable @Positive final Long projectId) {
-		requireNotesEnabled(viewer.userId(), projectId);
-		return ApiResponse.success(shareRepository
-			.findAllByShareTypeAndTargetIdOrderByIdAsc(NoteShareType.PROJECT, projectId)
-			.stream().map(share -> share.getNoteId()).toList());
-	}
 
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
