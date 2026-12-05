@@ -3,12 +3,14 @@ package org.wonik.coreviaai_be.domain.note.service;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.HashMap;
 import java.util.Map;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.wonik.coreviaai_be.domain.note.entity.Note;
 import org.wonik.coreviaai_be.domain.note.entity.NoteTemplate;
+import org.wonik.coreviaai_be.domain.note.dto.request.NoteTemplateWorklogFields;
 import org.wonik.coreviaai_be.domain.note.entity.type.NoteTemplateKind;
 import org.wonik.coreviaai_be.domain.note.entity.type.NoteTemplateScope;
 import org.wonik.coreviaai_be.domain.note.repository.NoteRepository;
@@ -113,18 +115,30 @@ public class NoteTemplateService {
 	/** 자리표시자를 채운 결과를 돌려준다. 저장하지 않으므로 어떤 노트도 바뀌지 않는다. */
 	@Transactional(readOnly = true)
 	public String preview(final Long userId, final Long templateId, final String title) {
+		return preview(userId, templateId, title, null);
+	}
+
+	@Transactional(readOnly = true)
+	public String preview(final Long userId, final Long templateId, final String title,
+		final NoteTemplateWorklogFields worklogFields) {
 		final NoteTemplate template = get(userId, templateId);
 		final String shownTitle = title == null ? template.getName() : title;
-		return NoteTemplateRenderer.render(template.getContent(), placeholders(shownTitle));
+		return NoteTemplateRenderer.render(template.getContent(), placeholders(shownTitle, template, worklogFields));
 	}
 
 	/** 템플릿으로 새 노트를 만든다. 노트는 템플릿의 복사본이므로 이후 템플릿을 고쳐도 이 노트는 그대로다. */
 	@Transactional
 	public Note createNoteFromTemplate(final Long userId, final Long templateId, final Long folderId,
 		final String title) {
+		return createNoteFromTemplate(userId, templateId, folderId, title, null);
+	}
+
+	@Transactional
+	public Note createNoteFromTemplate(final Long userId, final Long templateId, final Long folderId,
+		final String title, final NoteTemplateWorklogFields worklogFields) {
 		final NoteTemplate template = get(userId, templateId);
 		final String noteTitle = title == null ? template.getName() : title;
-		final String rendered = NoteTemplateRenderer.render(template.getContent(), placeholders(noteTitle));
+		final String rendered = NoteTemplateRenderer.render(template.getContent(), placeholders(noteTitle, template, worklogFields));
 		return noteService.createNote(userId, folderId, noteTitle, rendered);
 	}
 
@@ -198,11 +212,22 @@ public class NoteTemplateService {
 		return source.getContent();
 	}
 
-	private Map<String, String> placeholders(final String title) {
-		return Map.of(
-			"date", LocalDate.now(clock.withZone(BUSINESS_ZONE)).toString(),
-			"title", title
-		);
+	private Map<String, String> placeholders(final String title, final NoteTemplate template,
+		final NoteTemplateWorklogFields worklogFields) {
+		final Map<String, String> values = new HashMap<>();
+		values.put("date", LocalDate.now(clock.withZone(BUSINESS_ZONE)).toString());
+		values.put("title", title);
+		if (template.getKind() == NoteTemplateKind.WORKLOG) {
+			if (worklogFields == null || worklogFields.progress() == null || worklogFields.durationMinutes() == null
+				|| worklogFields.completed() == null) {
+				throw new CustomException(ErrorCode.NOTE_TEMPLATE_WORKLOG_FIELDS_REQUIRED);
+			}
+			values.put("linkedTask", worklogFields.linkedTask() == null ? "" : worklogFields.linkedTask());
+			values.put("progress", worklogFields.progress() + "%");
+			values.put("duration", worklogFields.durationMinutes() + "분");
+			values.put("completion", worklogFields.completed() ? "완료" : "진행 중");
+		}
+		return values;
 	}
 
 	private static void requireNoProject(final Long projectId) {
