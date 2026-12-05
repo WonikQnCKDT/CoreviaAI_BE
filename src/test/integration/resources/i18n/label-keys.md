@@ -1018,6 +1018,18 @@
 | `mywork.worklog.today` | 오늘 | mywork.worklog |
 | `mywork.worklog.totalMinutes` | 누적 {minutes}분 | mywork.worklog |
 | `mywork.worklog.unsaved` | 저장하지 않은 변경이 있습니다. | mywork.worklog |
+| `note.server.completion` | 완료 상태 | note.server |
+| `note.server.createWorklogNote` | 업무일지 만들기 | note.server |
+| `note.server.durationMinutes` | 소요 시간 (분) | note.server |
+| `note.server.kindBlank` | 빈 노트 | note.server |
+| `note.server.kindCustom` | 사용자 지정 | note.server |
+| `note.server.kindMeeting` | 회의록 | note.server |
+| `note.server.kindWeeklyReport` | 주간 보고서 | note.server |
+| `note.server.kindWorklog` | 업무일지 | note.server |
+| `note.server.linkedTask` | 연결 업무 (선택) | note.server |
+| `note.server.progress` | 진척률 (%) | note.server |
+| `note.server.templateKind` | 템플릿 종류 | note.server |
+| `note.server.worklogRequired` | 진척률과 소요 시간을 입력해 주세요. | note.server |
 | `notification.assigned` | '{taskName}' 업무가 배정되었습니다. | notification |
 | `notification.demoFooter` | 데모 알림 · 예약 실행·실시간 발송 미연결 | notification |
 | `notification.dueSoon` | '{taskName}' 업무가 내일({endDate}) 마감입니다. | notification |
@@ -2947,7 +2959,6 @@
 | `wbs.server.unknown` | 요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요. | wbs.server |
 | `wbs.server.updated` | '{name}'을(를) 수정했습니다. | wbs.server |
 | `wbs.server.viewerNote` | 현재 역할로는 WBS를 조회만 할 수 있습니다. | wbs.server |
-
 ## BE에 이미 시드됨 (V9 공통 코드 라벨)
 
 FE가 공통 코드와 같은 값을 표시할 때 이 키를 그대로 씁니다. 등록할 필요가 없습니다.
