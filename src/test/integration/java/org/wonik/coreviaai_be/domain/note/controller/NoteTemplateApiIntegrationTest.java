@@ -50,6 +50,23 @@ class NoteTemplateApiIntegrationTest extends ProjectApiTestSupport {
 	}
 
 	@Test
+	@DisplayName("업무일지 템플릿 필드를 미리보기와 새 노트에 반영한다")
+	void worklogTemplateFieldsAreRendered() throws Exception {
+		final Cookie cookie = loginAs(developer);
+		final long templateId = createdResponse(postJson(TEMPLATES, cookie,
+			body("scope", "PERSONAL", "kind", "WORKLOG", "name", "업무일지",
+				"content", "업무 {{linkedTask}} {{progress}} {{duration}} {{completion}}"))).get("id").asLong();
+		final JsonNode preview = readResponse(getAs(cookie,
+			TEMPLATES + "/{id}/preview?title={t}&linkedTask={task}&progress={progress}&durationMinutes={duration}&completed={done}",
+			templateId, "오늘", "SCRUM-194", 75, 90, true));
+		assertThat(preview.get("content").asString()).isEqualTo("업무 SCRUM-194 75% 90분 완료");
+		final JsonNode note = createdResponse(postJson(TEMPLATES + "/" + templateId + "/notes", cookie,
+			body("title", "오늘", "worklogFields", body("linkedTask", "SCRUM-194", "progress", 75,
+				"durationMinutes", 90, "completed", true))));
+		assertThat(note.get("content").asString()).isEqualTo("업무 SCRUM-194 75% 90분 완료");
+	}
+
+	@Test
 	@DisplayName("다른 사용자의 개인 템플릿은 존재를 숨기고 404로 응답한다")
 	void otherUsersPersonalTemplateIsHidden() throws Exception {
 		final long templateId = createdResponse(postJson(TEMPLATES, loginAs(developer),
