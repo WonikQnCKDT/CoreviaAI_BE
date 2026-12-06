@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.time.Duration;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -84,5 +85,30 @@ class LlmKbAnswerGeneratorTest {
 
 		assertThatThrownBy(() -> generator.answer(empty)).isInstanceOf(IllegalArgumentException.class);
 		verifyNoInteractions(client);
+	}
+
+	@Test
+	void failsWithTimeoutAndStopsWaitingWhenLlmIsTooSlow() {
+		final LlmKbAnswerGenerator shortLimit = new LlmKbAnswerGenerator(
+			new KbPromptBuilder(jsonMapper), client, new KbAnswerResponseParser(jsonMapper), Duration.ofMillis(100));
+		when(client.chat(eq(AiFeature.KB_ANSWER), anyString(), anyString())).thenAnswer(call -> {
+			Thread.sleep(5_000);
+			return "{\"found\":false,\"answer\":null,\"usedDocumentIds\":[]}";
+		});
+
+		final long startedAt = System.nanoTime();
+		assertThatThrownBy(() -> shortLimit.answer(request))
+			.isInstanceOfSatisfying(CustomException.class,
+				e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.AI_TIMEOUT));
+		final Duration waited = Duration.ofNanos(System.nanoTime() - startedAt);
+
+		assertThat(waited).isLessThan(Duration.ofSeconds(3));
+	}
+
+	@Test
+	void rejectsNonPositiveTimeLimit() {
+		assertThatThrownBy(() -> new LlmKbAnswerGenerator(
+			new KbPromptBuilder(jsonMapper), client, new KbAnswerResponseParser(jsonMapper), Duration.ZERO))
+			.isInstanceOf(IllegalArgumentException.class);
 	}
 }
