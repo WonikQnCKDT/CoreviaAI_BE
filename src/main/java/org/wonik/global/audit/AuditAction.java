@@ -55,6 +55,8 @@ public enum AuditAction {
 	AI_WBS_DRAFT_APPLIED,
 	/** AI 회의록 정리 초안 요청(FR-DOC-02). 회의록 텍스트는 기록하지 않고 길이만 남긴다. */
 	AI_MEETING_SUMMARY_REQUESTED,
+	/** AI 지식 허브 질문 응답 요청(FR-KB-03). 질문 내용은 기록하지 않고 길이와 건수만 남긴다. 대상은 요청한 사용자. */
+	AI_KB_QA_REQUESTED,
 	PERSONAL_TODO_DELETED,
 	CODE_CHANGED,
 	I18N_LABEL_CREATED,
