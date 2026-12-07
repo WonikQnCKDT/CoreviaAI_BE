@@ -62,16 +62,18 @@ public class NoteService {
 	private final ProjectAccessPolicy accessPolicy;
 	private final ProjectActionGate projectActionGate;
 	private final ProjectFeatureAssignmentRepository projectFeatureAssignmentRepository;
+	private final ProjectNoteFolderInitializer projectNoteFolderInitializer;
 	private final NoteAccessPolicy noteAccessPolicy;
 	private final Clock clock;
 
 	/** 프로젝트 폴더는 해당 프로젝트가 노트 기능을 켜고 현재 사용자가 볼 수 있을 때만 반환한다. */
-	@Transactional(readOnly = true)
+	@Transactional
 	public List<NoteFolder> listProjectFolders(final Long userId, final Long projectId) {
-		accessPolicy.getVisibleProject(userId, projectId);
+		final var project = accessPolicy.getVisibleProject(userId, projectId);
 		if (!projectFeatureAssignmentRepository.existsByProjectIdAndFeature(projectId, ProjectFeature.NOTE)) {
 			return List.of();
 		}
+		projectNoteFolderInitializer.initialize(project);
 		return folderRepository.findAllByProjectIdOrderBySortOrderAscIdAsc(projectId);
 	}
 
