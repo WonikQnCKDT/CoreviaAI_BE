@@ -1,18 +1,27 @@
 package org.wonik.coreviaai_be.domain.note.entity;
 
+import java.util.LinkedHashSet;
+import java.util.Set;
+
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.wonik.coreviaai_be.domain.note.entity.type.NoteTemplateKind;
 import org.wonik.coreviaai_be.domain.note.entity.type.NoteTemplateScope;
+import org.wonik.coreviaai_be.domain.note.entity.type.NoteTag;
 import org.wonik.global.common.entity.BaseTimeEntity;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -57,6 +66,13 @@ public class NoteTemplate extends BaseTimeEntity {
 	@Column(name = "created_by")
 	private Long createdBy;
 
+	@ElementCollection(fetch = FetchType.EAGER)
+	@CollectionTable(name = "note_template_tags", joinColumns = @JoinColumn(name = "template_id"))
+	@Column(name = "tag_code", nullable = false, length = 30)
+	@Enumerated(EnumType.STRING)
+	@BatchSize(size = 50)
+	private Set<NoteTag> tags = new LinkedHashSet<>();
+
 	private NoteTemplate(final NoteTemplateScope scope, final Long ownerUserId, final Long projectId,
 		final NoteTemplateKind kind, final String name, final String content, final Long createdBy) {
 		this.scope = scope;
@@ -66,6 +82,7 @@ public class NoteTemplate extends BaseTimeEntity {
 		this.name = name;
 		this.content = content;
 		this.createdBy = createdBy;
+		this.tags = new LinkedHashSet<>(NoteTag.forTemplateKind(kind));
 	}
 
 	public static NoteTemplate personal(final Long ownerUserId, final NoteTemplateKind kind, final String name,
@@ -96,5 +113,9 @@ public class NoteTemplate extends BaseTimeEntity {
 
 	public boolean isOwnedBy(final Long userId) {
 		return scope == NoteTemplateScope.PERSONAL && userId.equals(ownerUserId);
+	}
+
+	public boolean hasTag(final NoteTag tag) {
+		return tags.contains(tag);
 	}
 }
