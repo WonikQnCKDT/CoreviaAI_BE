@@ -13,6 +13,7 @@ import org.wonik.coreviaai_be.domain.note.entity.NoteTemplate;
 import org.wonik.coreviaai_be.domain.note.dto.request.NoteTemplateWorklogFields;
 import org.wonik.coreviaai_be.domain.note.entity.type.NoteTemplateKind;
 import org.wonik.coreviaai_be.domain.note.entity.type.NoteTemplateScope;
+import org.wonik.coreviaai_be.domain.note.entity.type.NoteTag;
 import org.wonik.coreviaai_be.domain.note.repository.NoteRepository;
 import org.wonik.coreviaai_be.domain.note.repository.NoteTemplateRepository;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
@@ -46,6 +47,12 @@ public class NoteTemplateService {
 	@Transactional(readOnly = true)
 	public CursorPage<NoteTemplate> list(final Long userId, final NoteTemplateScope scope, final Long projectId,
 		final CursorPageRequest page) {
+		return list(userId, scope, projectId, null, page);
+	}
+
+	@Transactional(readOnly = true)
+	public CursorPage<NoteTemplate> list(final Long userId, final NoteTemplateScope scope, final Long projectId,
+		final NoteTag tag, final CursorPageRequest page) {
 		Long ownerUserId = null;
 		Long targetProjectId = null;
 		switch (scope) {
@@ -61,7 +68,8 @@ public class NoteTemplateService {
 			case SYSTEM -> requireNoProject(projectId);
 		}
 		return CursorPage.of(
-			templateRepository.findPage(scope, ownerUserId, targetProjectId, page.cursorId(), page.fetchPageable()),
+			tag == null ? templateRepository.findPage(scope, ownerUserId, targetProjectId, page.cursorId(), page.fetchPageable())
+				: templateRepository.findPageByTag(scope, ownerUserId, targetProjectId, tag, page.cursorId(), page.fetchPageable()),
 			page.size(),
 			NoteTemplate::getId
 		);
@@ -139,7 +147,9 @@ public class NoteTemplateService {
 		final NoteTemplate template = get(userId, templateId);
 		final String noteTitle = title == null ? template.getName() : title;
 		final String rendered = NoteTemplateRenderer.render(template.getContent(), placeholders(noteTitle, template, worklogFields));
-		return noteService.createNote(userId, folderId, noteTitle, rendered);
+		final boolean worklog = template.hasTag(NoteTag.WORKLOG);
+		final Long targetFolder = worklog ? noteService.ensureWorklogFolder(userId) : folderId;
+		return noteService.createNote(userId, targetFolder, noteTitle, rendered, template.getTags());
 	}
 
 	@Transactional
