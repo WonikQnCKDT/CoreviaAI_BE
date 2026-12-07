@@ -332,7 +332,7 @@ class WixAiLlmClientTest {
 	@DisplayName("외부 모델 이름이 없으면 사내 모델로 보내고 소스 본문을 유지한다")
 	void blankExternalModelFallsBackToInternal() {
 		server.reply(200, OK_BODY);
-		final WixAiLlmClient client = governedClient(new AiGovernanceProperties("", "EXTERNAL"));
+		final WixAiLlmClient client = governedClient(new AiGovernanceProperties("", "EXTERNAL", "EXTERNAL"));
 
 		client.chat("역할", "```java\npublic class Secret {}\n```");
 

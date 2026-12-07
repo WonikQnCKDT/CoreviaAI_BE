@@ -7,12 +7,11 @@ import org.wonik.coreviaai_be.domain.project.entity.type.DepartmentType;
 import org.wonik.coreviaai_be.domain.project.entity.type.Methodology;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
-import org.wonik.coreviaai_be.domain.project.entity.type.ProjectTemplate;
 import org.wonik.coreviaai_be.domain.project.service.result.TemplateDefaults;
 
 public record ProjectTemplateResponse(
 	Long id,
-	ProjectTemplate templateKey,
+	String templateKey,
 	String name,
 	Methodology methodology,
 	DepartmentType departmentType,
@@ -20,6 +19,7 @@ public record ProjectTemplateResponse(
 	List<ProjectActor> actors,
 	List<ProjectFeature> features,
 	List<TemplateDefaults.RequiredDeliverable> requiredDeliverables,
+	List<TemplatePermissionResponse> defaultPermissions,
 	String status,
 	long version
 ) {
@@ -35,6 +35,7 @@ public record ProjectTemplateResponse(
 			defaults.actors(),
 			defaults.features(),
 			defaults.requiredDeliverables(),
+			defaults.permissions().stream().map(TemplatePermissionResponse::from).toList(),
 			template.getStatus(),
 			template.getVersion()
 		);

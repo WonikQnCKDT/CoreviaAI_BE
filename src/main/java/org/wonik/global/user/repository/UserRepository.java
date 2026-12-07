@@ -3,6 +3,7 @@ package org.wonik.global.user.repository;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.time.LocalDate;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -12,12 +13,18 @@ import org.springframework.data.repository.query.Param;
 import org.wonik.global.common.type.SystemRole;
 import org.wonik.global.user.entity.User;
 import org.wonik.global.user.entity.UserStatus;
+import org.wonik.global.user.entity.UserAccountType;
 
 import jakarta.persistence.LockModeType;
 
 public interface UserRepository extends JpaRepository<User, Long> {
 
 	Optional<User> findByLoginId(String loginId);
+
+	/** 사용자 단위 권한 변경을 직렬화한다. */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select u from User u where u.id = :userId")
+	Optional<User> findByIdForUpdate(@Param("userId") Long userId);
 
 	/**
 	 * 로그인 처리용. 같은 계정의 동시 로그인을 users 행 잠금으로 순서대로 처리한다
@@ -28,6 +35,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
 	Optional<User> findByLoginIdForUpdate(@Param("loginId") String loginId);
 
 	boolean existsBySystemRole(SystemRole systemRole);
+
+	boolean existsByIdAndSystemRoleAndStatus(Long id, SystemRole systemRole, UserStatus status);
 
 	boolean existsByLoginId(String loginId);
 
@@ -88,6 +97,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
 	);
 
 	boolean existsByDepartmentIdAndStatus(Long departmentId, UserStatus status);
+
+	List<User> findAllByStatusAndAccountTypeAndExternalExpiresOnBefore(
+		UserStatus status, UserAccountType accountType, LocalDate date);
 
 	long countByDepartmentIdAndStatus(Long departmentId, UserStatus status);
 

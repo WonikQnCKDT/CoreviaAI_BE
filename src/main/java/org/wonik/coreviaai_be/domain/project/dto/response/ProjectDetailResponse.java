@@ -10,7 +10,6 @@ import org.wonik.coreviaai_be.domain.project.entity.type.Methodology;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectStatus;
-import org.wonik.coreviaai_be.domain.project.entity.type.ProjectTemplate;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectVisibility;
 import org.wonik.coreviaai_be.domain.project.service.result.ProjectDetailResult;
 
@@ -33,7 +32,7 @@ public record ProjectDetailResponse(
 	LocalDate endDate,
 	List<NamedRefResponse> departments,
 	ProjectVisibility visibility,
-	ProjectTemplate template,
+	String template,
 	Methodology methodology,
 	DepartmentType departmentType,
 	List<NamedRefResponse> pms,

@@ -2,6 +2,8 @@ package org.wonik.coreviaai_be.domain.admin.dto.response;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Set;
+
 import org.junit.jupiter.api.Test;
 import org.wonik.coreviaai_be.domain.admin.service.result.AdminUserCreatedResult;
 import org.wonik.coreviaai_be.domain.admin.service.result.AdminUserResult;
@@ -13,7 +15,8 @@ class AdminUserCreatedResponseTest {
 	@Test
 	void toStringMasksTemporaryPassword() {
 		final User user = User.create("hong.gd", "홍길동", SystemRole.USER, 1L, "개발자");
-		final AdminUserCreatedResult result = new AdminUserCreatedResult(new AdminUserResult(user, "개발팀"), "Tmp!Pass1234");
+		final AdminUserCreatedResult result = new AdminUserCreatedResult(
+			new AdminUserResult(user, "개발팀", Set.of()), "Tmp!Pass1234");
 		final AdminUserCreatedResponse response = AdminUserCreatedResponse.from(result);
 
 		assertThat(result.toString()).doesNotContain("Tmp!Pass1234").contains("***");

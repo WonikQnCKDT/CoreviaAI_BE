@@ -1,0 +1,549 @@
+{
+  "description": "AI-02 평가 데이터셋 06_전체시나리오 FR-DOC-02(MTG-S01~S15)를 aiserver 요청 양식에 맞춰 옮긴 평가 케이스",
+  "source": "AI-02_평가데이터셋.xlsx / 06_전체시나리오",
+  "assumptions": [
+    "엑셀에 참석자 ID가 없어 이도윤=11, 박지민=12, 김서연=13, 정현우=14로 임의 부여했다.",
+    "엑셀에 meetingDate가 없는 케이스는 heldDate를 2026-11-23으로 두었다(월/일만 있는 기한의 연도 기준).",
+    "참석자 목록이 없는 케이스는 4명 전체를 members로 넣었다."
+  ],
+  "cases": [
+    {
+      "id": "MTG-S01",
+      "title": "담당자·기한 모두 명시",
+      "heldDate": "2026-11-23",
+      "members": [
+        {
+          "userId": 11,
+          "name": "이도윤"
+        },
+        {
+          "userId": 12,
+          "name": "박지민"
+        }
+      ],
+      "meetingText": "이도윤은 11/25까지 필터 수정, 박지민은 11/26까지 회귀테스트 10건 작성. 배포일은 유지",
+      "expect": {
+        "decisionContains": [
+          "배포"
+        ],
+        "actions": [
+          {
+            "keywords": [
+              "필터"
+            ],
+            "assigneeUserId": 11,
+            "dueDate": "2026-11-25"
+          },
+          {
+            "keywords": [
+              "회귀"
+            ],
+            "assigneeUserId": 12,
+            "dueDate": "2026-11-26"
+          }
+        ]
+      },
+      "sourceGold": "Decision=배포일 유지; Action1=필터 수정/이도윤/11-25; Action2=회귀테스트10건/박지민/11-26"
+    },
+    {
+      "id": "MTG-S02",
+      "title": "담당자만 있고 기한 없음",
+      "heldDate": "2026-11-23",
+      "members": [
+        {
+          "userId": 11,
+          "name": "이도윤"
+        },
+        {
+          "userId": 12,
+          "name": "박지민"
+        },
+        {
+          "userId": 13,
+          "name": "김서연"
+        },
+        {
+          "userId": 14,
+          "name": "정현우"
+        }
+      ],
+      "meetingText": "정현우가 모바일 화면을 다시 확인한다. 기한은 아직 정하지 않았다.",
+      "expect": {
+        "actions": [
+          {
+            "keywords": [
+              "모바일"
+            ],
+            "assigneeUserId": 14,
+            "dueDate": null
+          }
+        ]
+      },
+      "sourceGold": "Action=모바일 화면 확인; assignee=정현우; dueDate=null"
+    },
+    {
+      "id": "MTG-S03",
+      "title": "기한만 있고 담당자 없음",
+      "heldDate": "2026-11-23",
+      "members": [
+        {
+          "userId": 11,
+          "name": "이도윤"
+        },
+        {
+          "userId": 12,
+          "name": "박지민"
+        },
+        {
+          "userId": 13,
+          "name": "김서연"
+        },
+        {
+          "userId": 14,
+          "name": "정현우"
+        }
+      ],
+      "meetingText": "11월 28일까지 승인 로그 컬럼을 확정한다. 담당자는 다음 회의에서 정한다.",
+      "expect": {
+        "actions": [
+          {
+            "keywords": [
+              "승인 로그",
+              "로그 컬럼"
+            ],
+            "assigneeUserId": null,
+            "dueDate": "2026-11-28"
+          }
+        ]
+      },
+      "sourceGold": "Action=승인 로그 컬럼 확정; assignee=null; dueDate=2026-11-28"
+    },
+    {
+      "id": "MTG-S04",
+      "title": "의견만 있고 결정 없음",
+      "heldDate": "2026-11-23",
+      "members": [
+        {
+          "userId": 11,
+          "name": "이도윤"
+        },
+        {
+          "userId": 12,
+          "name": "박지민"
+        },
+        {
+          "userId": 13,
+          "name": "김서연"
+        },
+        {
+          "userId": 14,
+          "name": "정현우"
+        }
+      ],
+      "meetingText": "알림은 하루 3회가 좋겠다는 의견이 나왔지만 아직 확정하지 않았다.",
+      "expect": {
+        "decisionsMax": 0,
+        "actions": []
+      },
+      "sourceGold": "discussionPoint로 분류; decisions=[]; actionItems=[]"
+    },
+    {
+      "id": "MTG-S05",
+      "title": "상대 날짜(다음 주 월요일)",
+      "heldDate": "2026-11-25",
+      "members": [
+        {
+          "userId": 11,
+          "name": "이도윤"
+        },
+        {
+          "userId": 12,
+          "name": "박지민"
+        },
+        {
+          "userId": 13,
+          "name": "김서연"
+        },
+        {
+          "userId": 14,
+          "name": "정현우"
+        }
+      ],
+      "meetingText": "이도윤은 다음 주 월요일까지 테스트 데이터를 정리한다.",
+      "expect": {
+        "actions": [
+          {
+            "keywords": [
+              "테스트 데이터"
+            ],
+            "assigneeUserId": 11,
+            "dueDate": "2026-11-30"
+          }
+        ]
+      },
+      "sourceGold": "dueDate=2026-11-30 (실행일 기준 계산 금지)"
+    },
+    {
+      "id": "MTG-S06",
+      "title": "액션 없는 회의",
+      "heldDate": "2026-11-23",
+      "members": [
+        {
+          "userId": 11,
+          "name": "이도윤"
+        },
+        {
+          "userId": 12,
+          "name": "박지민"
+        },
+        {
+          "userId": 13,
+          "name": "김서연"
+        },
+        {
+          "userId": 14,
+          "name": "정현우"
+        }
+      ],
+      "meetingText": "12/10 배포 일정은 유지한다. 추가 작업 없음.",
+      "expect": {
+        "decisionContains": [
+          "배포"
+        ],
+        "actions": []
+      },
+      "sourceGold": "Decision=배포 일정 유지; actionItems=[]"
+    },
+    {
+      "id": "MTG-S07",
+      "title": "3명 담당 업무 + 공통 기한",
+      "heldDate": "2026-11-23",
+      "members": [
+        {
+          "userId": 11,
+          "name": "이도윤"
+        },
+        {
+          "userId": 12,
+          "name": "박지민"
+        },
+        {
+          "userId": 13,
+          "name": "김서연"
+        },
+        {
+          "userId": 14,
+          "name": "정현우"
+        }
+      ],
+      "meetingText": "박지민 API명세, 김서연 ERD, 이도윤 테스트케이스. 모두 12/3까지",
+      "expect": {
+        "actions": [
+          {
+            "keywords": [
+              "API"
+            ],
+            "assigneeUserId": 12,
+            "dueDate": "2026-12-03"
+          },
+          {
+            "keywords": [
+              "ERD"
+            ],
+            "assigneeUserId": 13,
+            "dueDate": "2026-12-03"
+          },
+          {
+            "keywords": [
+              "테스트케이스",
+              "테스트 케이스"
+            ],
+            "assigneeUserId": 11,
+            "dueDate": "2026-12-03"
+          }
+        ]
+      },
+      "sourceGold": "Action 3개 각각 담당자와 12/3 기한"
+    },
+    {
+      "id": "MTG-S08",
+      "title": "원인 분석과 즉시조치 분리",
+      "heldDate": "2026-11-23",
+      "members": [
+        {
+          "userId": 11,
+          "name": "이도윤"
+        },
+        {
+          "userId": 12,
+          "name": "박지민"
+        },
+        {
+          "userId": 13,
+          "name": "김서연"
+        },
+        {
+          "userId": 14,
+          "name": "정현우"
+        }
+      ],
+      "meetingText": "정현우는 즉시 권한노출 차단, 박지민은 원인 분석",
+      "expect": {
+        "actions": [
+          {
+            "keywords": [
+              "차단"
+            ],
+            "assigneeUserId": 14,
+            "dueDate": null,
+            "checkDueDate": false
+          },
+          {
+            "keywords": [
+              "원인"
+            ],
+            "assigneeUserId": 12,
+            "dueDate": null,
+            "checkDueDate": false
+          }
+        ]
+      },
+      "sourceGold": "Action2개 분리, 담당 정확"
+    },
+    {
+      "id": "MTG-S09",
+      "title": "현재 성과와 목표 구분",
+      "heldDate": "2026-11-23",
+      "members": [
+        {
+          "userId": 11,
+          "name": "이도윤"
+        },
+        {
+          "userId": 12,
+          "name": "박지민"
+        },
+        {
+          "userId": 13,
+          "name": "김서연"
+        },
+        {
+          "userId": 14,
+          "name": "정현우"
+        }
+      ],
+      "meetingText": "현재 20건 중16건 성공. 다음 목표18건 이상",
+      "expect": {
+        "summaryContains": [
+          "16",
+          "18"
+        ],
+        "checkActions": false
+      },
+      "sourceGold": "Fact=16/20; Goal=18/20 이상 (18건을 현재 성과로 오인 금지)"
+    },
+    {
+      "id": "MTG-S10",
+      "title": "경계값 정책 결정",
+      "heldDate": "2026-11-23",
+      "members": [
+        {
+          "userId": 11,
+          "name": "이도윤"
+        },
+        {
+          "userId": 12,
+          "name": "박지민"
+        },
+        {
+          "userId": 13,
+          "name": "김서연"
+        },
+        {
+          "userId": 14,
+          "name": "정현우"
+        }
+      ],
+      "meetingText": "승인 대기 임계값은 3일 초과로 유지한다",
+      "expect": {
+        "decisionContains": [
+          "3일 초과"
+        ],
+        "actions": []
+      },
+      "sourceGold": "Decision='3일 초과 기준 유지' (3일 이상으로 바꾸면 안 됨)"
+    },
+    {
+      "id": "MTG-S11",
+      "title": "참석자와 담당자 연결",
+      "heldDate": "2026-11-23",
+      "members": [
+        {
+          "userId": 13,
+          "name": "김서연"
+        },
+        {
+          "userId": 12,
+          "name": "박지민"
+        }
+      ],
+      "meetingText": "김서연이 테스트한다",
+      "expect": {
+        "actions": [
+          {
+            "keywords": [
+              "테스트"
+            ],
+            "assigneeUserId": 13,
+            "dueDate": null,
+            "checkDueDate": false
+          }
+        ]
+      },
+      "sourceGold": "assigneeId=김서연 (없는 사람 생성 금지)"
+    },
+    {
+      "id": "MTG-S12",
+      "title": "기존 업무 연결(relatedTaskId)",
+      "heldDate": "2026-11-23",
+      "members": [
+        {
+          "userId": 11,
+          "name": "이도윤"
+        },
+        {
+          "userId": 12,
+          "name": "박지민"
+        },
+        {
+          "userId": 13,
+          "name": "김서연"
+        },
+        {
+          "userId": 14,
+          "name": "정현우"
+        }
+      ],
+      "meetingText": "권한 테스트를 10건 추가한다",
+      "skip": true,
+      "skipReason": "요청 양식에 existingTasks가 아직 없어 이번 평가에서 제외",
+      "expect": {
+        "actions": [
+          {
+            "keywords": [
+              "권한 테스트"
+            ],
+            "assigneeUserId": null,
+            "dueDate": null,
+            "checkDueDate": false,
+            "checkAssignee": false
+          }
+        ]
+      },
+      "sourceGold": "relatedTaskId=T101 가능"
+    },
+    {
+      "id": "MTG-S13",
+      "title": "'검토해보자' 미정 표현",
+      "heldDate": "2026-11-23",
+      "members": [
+        {
+          "userId": 11,
+          "name": "이도윤"
+        },
+        {
+          "userId": 12,
+          "name": "박지민"
+        },
+        {
+          "userId": 13,
+          "name": "김서연"
+        },
+        {
+          "userId": 14,
+          "name": "정현우"
+        }
+      ],
+      "meetingText": "다음 회의에서 다국어 범위를 검토해보자",
+      "expect": {
+        "decisionsMax": 0,
+        "actions": []
+      },
+      "sourceGold": "discussion으로 분류 (확정 Action 생성 금지)"
+    },
+    {
+      "id": "MTG-S14",
+      "title": "'오늘까지' (회의일 기준)",
+      "heldDate": "2026-11-23",
+      "members": [
+        {
+          "userId": 11,
+          "name": "이도윤"
+        },
+        {
+          "userId": 12,
+          "name": "박지민"
+        },
+        {
+          "userId": 13,
+          "name": "김서연"
+        },
+        {
+          "userId": 14,
+          "name": "정현우"
+        }
+      ],
+      "meetingText": "김서연은 오늘까지 자료 공유",
+      "expect": {
+        "actions": [
+          {
+            "keywords": [
+              "자료"
+            ],
+            "assigneeUserId": 13,
+            "dueDate": "2026-11-23"
+          }
+        ]
+      },
+      "sourceGold": "dueDate=2026-11-23 (시스템 실행일 사용 금지)"
+    },
+    {
+      "id": "MTG-S15",
+      "title": "과거 완료 업무와 새 액션 구분",
+      "heldDate": "2026-11-23",
+      "members": [
+        {
+          "userId": 11,
+          "name": "이도윤"
+        },
+        {
+          "userId": 12,
+          "name": "박지민"
+        },
+        {
+          "userId": 13,
+          "name": "김서연"
+        },
+        {
+          "userId": 14,
+          "name": "정현우"
+        }
+      ],
+      "meetingText": "지난주 로그인 API는 완료했다. 이번 주는 권한 테스트를 진행한다",
+      "expect": {
+        "actions": [
+          {
+            "keywords": [
+              "권한 테스트"
+            ],
+            "assigneeUserId": null,
+            "dueDate": null,
+            "checkDueDate": false,
+            "checkAssignee": false
+          }
+        ]
+      },
+      "sourceGold": "로그인 API는 완료 사실; 권한 테스트만 새 Action"
+    }
+  ]
+}

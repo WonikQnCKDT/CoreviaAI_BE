@@ -42,14 +42,68 @@ class MenuApiIntegrationTest extends ApiIntegrationTestSupport {
 	void userSeesRoleFilteredMenusInRequestedLanguage() throws Exception {
 		final JsonNode korean = readResponse(getAs(userCookie, "/api/menus?lang=ko"));
 		assertThat(texts(korean, "my-work")).isEqualTo("내 업무");
-		assertThat(keys(korean)).contains("projects", "knowledge", "portfolio").doesNotContain("admin");
+		assertThat(keys(korean)).contains("projects", "knowledge", "portfolio")
+			.doesNotContain("admin", "project-admin", "admin-users", "project-templates", "project-pm");
 
 		final JsonNode english = readResponse(getAs(userCookie, "/api/menus?lang=en"));
 		assertThat(texts(english, "my-work")).isEqualTo("My work");
 
 		final User executive = saveUser("menu-exec", USER_PASSWORD, SystemRole.EXECUTIVE, null);
 		final JsonNode execMenus = readResponse(getAs(loginOk(executive.getLoginId(), USER_PASSWORD), "/api/menus"));
-		assertThat(keys(execMenus)).doesNotContain("admin");
+		assertThat(keys(execMenus)).doesNotContain("admin", "project-admin", "admin-users", "project-pm");
+	}
+
+	@Test
+	@DisplayName("시스템 관리와 프로젝트 관리 메뉴는 시스템 관리자에게만 갈라져 보이고, 문구 변경은 재조회와 이력에 남는다")
+	void systemAndProjectMenusStaySeparatedByRole() throws Exception {
+		final JsonNode adminMenus = readResponse(getAs(adminCookie, "/api/menus?lang=ko"));
+		assertThat(texts(adminMenus, "admin")).isEqualTo("시스템 관리");
+		assertThat(texts(adminMenus, "project-admin")).isEqualTo("프로젝트 관리");
+		assertThat(menu(adminMenus, "admin").get("parentMenuKey").isNull()).isTrue();
+		assertThat(menu(adminMenus, "project-admin").get("parentMenuKey").isNull()).isTrue();
+		assertThat(menu(adminMenus, "admin-users").get("parentMenuKey").asString()).isEqualTo("admin");
+		assertThat(menu(adminMenus, "admin-departments").get("parentMenuKey").asString()).isEqualTo("admin");
+		assertThat(menu(adminMenus, "admin-codes").get("parentMenuKey").asString()).isEqualTo("admin");
+		assertThat(menu(adminMenus, "admin-labels").get("parentMenuKey").asString()).isEqualTo("admin");
+		assertThat(menu(adminMenus, "admin-menus").get("parentMenuKey").asString()).isEqualTo("admin");
+		assertThat(menu(adminMenus, "admin-account-requests").get("parentMenuKey").asString()).isEqualTo("admin");
+		assertThat(menu(adminMenus, "admin-error-logs").get("parentMenuKey").asString()).isEqualTo("admin");
+		assertThat(menu(adminMenus, "project-templates").get("parentMenuKey").asString()).isEqualTo("project-admin");
+		assertThat(menu(adminMenus, "project-pm").get("parentMenuKey").asString()).isEqualTo("project-admin");
+		assertThat(texts(readResponse(getAs(adminCookie, "/api/menus?lang=en")), "project-admin"))
+			.isEqualTo("Project administration");
+		assertThat(texts(readResponse(getAs(adminCookie, "/api/menus?lang=zh-TW")), "project-admin"))
+			.isEqualTo("專案管理");
+		assertThat(texts(readResponse(getAs(adminCookie, "/api/menus?lang=en")), "admin-users")).isEqualTo("사용자");
+
+		final JsonNode managed = readResponse(getAs(adminCookie, "/api/admin/menus"));
+		assertThat(menu(managed, "admin-users").get("parentId").asLong())
+			.isEqualTo(menu(managed, "admin").get("id").asLong());
+		assertThat(menu(managed, "project-templates").get("parentId").asLong())
+			.isEqualTo(menu(managed, "project-admin").get("id").asLong());
+		assertThat(menu(managed, "project-admin").get("requiredRole").asString()).isEqualTo("SYSTEM_ADMIN");
+
+		readResponse(postJson("/api/admin/i18n/labels", adminCookie,
+			body("labelKey", "test.menu.under-admin", "textKo", "숨은 하위", "textEn", "Hidden child", "textZhTw", null)));
+		jdbcTemplate.update(
+			"INSERT INTO menus (parent_id, menu_key, label_key, url_path, sort_order, required_role, active, created_at, updated_at) "
+				+ "SELECT id, 'test-under-admin', 'test.menu.under-admin', '/test-under-admin', 99, NULL, TRUE, "
+				+ "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP FROM menus WHERE menu_key = 'admin'");
+		assertThat(keys(readResponse(getAs(userCookie, "/api/menus")))).doesNotContain("test-under-admin");
+
+		final JsonNode before = menu(readResponse(getAs(adminCookie, "/api/admin/menus")), "test-under-admin");
+		assertThat(before.get("parentMenuKey").asString()).isEqualTo("admin");
+		final JsonNode updated = readResponse(patchJson(adminCookie,
+			body("textKo", "바꾼 하위", "textEn", "Renamed child", "textZhTw", null, "version", before.get("version").asLong()),
+			"/api/admin/menus/{menuId}", before.get("id").asLong()));
+		assertThat(updated.get("textKo").asString()).isEqualTo("바꾼 하위");
+		assertThat(updated.get("parentMenuKey").asString()).isEqualTo("admin");
+		assertThat(texts(readResponse(getAs(adminCookie, "/api/menus?lang=ko")), "test-under-admin")).isEqualTo("바꾼 하위");
+		assertThat(auditLogs(AuditAction.I18N_LABEL_CHANGED)).anySatisfy(log -> {
+			final JsonNode details = jsonMapper.readTree(log.getDetails());
+			assertThat(details.get("labelKey").asString()).isEqualTo("test.menu.under-admin");
+			assertThat(details.get("text").get("after").asString()).isEqualTo("바꾼 하위");
+		});
 	}
 
 	@Test

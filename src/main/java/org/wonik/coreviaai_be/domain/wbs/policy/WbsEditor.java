@@ -1,33 +1,33 @@
 package org.wonik.coreviaai_be.domain.wbs.policy;
 
-import java.util.EnumSet;
 import java.util.Set;
 
 import org.wonik.coreviaai_be.domain.project.entity.Project;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectPermissionScope;
 import org.wonik.coreviaai_be.domain.wbs.entity.WbsTask;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
 
 /**
- * WBS를 바꾸려는 사용자와 그 사용자의 프로젝트 역할(3.3 권한 매트릭스 WBS-01).
+ * WBS를 바꾸려는 사용자의 업무 규칙(3.2 복수 액터 합집합, 3.3 권한 매트릭스 WBS-01).
  * <ul>
- *   <li>PM: 작업·하위작업 생성·수정·삭제·이동, 담당자 배정 모두</li>
- *   <li>개발자·QA: 본인이 담당한 작업 아래 하위작업 생성, 본인이 담당한 작업·하위작업 수정. 담당자 배정·이동·삭제는 불가</li>
- *   <li>그 밖(현업 담당자, 멤버가 아닌 공개 범위 열람자, 경영진): 조회만</li>
+ *   <li>PM 액터가 있으면 작업·하위작업 생성·수정·삭제·이동, 담당자 배정 모두(PM 전용 규칙)</li>
+ *   <li>그 밖에는 행위 범위(ProjectActionGate가 액터 합집합으로 구한 값)로 판정한다.
+ *       ALL이면 모든 작업, OWN이면 본인이 담당한 작업만. 역할 이름은 보지 않는다</li>
  * </ul>
- * 역할은 enum으로 판정한다(역할 이름 문자열 비교 금지, 보안 지침).
+ * 담당자 배정·이동·삭제 같은 PM 전용 행위는 scope와 무관하게 PM만 한다.
+ * 역할 판정은 enum으로 한다(역할 이름 문자열 비교 금지, 보안 지침).
  *
  * @param project 잠근 프로젝트 행
- * @param actor   프로젝트 역할. 멤버가 아니면 null
+ * @param userId  요청 사용자
+ * @param actors  요청 사용자가 가진 프로젝트 액터 집합. 멤버가 아니면 빈 집합
+ * @param scope   이 행위에 대한 액터 합집합 범위(NONE이면 게이트에서 이미 거부된 상태)
  */
-public record WbsEditor(Project project, Long userId, ProjectActor actor) {
-
-	/** 본인 담당 작업을 고치고 그 아래 하위작업을 추가할 수 있는 역할. */
-	private static final Set<ProjectActor> OWN_TASK_EDITORS = EnumSet.of(ProjectActor.DEVELOPER, ProjectActor.QA);
+public record WbsEditor(Project project, Long userId, Set<ProjectActor> actors, ProjectPermissionScope scope) {
 
 	public boolean isPm() {
-		return actor == ProjectActor.PM;
+		return actors.contains(ProjectActor.PM);
 	}
 
 	public void requirePm() {
@@ -36,18 +36,18 @@ public record WbsEditor(Project project, Long userId, ProjectActor actor) {
 		}
 	}
 
-	/** 하위작업 추가: PM이거나, 상위 작업을 담당한 개발자·QA. */
+	/** 하위작업 추가: PM이거나, 상위 작업에 대해 범위가 ALL이거나 담당 작업이 OWN인 경우. */
 	public void requireCanAddSubtaskUnder(final WbsTask parent) {
-		requirePmOrAssignee(parent);
+		requireScopeFor(parent);
 	}
 
-	/** 기본 필드 수정: PM이거나, 그 작업을 담당한 개발자·QA. */
+	/** 기본 필드 수정: PM이거나, 범위가 ALL이거나 담당 작업이 OWN인 경우. */
 	public void requireCanUpdate(final WbsTask task) {
-		requirePmOrAssignee(task);
+		requireScopeFor(task);
 	}
 
 	/**
-	 * 담당자 지정은 업무 배정이라 PM만 한다(3.2 PM 권한 '업무 배정'). 개발자·QA가 하위작업을 만들 때는
+	 * 담당자 지정은 업무 배정이라 PM만 한다(3.2 PM 권한 '업무 배정'). 범위가 ALL·OWN인 사용자가 하위작업을 만들 때는
 	 * 담당자를 비우거나 본인으로만 지정할 수 있다.
 	 */
 	public void requireCanAssignOnCreate(final Long assigneeUserId) {
@@ -56,11 +56,11 @@ public record WbsEditor(Project project, Long userId, ProjectActor actor) {
 		}
 	}
 
-	private void requirePmOrAssignee(final WbsTask task) {
-		if (isPm()) {
+	private void requireScopeFor(final WbsTask task) {
+		if (isPm() || scope == ProjectPermissionScope.ALL) {
 			return;
 		}
-		if (actor == null || !OWN_TASK_EDITORS.contains(actor) || !task.isAssignedTo(userId)) {
+		if (scope != ProjectPermissionScope.OWN || !task.isAssignedTo(userId)) {
 			throw new CustomException(ErrorCode.WBS_TASK_ASSIGNEE_ONLY);
 		}
 	}

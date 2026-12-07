@@ -4,6 +4,9 @@ import org.springframework.stereotype.Component;
 import org.wonik.coreviaai_be.domain.meeting.entity.Meeting;
 import org.wonik.coreviaai_be.domain.project.entity.Project;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectPermissionScope;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
+import org.wonik.coreviaai_be.domain.project.policy.ProjectActionGate;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectFeatureAssignmentRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberRepository;
@@ -12,12 +15,13 @@ import org.wonik.global.common.exception.ErrorCode;
 
 import lombok.RequiredArgsConstructor;
 
-/** DOC-01 권한: 공개 범위 내 조회, 프로젝트 멤버 생성, 작성자 또는 PM 수정·삭제. */
+/** DOC-01 권한: 공개 범위 내 조회와 액터별 행위 범위에 따른 작성·수정·삭제. */
 @Component
 @RequiredArgsConstructor
 public class MeetingAccessPolicy {
 
 	private final ProjectAccessPolicy projectAccessPolicy;
+	private final ProjectActionGate projectActionGate;
 	private final ProjectFeatureAssignmentRepository featureRepository;
 	private final ProjectMemberRepository memberRepository;
 
@@ -29,18 +33,24 @@ public class MeetingAccessPolicy {
 
 	public Project getWritableProject(final Long viewerId, final Long projectId) {
 		final Project project = getReadableProject(viewerId, projectId);
-		if (!memberRepository.existsByProjectIdAndUserId(projectId, viewerId)) {
-			throw new CustomException(ErrorCode.MEETING_WRITE_FORBIDDEN);
-		}
+		requireWritableScope(viewerId, projectId);
 		return project;
 	}
 
 	public void requireEditor(final Long viewerId, final Meeting meeting) {
-		getWritableProject(viewerId, meeting.getProjectId());
-		if (!meeting.getAuthorUserId().equals(viewerId)
-			&& !projectAccessPolicy.isPm(viewerId, meeting.getProjectId())) {
+		getReadableProject(viewerId, meeting.getProjectId());
+		final ProjectPermissionScope scope = requireWritableScope(viewerId, meeting.getProjectId());
+		if (scope != ProjectPermissionScope.ALL
+			&& (scope != ProjectPermissionScope.OWN || !meeting.getAuthorUserId().equals(viewerId))) {
 			throw new CustomException(ErrorCode.MEETING_WRITE_FORBIDDEN);
 		}
+	}
+
+	private ProjectPermissionScope requireWritableScope(final Long viewerId, final Long projectId) {
+		if (!memberRepository.existsByProjectIdAndUserId(projectId, viewerId)) {
+			throw new CustomException(ErrorCode.MEETING_WRITE_FORBIDDEN);
+		}
+		return projectActionGate.require(viewerId, projectId, ProjectAction.MEETING_EDIT);
 	}
 
 	private void requireFeature(final Long projectId) {

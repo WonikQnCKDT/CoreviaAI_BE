@@ -1,5 +1,6 @@
 package org.wonik.coreviaai_be.domain.project.service;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -13,8 +14,9 @@ import org.wonik.coreviaai_be.domain.project.entity.ProjectMember;
 import org.wonik.coreviaai_be.domain.project.entity.type.MemberChangeType;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberHistoryRepository;
+import org.wonik.coreviaai_be.domain.project.entity.ProjectMemberActor;
+import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberActorRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberRepository;
-import org.wonik.coreviaai_be.domain.project.repository.ProjectPhaseRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectRepository;
 import org.wonik.coreviaai_be.domain.project.service.command.ReassignPmCommand;
 import org.wonik.coreviaai_be.domain.project.service.result.NamedRef;
@@ -45,8 +47,8 @@ public class ProjectPmService {
 	private final ProjectMemberService memberService;
 	private final ProjectRepository projectRepository;
 	private final ProjectMemberRepository memberRepository;
+	private final ProjectMemberActorRepository memberActorRepository;
 	private final ProjectMemberHistoryRepository historyRepository;
-	private final ProjectPhaseRepository phaseRepository;
 	private final UserRepository userRepository;
 	private final AuditLogger auditLogger;
 
@@ -69,31 +71,46 @@ public class ProjectPmService {
 			throw new CustomException(ErrorCode.PM_REASSIGN_NOT_ALLOWED);
 		}
 		memberService.requireInvitableUsers(Set.of(command.newPmUserId()));
-		if (phaseRepository.existsByProjectIdAndGateApproverUserId(project.getId(), command.newPmUserId())) {
+		final Optional<ProjectActor> approver = memberService.gateApproverActorOf(project.getId());
+		if (approver.isPresent()
+			&& memberService.userIdsHolding(project.getId(), approver.get()).contains(command.newPmUserId())) {
 			throw new CustomException(ErrorCode.PM_TARGET_IS_GATE_APPROVER);
 		}
 
 		final Optional<ProjectMember> existing = memberRepository.findByProjectIdAndUserId(
 			project.getId(), command.newPmUserId());
 		final ProjectActor newPmBefore = existing.map(ProjectMember::getActor).orElse(null);
-		existing.ifPresentOrElse(
-			member -> member.changeActor(ProjectActor.PM),
-			() -> memberRepository.save(ProjectMember.of(project.getId(), command.newPmUserId(), ProjectActor.PM))
-		);
+		final Set<ProjectActor> newPmBeforeActors = existing.map(memberService::actorsOf).orElse(Set.of());
+		final Map<Long, Set<ProjectActor>> previousActorsByUserId = previousPms.stream()
+			.collect(Collectors.toMap(ProjectMember::getUserId, memberService::actorsOf));
+		final ProjectMember newPm = existing.orElseGet(() -> memberRepository.save(
+			ProjectMember.of(project.getId(), command.newPmUserId(), ProjectActor.PM)));
+		newPm.changeActor(ProjectActor.PM);
+		final Set<ProjectActor> newPmAfterActors = new HashSet<>(newPmBeforeActors);
+		newPmAfterActors.add(ProjectActor.PM);
+		if (memberActorRepository.findAllByProjectMemberIdIn(List.of(newPm.getId())).stream()
+			.noneMatch(row -> row.getActor() == ProjectActor.PM)) {
+			memberActorRepository.save(ProjectMemberActor.of(newPm.getId(), ProjectActor.PM));
+		}
 		final List<Long> removedPmUserIds = previousPms.stream()
 			.map(ProjectMember::getUserId)
 			.filter(userId -> !userId.equals(command.newPmUserId()))
 			.sorted()
 			.toList();
-		memberRepository.deleteAll(previousPms.stream()
+		final List<ProjectMember> removedPms = previousPms.stream()
 			.filter(pm -> removedPmUserIds.contains(pm.getUserId()))
-			.toList());
+			.toList();
+		memberActorRepository.deleteAll(memberActorRepository.findAllByProjectMemberIdIn(
+			removedPms.stream().map(ProjectMember::getId).toList()));
+		memberRepository.deleteAll(removedPms);
 
 		historyRepository.save(memberService.history(
-			project, command.newPmUserId(), MemberChangeType.PM_REASSIGNED, newPmBefore, ProjectActor.PM, actor));
+			project, command.newPmUserId(), MemberChangeType.PM_REASSIGNED, newPmBefore, ProjectActor.PM,
+			newPmBeforeActors, Set.copyOf(newPmAfterActors), actor));
 		historyRepository.saveAll(removedPmUserIds.stream()
 			.map(userId -> memberService.history(
-				project, userId, MemberChangeType.PM_REASSIGNED, ProjectActor.PM, null, actor))
+				project, userId, MemberChangeType.PM_REASSIGNED, ProjectActor.PM, null,
+				previousActorsByUserId.getOrDefault(userId, Set.of(ProjectActor.PM)), Set.of(), actor))
 			.toList());
 		auditLogger.record(actor, AuditAction.PROJECT_PM_REASSIGNED, AuditTargetType.PROJECT, project.getId(),
 			AuditChanges.create()

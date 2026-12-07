@@ -27,8 +27,9 @@ services:
     container_name: corevia-be
     restart: unless-stopped
     ports:
-      - "${BE_PORT:-8080}:8080"
+      - "${BE_PORT:-8001}:${BE_PORT:-8001}"
     environment:
+      BE_PORT: ${BE_PORT:-8001}
       DB_URL: ${DB_URL:?DB_URL is required}
       DB_USERNAME: ${DB_USERNAME:?DB_USERNAME is required}
       DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
@@ -42,13 +43,17 @@ services:
       AI_LLM_BASE_URL: ${AI_LLM_BASE_URL:-}
       AI_LLM_MODEL: ${AI_LLM_MODEL:-}
       AI_LLM_API_KEY: ${AI_LLM_API_KEY:-}
+      FILE_STORAGE_ROOT: ${FILE_STORAGE_ROOT:-/app/storage}
+      FILE_ENCRYPTION_KEY: ${FILE_ENCRYPTION_KEY:?FILE_ENCRYPTION_KEY is required}
     depends_on:
       redis:
         condition: service_healthy
     stop_grace_period: 40s
     networks:
-      - default
-      - corevia-net
+      default:
+      corevia-net:
+        aliases:
+          - backend
 
 volumes:
   redis_data:

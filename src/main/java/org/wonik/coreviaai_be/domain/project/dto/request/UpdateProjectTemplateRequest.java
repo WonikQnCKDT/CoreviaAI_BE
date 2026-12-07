@@ -3,11 +3,11 @@ package org.wonik.coreviaai_be.domain.project.dto.request;
 import java.util.List;
 import java.util.Set;
 
+import org.wonik.coreviaai_be.domain.project.dto.request.UpdateActionPermissionsRequest.ActionPermissionChangeRequest;
 import org.wonik.coreviaai_be.domain.project.entity.type.DepartmentType;
 import org.wonik.coreviaai_be.domain.project.entity.type.Methodology;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
-import org.wonik.coreviaai_be.domain.project.entity.type.ProjectTemplate;
 import org.wonik.coreviaai_be.domain.project.service.command.UpdateProjectTemplateCommand;
 import org.wonik.coreviaai_be.domain.project.service.result.TemplateDefaults.RequiredDeliverable;
 
@@ -19,6 +19,7 @@ import jakarta.validation.constraints.Size;
 
 /**
  * 템플릿 기본값 수정(FR-PRJ-09). 시스템 관리자만 호출한다. 이미 만든 프로젝트에는 적용되지 않는다.
+ * defaultPermissions를 생략(null)하면 기존 권한을 유지하고, 목록을 주면 명시 설정 전체를 바꾼다.
  */
 public record UpdateProjectTemplateRequest(
 	@NotNull(message = "템플릿 버전을 확인해 주세요")
@@ -46,10 +47,13 @@ public record UpdateProjectTemplateRequest(
 
 	@NotNull(message = "필수 산출물을 확인해 주세요")
 	@Size(max = 100, message = "필수 산출물은 최대 100개까지 지정할 수 있습니다")
-	List<@NotNull(message = "필수 산출물 값을 확인해 주세요") @Valid RequiredDeliverableRequest> requiredDeliverables
+	List<@NotNull(message = "필수 산출물 값을 확인해 주세요") @Valid RequiredDeliverableRequest> requiredDeliverables,
+
+	@Size(max = 90, message = "기본 권한 설정은 최대 90개까지 지정할 수 있습니다")
+	List<@NotNull(message = "권한 값을 확인해 주세요") @Valid ActionPermissionChangeRequest> defaultPermissions
 ) {
 
-	public UpdateProjectTemplateCommand toCommand(final ProjectTemplate templateKey) {
+	public UpdateProjectTemplateCommand toCommand(final String templateKey) {
 		return new UpdateProjectTemplateCommand(
 			templateKey,
 			version,
@@ -61,7 +65,9 @@ public record UpdateProjectTemplateRequest(
 			Set.copyOf(features),
 			requiredDeliverables.stream()
 				.map(item -> new RequiredDeliverable(item.phaseName(), item.name()))
-				.toList()
+				.toList(),
+			defaultPermissions == null ? null
+				: defaultPermissions.stream().map(ActionPermissionChangeRequest::toCommand).toList()
 		);
 	}
 

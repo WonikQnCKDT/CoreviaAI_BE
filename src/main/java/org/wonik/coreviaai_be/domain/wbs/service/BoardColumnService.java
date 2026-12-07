@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.wonik.coreviaai_be.domain.wbs.entity.BoardColumn;
 import org.wonik.coreviaai_be.domain.wbs.entity.BoardLayout;
 import org.wonik.coreviaai_be.domain.wbs.policy.WbsEditor;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
 import org.wonik.coreviaai_be.domain.wbs.policy.WbsTaskAccessPolicy;
 import org.wonik.coreviaai_be.domain.wbs.repository.BoardColumnRepository;
 import org.wonik.coreviaai_be.domain.wbs.service.command.CreateBoardColumnCommand;
@@ -142,7 +143,7 @@ public class BoardColumnService {
 	}
 
 	private void requirePm(final AuditActor actor, final Long projectId) {
-		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, WbsTaskAccessPolicy.BOARD_FEATURES);
+		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.KANBAN_MOVE, WbsTaskAccessPolicy.BOARD_FEATURES);
 		editor.requirePm();
 	}
 

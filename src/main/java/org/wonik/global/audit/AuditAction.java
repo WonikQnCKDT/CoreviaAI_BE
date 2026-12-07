@@ -16,6 +16,8 @@ public enum AuditAction {
 	ACCOUNT_REQUEST_REJECTED,
 	USER_PROFILE_CHANGED,
 	USER_ROLE_CHANGED,
+	/** 시스템 역할과 중첩 가능한 추가 역할 지정·해제(FR-ADM-13). */
+	USER_ADDITIONAL_ROLES_CHANGED,
 	USER_ACTIVATED,
 	USER_DEACTIVATED,
 	/** 폐지: 프로젝트 생성 권한 부여(최종안에서 생성 권한 제한 폐지). 기존 로그 조회용. */
@@ -26,6 +28,7 @@ public enum AuditAction {
 	PROJECT_CREATED,
 	/** 프로젝트 템플릿 기본값 변경(FR-PRJ-09). 이후 생성되는 프로젝트에만 적용된다. */
 	PROJECT_TEMPLATE_CHANGED,
+	PROJECT_TEMPLATE_CREATED,
 	/** 생성 후 프로젝트 설정 변경(FR-PRJ-14). 변경 전후 값은 project_setting_histories에 남긴다. */
 	PROJECT_SETTINGS_CHANGED,
 	PROJECT_MEMBER_INVITED,
@@ -40,12 +43,18 @@ public enum AuditAction {
 	PROJECT_PHASE_RENAMED,
 	PROJECT_PHASE_REORDERED,
 	PROJECT_PHASE_DELETED,
+	PROJECT_PHASE_STARTED,
+	PROJECT_PHASE_COMPLETED,
+	PROJECT_PHASE_GATE_DECIDED,
 	DEPARTMENT_CREATED,
 	DEPARTMENT_CHANGED,
 	DEPARTMENT_ACTIVATED,
 	DEPARTMENT_DEACTIVATED,
+	AI_WORKLOG_SUMMARY_REQUESTED,
 	AI_WBS_DRAFT_REQUESTED,
 	AI_WBS_DRAFT_APPLIED,
+	/** AI 회의록 정리 초안 요청(FR-DOC-02). 회의록 텍스트는 기록하지 않고 길이만 남긴다. */
+	AI_MEETING_SUMMARY_REQUESTED,
 	PERSONAL_TODO_DELETED,
 	CODE_CHANGED,
 	I18N_LABEL_CREATED,
@@ -63,5 +72,19 @@ public enum AuditAction {
 	/** 칸반 컬럼 순서 변경. 대상은 프로젝트. */
 	BOARD_COLUMNS_REORDERED,
 	/** 칸반 컬럼 삭제(데이터 삭제 감사). 카드가 있는 컬럼은 지울 수 없다. */
-	BOARD_COLUMN_DELETED
+	BOARD_COLUMN_DELETED,
+	/** 프로젝트 기본 정보(기간·부서·공개 범위) 변경(FR-PRJ-14, SCRUM-139). 변경 전·후 값을 남긴다. */
+	PROJECT_BASIC_INFO_CHANGED,
+	/** 프로젝트 액터 배정(PM·업무 주관자·개발자·QA 등) 변경(SCRUM-139). 변경 전·후 액터 목록을 남긴다. */
+	PROJECT_ACTOR_PERMISSION_CHANGED,
+	/** 프로젝트 파일 업로드(FR-DOC-09, NFR-07). 파일명·내용은 남기지 않고 파일 ID와 크기만 남긴다. */
+	FILE_UPLOADED,
+	/** 프로젝트 파일 다운로드(FR-DOC-09, NFR-07). */
+	FILE_DOWNLOADED,
+	/** 프로젝트 파일 삭제(FR-DOC-09, 데이터 삭제 감사). */
+	FILE_DELETED,
+	/** 개인 노트 공유 추가(FR-PSN-05). 대상 종류와 대상 ID를 남긴다. */
+	NOTE_SHARE_ADDED,
+	/** 개인 노트 공유 해제(FR-PSN-05). */
+	NOTE_SHARE_REMOVED
 }

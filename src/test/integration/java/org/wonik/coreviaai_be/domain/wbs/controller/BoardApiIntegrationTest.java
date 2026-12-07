@@ -109,7 +109,7 @@ class BoardApiIntegrationTest extends ProjectApiTestSupport {
 		plain.put("template", "EMPTY");
 		plain.put("methodology", "NONE");
 		plain.put("features", List.of("WBS"));
-		plain.put("gateApproverUserId", null);
+		plain.put("gateApproverActor", null);
 		final long plainId = createProject(plain);
 		assertThat(jdbcTemplate.queryForList("SELECT status_category FROM board_columns WHERE project_id = ?"
 			+ " ORDER BY sort_order", String.class, plainId)).containsExactly("TODO", "IN_PROGRESS", "REVIEW", "DONE");
@@ -199,6 +199,7 @@ class BoardApiIntegrationTest extends ProjectApiTestSupport {
 
 		final Map<String, Object> noKanban = validCreateBody("NOKB-2026");
 		noKanban.put("features", List.of("WBS"));
+		noKanban.put("gateApproverActor", null);
 		final long noKanbanId = createProject(noKanban);
 		expectError(getAs(pm, BOARD, noKanbanId), ErrorCode.FEATURE_DISABLED);
 		expectError(postJson(COLUMNS.replace("{projectId}", String.valueOf(noKanbanId)), pm,
@@ -212,8 +213,11 @@ class BoardApiIntegrationTest extends ProjectApiTestSupport {
 	@DisplayName("칸반만 켠 프로젝트: 보드·업무 상세·카드 이동은 되고 WBS 트리는 404. 컬럼이 비어 있는 기존 작업은 같은 상태 첫 컬럼에 보인다")
 	void kanbanOnlyProject() throws Exception {
 		final Map<String, Object> kanbanOnly = validCreateBody("KB-2026");
-		kanbanOnly.put("features", List.of("KANBAN"));
+		kanbanOnly.put("features", List.of("WBS", "KANBAN"));
+		kanbanOnly.put("gateApproverActor", null);
 		final long kanbanId = createProject(kanbanOnly);
+		// 기존 칸반 전용 프로젝트가 업그레이드 후에도 동작하는지 확인한다.
+		jdbcTemplate.update("DELETE FROM project_features WHERE project_id = ? AND feature = ?", kanbanId, "WBS");
 		jdbcTemplate.update("""
 			INSERT INTO wbs_tasks (project_id, sort_order, name, start_date, end_date, status, source, created_by,
 			                       created_at, updated_at)
@@ -327,7 +331,7 @@ class BoardApiIntegrationTest extends ProjectApiTestSupport {
 			ErrorCode.WBS_TASK_ASSIGNEE_ONLY);
 		for (final User reader : List.of(businessOwner, outsider, itExecutive)) {
 			expectError(putJson(loginAs(reader), moveBody(inProgress, 0L), CARD_COLUMN, projectId, ownerTask),
-				ErrorCode.WBS_TASK_ASSIGNEE_ONLY);
+				ErrorCode.PROJECT_ACTION_FORBIDDEN);
 		}
 		assertThat(readResponse(putJson(pm, moveBody(done, 1L), CARD_COLUMN, projectId, qaTask))
 			.get("card").get("status").asString()).isEqualTo("DONE");
@@ -543,16 +547,18 @@ class BoardApiIntegrationTest extends ProjectApiTestSupport {
 	}
 
 	@Test
-	@DisplayName("컬럼 관리 권한: PM만. 개발자·QA·현업 담당자·경영진은 403, 다른 프로젝트 컬럼은 404")
+	@DisplayName("컬럼 관리 권한: PM만. 개발자·QA는 403 PROJECT_PM_ONLY, 현업 담당자·경영진은 행위 권한이 없어 403 PROJECT_ACTION_FORBIDDEN, 다른 프로젝트 컬럼은 404")
 	void columnPermissions() throws Exception {
 		for (final User user : List.of(developer, qa, businessOwner, itExecutive)) {
 			final Cookie cookie = loginAs(user);
-			expectError(postJson(url(COLUMNS), cookie, columnBody("리뷰", "REVIEW", null)), ErrorCode.PROJECT_PM_ONLY);
+			final ErrorCode expected = user == businessOwner || user == itExecutive
+				? ErrorCode.PROJECT_ACTION_FORBIDDEN : ErrorCode.PROJECT_PM_ONLY;
+			expectError(postJson(url(COLUMNS), cookie, columnBody("리뷰", "REVIEW", null)), expected);
 			expectError(patchJson(cookie, body("name", "리뷰", "wipLimit", 3), COLUMN, projectId, review),
-				ErrorCode.PROJECT_PM_ONLY);
+				expected);
 			expectError(putJson(cookie, body("columnIds", List.of(done, review, inProgress, todo)), COLUMN_ORDER,
-				projectId), ErrorCode.PROJECT_PM_ONLY);
-			expectError(deleteAs(cookie, COLUMN, projectId, review), ErrorCode.PROJECT_PM_ONLY);
+				projectId), expected);
+			expectError(deleteAs(cookie, COLUMN, projectId, review), expected);
 		}
 		assertThat(columns(pm)).hasSize(4);
 

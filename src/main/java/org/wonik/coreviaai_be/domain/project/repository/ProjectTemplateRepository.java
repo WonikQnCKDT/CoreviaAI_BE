@@ -8,7 +8,6 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectTemplateDefinition;
-import org.wonik.coreviaai_be.domain.project.entity.type.ProjectTemplate;
 
 import jakarta.persistence.LockModeType;
 
@@ -16,9 +15,9 @@ public interface ProjectTemplateRepository extends JpaRepository<ProjectTemplate
 
 	List<ProjectTemplateDefinition> findAllByStatusOrderByIdAsc(String status);
 
-	Optional<ProjectTemplateDefinition> findByTemplateKey(ProjectTemplate templateKey);
+	Optional<ProjectTemplateDefinition> findByTemplateKey(String templateKey);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select t from ProjectTemplateDefinition t where t.templateKey = :templateKey")
-	Optional<ProjectTemplateDefinition> findByTemplateKeyForUpdate(@Param("templateKey") ProjectTemplate templateKey);
+	Optional<ProjectTemplateDefinition> findByTemplateKeyForUpdate(@Param("templateKey") String templateKey);
 }

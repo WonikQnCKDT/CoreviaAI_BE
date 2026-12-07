@@ -22,7 +22,7 @@ public class AiGovernanceController {
 
 	@GetMapping
 	public ApiResponse<List<AiFeaturePolicyResponse>> current() {
-		return ApiResponse.success(List.of(policy(AiFeature.WBS_DRAFT)));
+		return ApiResponse.success(List.of(policy(AiFeature.WBS_DRAFT), policy(AiFeature.MEETING_SUMMARY)));
 	}
 
 	private AiFeaturePolicyResponse policy(final AiFeature feature) {

@@ -19,6 +19,7 @@ import org.wonik.coreviaai_be.domain.wbs.entity.BoardLayout;
 import org.wonik.coreviaai_be.domain.wbs.entity.TaskSnapshot;
 import org.wonik.coreviaai_be.domain.wbs.entity.WbsTask;
 import org.wonik.coreviaai_be.domain.wbs.policy.WbsEditor;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
 import org.wonik.coreviaai_be.domain.wbs.policy.WbsTaskAccessPolicy;
 import org.wonik.coreviaai_be.domain.wbs.repository.BoardColumnRepository;
 import org.wonik.coreviaai_be.domain.wbs.repository.WbsTaskRepository;
@@ -94,7 +95,7 @@ public class BoardService {
 		final Long taskId,
 		final MoveBoardCardCommand command
 	) {
-		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, WbsTaskAccessPolicy.BOARD_FEATURES);
+		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.KANBAN_MOVE, WbsTaskAccessPolicy.BOARD_FEATURES);
 		final WbsTask task = taskRepository.findByIdAndProjectId(taskId, projectId)
 			.orElseThrow(() -> new CustomException(ErrorCode.WBS_TASK_NOT_FOUND));
 		editor.requireCanUpdate(task);

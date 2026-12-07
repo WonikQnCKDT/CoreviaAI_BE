@@ -10,6 +10,7 @@ import org.wonik.global.common.exception.ErrorCode;
 import org.wonik.global.common.type.SystemRole;
 import org.wonik.global.user.entity.User;
 import org.wonik.global.user.repository.UserRepository;
+import org.wonik.global.user.repository.ExternalAccountProjectRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -30,6 +31,7 @@ public class ProjectAccessPolicy {
 	private final ProjectMemberRepository memberRepository;
 	private final UserRepository userRepository;
 	private final ProjectVisibilityPolicy visibilityPolicy;
+	private final ExternalAccountProjectRepository externalAccountProjectRepository;
 
 	/** 사용자는 삭제하지 않고 비활성화하므로(FR-ADM-02) 유효한 세션의 사용자는 항상 있다. 없으면 비정상 상태라 USER_NOT_FOUND로 끝낸다. */
 	public User getViewer(final Long viewerId) {
@@ -77,6 +79,9 @@ public class ProjectAccessPolicy {
 	}
 
 	private boolean canView(final User viewer, final Project project) {
+		if (viewer.isExternal()) {
+			return externalAccountProjectRepository.existsByUserIdAndProjectId(viewer.getId(), project.getId());
+		}
 		if (viewer.getSystemRole() == SystemRole.EXECUTIVE) {
 			return visibilityPolicy.canExecutiveView(visibilityPolicy.executiveScope(viewer.getDepartmentId()), project);
 		}

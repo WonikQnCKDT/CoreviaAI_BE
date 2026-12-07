@@ -2,6 +2,9 @@ package org.wonik.coreviaai_be.domain.admin.dto.request;
 
 import org.wonik.coreviaai_be.domain.admin.service.command.CreateUserCommand;
 import org.wonik.global.common.type.SystemRole;
+import org.wonik.global.user.entity.UserAccountType;
+import java.time.LocalDate;
+import java.util.Set;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -30,7 +33,10 @@ public record CreateUserRequest(
 	Long departmentId,
 
 	@Size(max = 50, message = "직무는 50자 이하로 입력해 주세요")
-	String jobTitle
+	String jobTitle,
+	UserAccountType accountType,
+	LocalDate externalExpiresOn,
+	Set<@Positive Long> externalProjectIds
 ) {
 
 	public CreateUserCommand toCommand() {
@@ -39,7 +45,10 @@ public record CreateUserRequest(
 			name,
 			systemRole,
 			departmentId,
-			jobTitle
+			jobTitle,
+			accountType,
+			externalExpiresOn,
+			externalProjectIds
 		);
 	}
 }
