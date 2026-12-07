@@ -1,10 +1,12 @@
 package org.wonik.coreviaai_be.domain.note.dto.response;
 
 import java.time.Instant;
+import java.util.Set;
 
 import org.wonik.coreviaai_be.domain.note.entity.NoteTemplate;
 import org.wonik.coreviaai_be.domain.note.entity.type.NoteTemplateKind;
 import org.wonik.coreviaai_be.domain.note.entity.type.NoteTemplateScope;
+import org.wonik.coreviaai_be.domain.note.entity.type.NoteTag;
 
 public record NoteTemplateResponse(
 	Long id,
@@ -13,11 +15,12 @@ public record NoteTemplateResponse(
 	NoteTemplateKind kind,
 	String name,
 	String content,
-	Instant updatedAt
+	Instant updatedAt,
+	Set<NoteTag> tags
 ) {
 
 	public static NoteTemplateResponse from(final NoteTemplate template) {
 		return new NoteTemplateResponse(template.getId(), template.getScope(), template.getProjectId(),
-			template.getKind(), template.getName(), template.getContent(), template.getUpdatedAt());
+			template.getKind(), template.getName(), template.getContent(), template.getUpdatedAt(), template.getTags());
 	}
 }

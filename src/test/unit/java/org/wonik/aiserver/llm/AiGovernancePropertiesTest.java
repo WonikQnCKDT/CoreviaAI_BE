@@ -34,10 +34,12 @@ class AiGovernancePropertiesTest {
 	}
 
 	@Test
-	@DisplayName("external은 설정 가능한 기능을 외부 모델로 두고, 개인 업무일지 요약은 사내 모델로 고정한다")
+	@DisplayName("external은 설정 가능한 기능을 외부 모델로 두고, 업무일지 요약과 지식 허브 질문 응답은 사내 모델로 고정한다")
 	void externalCoversConfigurableFeaturesOnly() {
 		for (final AiFeature feature : AiFeature.values()) {
-			final AiModelScope expected = feature == AiFeature.WORKLOG_SUMMARY
+			final boolean fixedInternal = feature == AiFeature.WORKLOG_SUMMARY || feature == AiFeature.KB_ANSWER
+				|| feature == AiFeature.NOTE_SUMMARY;
+			final AiModelScope expected = fixedInternal
 				? AiModelScope.INTERNAL
 				: AiModelScope.EXTERNAL;
 			assertThat(AiGovernanceProperties.external("m").scope(feature)).isEqualTo(expected);
@@ -50,6 +52,15 @@ class AiGovernancePropertiesTest {
 		assertThat(AiGovernanceProperties.external("m").scope(AiFeature.WORKLOG_SUMMARY))
 			.isEqualTo(AiModelScope.INTERNAL);
 		assertThat(new AiGovernanceProperties("m", "EXTERNAL", "EXTERNAL").scope(AiFeature.WORKLOG_SUMMARY))
+			.isEqualTo(AiModelScope.INTERNAL);
+	}
+
+	@Test
+	@DisplayName("지식 허브 질문 응답은 사내 문서를 다루므로 외부 모델 설정과 무관하게 사내 모델로 고정한다")
+	void kbAnswerStaysInternalEvenWhenExternal() {
+		assertThat(AiGovernanceProperties.external("m").scope(AiFeature.KB_ANSWER))
+			.isEqualTo(AiModelScope.INTERNAL);
+		assertThat(new AiGovernanceProperties("m", "EXTERNAL", "EXTERNAL").scope(AiFeature.KB_ANSWER))
 			.isEqualTo(AiModelScope.INTERNAL);
 	}
 }
