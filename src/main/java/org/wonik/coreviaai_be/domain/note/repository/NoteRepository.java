@@ -17,6 +17,16 @@ public interface NoteRepository extends JpaRepository<Note, Long> {
 	List<Note> findAllByOwnerTypeOrderByIdDesc(NoteOwnerType ownerType);
 
 	long countByUserIdAndFolderId(Long userId, Long folderId);
+	@Query("""
+		select n from Note n
+		where n.id in (
+		  select s.noteId from NoteShare s
+		  where s.shareType = org.wonik.coreviaai_be.domain.note.entity.type.NoteShareType.PROJECT
+		    and s.targetId = :projectId
+		)
+		order by n.updatedAt desc
+		""")
+	List<Note> findProjectNotes(@Param("projectId") Long projectId);
 
 	/** 노트 목록(커서, id 내림차순). folderId가 null이면 전체, 아니면 그 폴더만. 호출자가 size + 1개를 요청한다. */
 	@Query("""

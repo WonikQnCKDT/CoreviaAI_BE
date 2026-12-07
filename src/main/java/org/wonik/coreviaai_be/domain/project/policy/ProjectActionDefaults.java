@@ -62,7 +62,7 @@ public final class ProjectActionDefaults {
 			case WBS_EDIT, TASK_EDIT, KANBAN_MOVE, DELIVERABLE_SUBMIT -> pick(actor, NONE, OWN, OWN);
 			case MILESTONE_EDIT -> NONE;
 			case COMMENT_WRITE, FILE_UPLOAD -> ALL;
-			case MEETING_EDIT, BOARD_POST, ISSUE_EDIT -> OWN;
+			case MEETING_EDIT, BOARD_POST, ISSUE_EDIT, NOTE_EDIT -> OWN;
 			case DELIVERABLE_REVIEW -> pick(actor, ALL, NONE, ALL);
 			case ISSUE_WORKFLOW -> pick(actor, NONE, OWN, ALL);
 			default -> NONE;

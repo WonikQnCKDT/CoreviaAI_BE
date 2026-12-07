@@ -12,6 +12,7 @@ import org.wonik.coreviaai_be.domain.knowledge.service.KnowledgeHubRegistrationS
 import org.wonik.coreviaai_be.domain.note.entity.Note;
 import org.wonik.coreviaai_be.domain.note.entity.NoteFolder;
 import org.wonik.coreviaai_be.domain.note.entity.NoteLink;
+import org.wonik.coreviaai_be.domain.note.entity.type.NoteShareType;
 import org.wonik.coreviaai_be.domain.note.entity.type.NoteLinkTargetType;
 import org.wonik.coreviaai_be.domain.note.repository.NoteFolderRepository;
 import org.wonik.coreviaai_be.domain.note.repository.NoteLinkRepository;
@@ -20,6 +21,11 @@ import org.wonik.coreviaai_be.domain.note.repository.NoteShareRepository;
 import org.wonik.coreviaai_be.domain.note.service.result.NoteExportResult;
 import org.wonik.coreviaai_be.domain.note.service.result.NoteView;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
+import org.wonik.coreviaai_be.domain.project.repository.ProjectFeatureAssignmentRepository;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectPermissionScope;
+import org.wonik.coreviaai_be.domain.project.policy.ProjectActionGate;
 import org.wonik.coreviaai_be.domain.schedule.repository.PersonalEventRepository;
 import org.wonik.coreviaai_be.domain.wbs.entity.Milestone;
 import org.wonik.coreviaai_be.domain.wbs.entity.WbsTask;
@@ -53,14 +59,39 @@ public class NoteService {
 	private final WbsTaskRepository wbsTaskRepository;
 	private final MilestoneRepository milestoneRepository;
 	private final ProjectAccessPolicy accessPolicy;
+	private final ProjectActionGate projectActionGate;
+	private final ProjectFeatureAssignmentRepository projectFeatureAssignmentRepository;
 	private final NoteAccessPolicy noteAccessPolicy;
 	private final Clock clock;
 
+	/** 프로젝트 폴더는 해당 프로젝트가 노트 기능을 켜고 현재 사용자가 볼 수 있을 때만 반환한다. */
+	@Transactional(readOnly = true)
+	public List<NoteFolder> listProjectFolders(final Long userId, final Long projectId) {
+		accessPolicy.getVisibleProject(userId, projectId);
+		if (!projectFeatureAssignmentRepository.existsByProjectIdAndFeature(projectId, ProjectFeature.NOTE)) {
+			return List.of();
+		}
+		return folderRepository.findAllByProjectIdOrderBySortOrderAscIdAsc(projectId);
+	}
+
+	/** 프로젝트 기본 폴더에 생성해 개인 노트 폴더와 분리한다. */
+	@Transactional
+	public Note createProjectNote(final Long userId, final Long projectId, final Long folderId,
+		final String title, final String content) {
+		final NoteFolder folder = folderRepository.findByIdAndProjectId(folderId, projectId)
+			.orElseThrow(() -> new CustomException(ErrorCode.NOTE_FOLDER_NOT_FOUND));
+		return noteRepository.save(Note.of(userId, folder.getId(), normalizeTitle(title), content));
+	}
+
+	@Transactional(readOnly = true)
+	public List<Note> listProjectNotes(final Long projectId) {
+		return noteRepository.findProjectNotes(projectId);
+	}
 	/** 폴더 목록. 기본 폴더(수신함)가 없으면 이때 만든다. */
 	@Transactional
 	public List<NoteFolder> listFolders(final Long userId) {
 		ensureInbox(userId);
-		return folderRepository.findAllByUserIdOrderBySortOrderAscIdAsc(userId);
+		return folderRepository.findAllByUserIdAndProjectIdIsNullOrderBySortOrderAscIdAsc(userId);
 	}
 
 	@Transactional
@@ -68,7 +99,7 @@ public class NoteService {
 		if (parentId != null) {
 			requireFolder(userId, parentId);
 		}
-		final int sortOrder = (int) folderRepository.countByUserIdAndParentId(userId, parentId);
+		final int sortOrder = (int) folderRepository.countByUserIdAndProjectIdIsNullAndParentId(userId, parentId);
 		return folderRepository.save(NoteFolder.of(userId, parentId, normalizeFolderName(name), sortOrder, false));
 	}
 
@@ -93,7 +124,7 @@ public class NoteService {
 			return folder;
 		}
 		requireNoCycle(userId, folderId, parentId);
-		folder.moveTo(parentId, (int) folderRepository.countByUserIdAndParentId(userId, parentId));
+		folder.moveTo(parentId, (int) folderRepository.countByUserIdAndProjectIdIsNullAndParentId(userId, parentId));
 		return folder;
 	}
 
@@ -103,7 +134,7 @@ public class NoteService {
 		if (folder.isDefaultFolder()) {
 			throw new CustomException(ErrorCode.NOTE_FOLDER_DEFAULT_DELETE_FORBIDDEN);
 		}
-		if (folderRepository.countByUserIdAndParentId(userId, folderId) > 0
+		if (folderRepository.countByUserIdAndProjectIdIsNullAndParentId(userId, folderId) > 0
 			|| noteRepository.countByUserIdAndFolderId(userId, folderId) > 0) {
 			throw new CustomException(ErrorCode.NOTE_FOLDER_NOT_EMPTY);
 		}
@@ -154,7 +185,11 @@ public class NoteService {
 			note.changeContent(content);
 		}
 		if (folderId != null) {
-			note.moveTo(requireFolder(userId, folderId).getId());
+			final Long projectId = projectIdFor(note);
+			final NoteFolder target = projectId == null ? requireFolder(userId, folderId)
+				: folderRepository.findByIdAndProjectId(folderId, projectId)
+					.orElseThrow(() -> new CustomException(ErrorCode.NOTE_FOLDER_NOT_FOUND));
+			note.moveTo(target.getId());
 		}
 		if (!Objects.equals(previousTitle, note.getTitle()) || !Objects.equals(previousContent, note.getContent())) {
 			knowledgeHubRegistrationService.markChanged(noteId);
@@ -243,12 +278,12 @@ public class NoteService {
 	}
 
 	private NoteFolder ensureInbox(final Long userId) {
-		return folderRepository.findFirstByUserIdAndDefaultFolderTrue(userId)
+		return folderRepository.findFirstByUserIdAndProjectIdIsNullAndDefaultFolderTrue(userId)
 			.orElseGet(() -> folderRepository.save(NoteFolder.of(userId, null, INBOX_NAME, 0, true)));
 	}
 
 	private NoteFolder requireFolder(final Long userId, final Long folderId) {
-		return folderRepository.findByIdAndUserId(folderId, userId)
+		return folderRepository.findByIdAndUserIdAndProjectIdIsNull(folderId, userId)
 			.orElseThrow(() -> new CustomException(ErrorCode.NOTE_FOLDER_NOT_FOUND));
 	}
 
@@ -265,6 +300,18 @@ public class NoteService {
 	private Note requireWritableNote(final Long userId, final Long noteId) {
 		final Note note = noteRepository.findById(noteId)
 			.orElseThrow(() -> new CustomException(ErrorCode.NOTE_NOT_FOUND));
+		final Long projectId = projectIdFor(note);
+		if (projectId != null) {
+			if (!noteAccessPolicy.canRead(note, userId)
+				|| !noteShareRepository.existsByNoteIdAndShareTypeAndTargetId(noteId, NoteShareType.PROJECT, projectId)) {
+				throw new CustomException(ErrorCode.NOTE_NOT_FOUND);
+			}
+			final ProjectPermissionScope scope = projectActionGate.require(userId, projectId, ProjectAction.NOTE_EDIT);
+			if (scope == ProjectPermissionScope.ALL || (scope == ProjectPermissionScope.OWN && note.getUserId().equals(userId))) {
+				return note;
+			}
+			throw new CustomException(ErrorCode.NOTE_READ_ONLY);
+		}
 		if (noteAccessPolicy.isOwner(note, userId)) {
 			return note;
 		}
@@ -274,6 +321,10 @@ public class NoteService {
 		throw new CustomException(ErrorCode.NOTE_NOT_FOUND);
 	}
 
+	private Long projectIdFor(final Note note) {
+		if (note.getFolderId() == null) return null;
+		return folderRepository.findById(note.getFolderId()).map(NoteFolder::getProjectId).orElse(null);
+	}
 	private static String normalizeTitle(final String title) {
 		final String normalized = title == null ? "" : title.strip();
 		if (normalized.isEmpty()) {
