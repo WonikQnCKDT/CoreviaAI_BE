@@ -1,6 +1,9 @@
 package org.wonik.coreviaai_be.domain.meeting.service;
 
+import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -29,14 +32,26 @@ import org.wonik.coreviaai_be.domain.meeting.pagination.MeetingCursor;
 import org.wonik.coreviaai_be.domain.meeting.policy.MeetingAccessPolicy;
 import org.wonik.coreviaai_be.domain.meeting.repository.MeetingRepository;
 import org.wonik.coreviaai_be.domain.meeting.repository.MeetingCreateRequestRepository;
+import org.wonik.coreviaai_be.domain.meeting.service.command.ConvertActionItemCommand;
 import org.wonik.coreviaai_be.domain.meeting.service.command.MeetingActionItemCommand;
 import org.wonik.coreviaai_be.domain.meeting.service.command.MeetingAttendeeCommand;
 import org.wonik.coreviaai_be.domain.meeting.service.command.SaveMeetingCommand;
+import org.wonik.coreviaai_be.domain.meeting.service.result.ActionItemTaskResult;
 import org.wonik.coreviaai_be.domain.meeting.service.result.MeetingActionItemResult;
 import org.wonik.coreviaai_be.domain.meeting.service.result.MeetingAttendeeResult;
 import org.wonik.coreviaai_be.domain.meeting.service.result.MeetingDecisionResult;
 import org.wonik.coreviaai_be.domain.meeting.service.result.MeetingDetailResult;
 import org.wonik.coreviaai_be.domain.meeting.service.result.MeetingSummaryResult;
+import org.wonik.coreviaai_be.domain.project.entity.Project;
+import org.wonik.coreviaai_be.domain.risk.config.RiskAnalysisProperties;
+import org.wonik.coreviaai_be.domain.risk.entity.type.RiskTargetType;
+import org.wonik.coreviaai_be.domain.risk.service.OverloadDetectionService;
+import org.wonik.coreviaai_be.domain.risk.service.result.DetectedRisk;
+import org.wonik.coreviaai_be.domain.wbs.entity.TaskDetails;
+import org.wonik.coreviaai_be.domain.wbs.entity.WbsTask;
+import org.wonik.coreviaai_be.domain.wbs.service.WbsTaskService;
+import org.wonik.coreviaai_be.domain.wbs.service.command.CreateWbsTaskCommand;
+import org.wonik.coreviaai_be.domain.wbs.service.result.WbsTaskChange;
 import org.wonik.global.audit.AuditAction;
 import org.wonik.global.audit.AuditActor;
 import org.wonik.global.audit.AuditChanges;
@@ -65,6 +80,8 @@ public class MeetingService {
 	public static final int MAX_DECISIONS = 100;
 	public static final int MAX_ACTION_ITEMS = 100;
 	private static final String LIKE_ESCAPE = "\\";
+	private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Seoul");
+	private static final String OVERLOAD_WARNING = "담당자의 예상 공수가 가용 인일을 초과합니다. 일정이나 담당을 확인해 주세요";
 
 	private final MeetingRepository meetingRepository;
 	private final MeetingCreateRequestRepository requestRepository;
@@ -72,6 +89,10 @@ public class MeetingService {
 	private final UserRepository userRepository;
 	private final AuditLogger auditLogger;
 	private final EntityManager entityManager;
+	private final WbsTaskService wbsTaskService;
+	private final OverloadDetectionService overloadDetectionService;
+	private final RiskAnalysisProperties riskProperties;
+	private final Clock clock;
 
 	public CursorPage<MeetingSummaryResult> findPage(
 		final Long viewerId,
@@ -184,6 +205,81 @@ public class MeetingService {
 		meetingRepository.flush();
 		auditLogger.record(actor, AuditAction.MEETING_DELETED, AuditTargetType.MEETING, meetingId,
 			AuditChanges.create().value("projectId", projectId).value("title", meeting.getTitle()));
+	}
+
+	/**
+	* 액션아이템을 WBS 업무로 전환한다(FR-DOC-03). PM만 할 수 있다. 회의록 행을 잠근 뒤 version과 항목 상태를 확인하고,
+	* 업무를 만든 다음 항목을 전환 상태로 바꾼다. 전환하면 회의록 version이 올라가 낡은 요청은 409가 된다.
+	*/
+	@Transactional
+	public ActionItemTaskResult convertActionItem(
+		final AuditActor actor,
+		final Long projectId,
+		final Long meetingId,
+		final Long actionItemId,
+		final ConvertActionItemCommand command
+	) {
+		final Project project = accessPolicy.getReadableProject(actor.userId(), projectId);
+		final Meeting meeting = getMeetingForUpdate(projectId, meetingId);
+		if (meeting.getVersion() != command.version()) {
+			throw new CustomException(ErrorCode.CONCURRENT_MODIFICATION);
+		}
+		final ActionItem item = meeting.getActionItems().stream()
+			.filter(candidate -> actionItemId.equals(candidate.getId()))
+			.findFirst()
+			.orElseThrow(() -> new CustomException(ErrorCode.ACTION_ITEM_NOT_FOUND));
+		item.requireConvertible();
+
+		final LocalDate today = LocalDate.now(clock.withZone(BUSINESS_ZONE));
+		final TaskDetails details = new TaskDetails(
+			taskName(item.getContent()),
+			taskDescription(item.getContent()),
+			command.assigneeUserId(),
+			startDateFor(today, command.dueDate(), project.getStartDate()),
+			command.dueDate(),
+			command.estimatedEffort());
+		final WbsTaskChange change = wbsTaskService.create(actor, projectId,
+			new CreateWbsTaskCommand(command.phaseId(), null, details, null));
+
+		item.convertToTask(change.taskId(), actor.userId(), clock.instant());
+		entityManager.lock(meeting, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+		meetingRepository.flush();
+		final List<String> warnings = overloadWarnings(
+			overloadDetectionService.detectForProject(projectId, riskProperties.overloadThresholdPercent()),
+			command.assigneeUserId());
+		return new ActionItemTaskResult(change.taskId(), detail(meeting), warnings);
+	}
+
+	/** 업무 이름은 200자(코드포인트 기준)까지만 쓰고, 넘치는 원문은 설명에 그대로 둔다. */
+	static String taskName(final String content) {
+		if (content.codePointCount(0, content.length()) <= WbsTask.NAME_MAX_LENGTH) {
+			return content;
+		}
+		return content.substring(0, content.offsetByCodePoints(0, WbsTask.NAME_MAX_LENGTH));
+	}
+
+	static String taskDescription(final String content) {
+		return content.codePointCount(0, content.length()) <= WbsTask.NAME_MAX_LENGTH ? null : content;
+	}
+
+	/**
+	 * 시작일은 오늘과 기한 중 이른 날로 하되, 프로젝트 시작일보다 앞서지 않게 맞춘다.
+	 * 기한이 과거이거나 프로젝트 기간 밖이면 WBS 기간 규칙이 400으로 거부한다.
+	 */
+	static LocalDate startDateFor(final LocalDate today, final LocalDate dueDate, final LocalDate projectStart) {
+		final LocalDate earliest = today.isBefore(dueDate) ? today : dueDate;
+		return projectStart != null && earliest.isBefore(projectStart) ? projectStart : earliest;
+	}
+
+	/** 담당자의 가용 인일 초과(FR-AIR-03) 판정만 골라 경고 문구로 바꾼다. 담당자가 없으면 경고도 없다. */
+	static List<String> overloadWarnings(final List<DetectedRisk> risks, final Long assigneeUserId) {
+		if (assigneeUserId == null) {
+			return List.of();
+		}
+		return risks.stream()
+			.filter(risk -> risk.targetType() == RiskTargetType.USER && assigneeUserId.equals(risk.targetId()))
+			.map(risk -> OVERLOAD_WARNING)
+			.toList();
 	}
 
 	private PreparedMeeting prepare(final SaveMeetingCommand command) {

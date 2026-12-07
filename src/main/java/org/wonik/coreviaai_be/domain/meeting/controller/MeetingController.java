@@ -12,8 +12,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.wonik.coreviaai_be.domain.meeting.dto.request.ConvertActionItemRequest;
 import org.wonik.coreviaai_be.domain.meeting.dto.request.CreateMeetingRequest;
 import org.wonik.coreviaai_be.domain.meeting.dto.request.UpdateMeetingRequest;
+import org.wonik.coreviaai_be.domain.meeting.dto.response.ConvertActionItemResponse;
 import org.wonik.coreviaai_be.domain.meeting.dto.response.MeetingDetailResponse;
 import org.wonik.coreviaai_be.domain.meeting.dto.response.MeetingSummaryResponse;
 import org.wonik.coreviaai_be.domain.meeting.service.MeetingService;
@@ -88,5 +90,18 @@ public class MeetingController {
 		@PathVariable @Positive final Long meetingId
 	) {
 		meetingService.delete(actor, projectId, meetingId);
+	}
+
+	@PostMapping("/{meetingId}/action-items/{actionItemId}/task")
+	@ResponseStatus(HttpStatus.CREATED)
+	public ApiResponse<ConvertActionItemResponse> convertActionItem(
+		final AuditActor actor,
+		@PathVariable @Positive final Long projectId,
+		@PathVariable @Positive final Long meetingId,
+		@PathVariable @Positive final Long actionItemId,
+		@Valid @RequestBody final ConvertActionItemRequest request
+	) {
+		return ApiResponse.success(ConvertActionItemResponse.from(
+			meetingService.convertActionItem(actor, projectId, meetingId, actionItemId, request.toCommand())));
 	}
 }
