@@ -37,7 +37,8 @@ class AiGovernancePropertiesTest {
 	@DisplayName("external은 설정 가능한 기능을 외부 모델로 두고, 업무일지 요약과 지식 허브 질문 응답은 사내 모델로 고정한다")
 	void externalCoversConfigurableFeaturesOnly() {
 		for (final AiFeature feature : AiFeature.values()) {
-			final boolean fixedInternal = feature == AiFeature.WORKLOG_SUMMARY || feature == AiFeature.KB_ANSWER;
+			final boolean fixedInternal = feature == AiFeature.WORKLOG_SUMMARY || feature == AiFeature.KB_ANSWER
+				|| feature == AiFeature.NOTE_SUMMARY;
 			final AiModelScope expected = fixedInternal
 				? AiModelScope.INTERNAL
 				: AiModelScope.EXTERNAL;

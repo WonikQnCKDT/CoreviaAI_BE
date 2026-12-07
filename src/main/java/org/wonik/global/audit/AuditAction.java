@@ -57,6 +57,7 @@ public enum AuditAction {
 	AI_MEETING_SUMMARY_REQUESTED,
 	/** AI 지식 허브 질문 응답 요청(FR-KB-03). 질문 내용은 기록하지 않고 길이와 건수만 남긴다. 대상은 요청한 사용자. */
 	AI_KB_QA_REQUESTED,
+	AI_NOTE_SUMMARY_REQUESTED,
 	PERSONAL_TODO_DELETED,
 	CODE_CHANGED,
 	I18N_LABEL_CREATED,
