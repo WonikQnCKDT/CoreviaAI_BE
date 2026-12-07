@@ -6,5 +6,7 @@ public enum AiFeature {
 	/** 업무일지 요약(FR-PSN-04). 개인 업무일지라 사내 모델로 고정 */
 	WORKLOG_SUMMARY,
 	/** 회의록 정리(FR-DOC-02) */
-	MEETING_SUMMARY
+	MEETING_SUMMARY,
+	/** 지식 허브 질문 응답(FR-KB-03). 사내 문서를 다루므로 사내 모델로 고정 */
+	KB_ANSWER
 }

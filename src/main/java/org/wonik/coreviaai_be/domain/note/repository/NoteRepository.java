@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.wonik.coreviaai_be.domain.note.entity.Note;
 import org.wonik.coreviaai_be.domain.note.entity.type.NoteOwnerType;
+import org.wonik.coreviaai_be.domain.note.entity.type.NoteTag;
 
 public interface NoteRepository extends JpaRepository<Note, Long> {
 
@@ -43,4 +44,13 @@ public interface NoteRepository extends JpaRepository<Note, Long> {
 		@Param("cursorId") Long cursorId,
 		Pageable pageable
 	);
+
+	@Query("""
+		select distinct n from Note n join n.tags tag
+		where n.userId = :userId and n.ownerType = org.wonik.coreviaai_be.domain.note.entity.type.NoteOwnerType.PERSONAL
+		  and tag = :tag and (:cursorId is null or n.id < :cursorId)
+		order by n.id desc
+		""")
+	List<Note> findPageByTag(@Param("userId") Long userId, @Param("tag") NoteTag tag,
+		@Param("cursorId") Long cursorId, Pageable pageable);
 }
