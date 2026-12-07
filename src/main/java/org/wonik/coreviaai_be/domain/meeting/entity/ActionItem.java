@@ -8,6 +8,8 @@ import org.hibernate.type.SqlTypes;
 import org.wonik.coreviaai_be.domain.meeting.entity.type.ActionItemStatus;
 import org.wonik.coreviaai_be.domain.meeting.entity.type.MeetingItemSource;
 import org.wonik.global.common.entity.BaseTimeEntity;
+import org.wonik.global.common.exception.CustomException;
+import org.wonik.global.common.exception.ErrorCode;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -82,6 +84,22 @@ public class ActionItem extends BaseTimeEntity {
 		item.status = ActionItemStatus.OPEN;
 		item.source = MeetingItemSource.MANUAL;
 		return item;
+	}
+
+	/** 업무로 전환할 수 있는 상태인지. 이미 전환했거나 전환할 수 없는 항목이면 409다. */
+	public void requireConvertible() {
+		if (status != ActionItemStatus.OPEN) {
+			throw new CustomException(ErrorCode.ACTION_ITEM_NOT_CONVERTIBLE);
+		}
+	}
+
+	/** PM 승인과 함께 업무로 연결한다(FR-DOC-03). 연결된 항목은 회의록 수정·삭제에서 보호된다. */
+	public void convertToTask(final Long taskId, final Long approverId, final Instant approvedAt) {
+		requireConvertible();
+		this.status = ActionItemStatus.CONVERTED;
+		this.taskId = taskId;
+		this.approvedBy = approverId;
+		this.approvedAt = approvedAt;
 	}
 
 	/**
