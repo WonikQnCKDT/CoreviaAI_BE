@@ -34,6 +34,7 @@ public interface NoteRepository extends JpaRepository<Note, Long> {
 		select n from Note n
 		where n.userId = :userId
 		  and n.ownerType = org.wonik.coreviaai_be.domain.note.entity.type.NoteOwnerType.PERSONAL
+		  and not exists (select f.id from NoteFolder f where f.id = n.folderId and f.projectId is not null)
 		  and (:folderId is null or n.folderId = :folderId)
 		  and (:cursorId is null or n.id < :cursorId)
 		order by n.id desc
@@ -48,6 +49,7 @@ public interface NoteRepository extends JpaRepository<Note, Long> {
 	@Query("""
 		select distinct n from Note n join n.tags tag
 		where n.userId = :userId and n.ownerType = org.wonik.coreviaai_be.domain.note.entity.type.NoteOwnerType.PERSONAL
+		  and not exists (select f.id from NoteFolder f where f.id = n.folderId and f.projectId is not null)
 		  and tag = :tag and (:cursorId is null or n.id < :cursorId)
 		order by n.id desc
 		""")

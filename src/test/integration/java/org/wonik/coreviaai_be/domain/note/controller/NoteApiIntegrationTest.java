@@ -54,12 +54,13 @@ class NoteApiIntegrationTest extends ProjectApiTestSupport {
 		assertThat(folders.valueStream().map(folder -> folder.get("name").asString()).toList())
 			.contains("구매 발주 시스템 구축", "업무일지", "회의록", "주간보고서");
 
-		final JsonNode created = createdResponse(postJson(PROJECT_NOTES, developerCookie,
+		final JsonNode created = createdResponse(postJson("/api/projects/" + projectId + "/project-notes", developerCookie,
 			body("folderId", worklogFolderId, "title", "프로젝트 업무일지", "content", "- 공유 내용")));
-		final long noteId = created.get("id").asLong();
-		assertThat(created.get("folderId").asLong()).isEqualTo(worklogFolderId);
-		assertThat(readResponse(getAs(developerCookie, PROJECT_NOTES, projectId)).valueStream()
-			.map(note -> note.get("id").asLong()).toList()).contains(noteId);
+		final long noteId = created.asLong();
+		final JsonNode projectNotes = readResponse(getAs(developerCookie, PROJECT_NOTES, projectId));
+		final JsonNode savedProjectNote = projectNotes.valueStream()
+			.filter(note -> note.get("id").asLong() == noteId).findFirst().orElseThrow();
+		assertThat(savedProjectNote.get("folderId").asLong()).isEqualTo(worklogFolderId);
 		assertThat(readResponse(getAs(developerCookie, NOTES)).get("items").valueStream()
 			.map(note -> note.get("id").asLong()).toList()).doesNotContain(noteId);
 		// 기존 GET /api/projects/{id}/notes는 노트 ID 호환 응답을 유지한다.
