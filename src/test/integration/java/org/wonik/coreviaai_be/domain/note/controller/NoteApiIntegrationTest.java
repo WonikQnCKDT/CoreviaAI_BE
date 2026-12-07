@@ -16,6 +16,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.ResultActions;
+import org.wonik.coreviaai_be.domain.note.entity.NoteFolder;
+import org.wonik.coreviaai_be.domain.note.repository.NoteFolderRepository;
 import org.wonik.coreviaai_be.domain.project.controller.ProjectApiTestSupport;
 import org.wonik.coreviaai_be.domain.schedule.entity.PersonalEvent;
 import org.wonik.coreviaai_be.domain.schedule.repository.PersonalEventRepository;
@@ -38,6 +40,9 @@ class NoteApiIntegrationTest extends ProjectApiTestSupport {
 	@Autowired
 	private PersonalEventRepository personalEventRepository;
 
+	@Autowired
+	private NoteFolderRepository noteFolderRepository;
+
 	@Test
 	@DisplayName("노트 기능이 켜진 프로젝트는 기본 폴더를 만들고, 프로젝트 노트는 개인 목록과 분리한다")
 	void projectNotesUseProjectFoldersAndStayOutOfPersonalList() throws Exception {
@@ -46,7 +51,12 @@ class NoteApiIntegrationTest extends ProjectApiTestSupport {
 		final long projectId = createProject(createBody);
 		final Cookie developerCookie = loginAs(developer);
 
-		final JsonNode folders = readResponse(getAs(developerCookie, PROJECT_NOTE_FOLDERS, projectId));
+		JsonNode folders = readResponse(getAs(developerCookie, PROJECT_NOTE_FOLDERS, projectId));
+		assertThat(folders).hasSize(4);
+		final List<NoteFolder> existingFolders = noteFolderRepository.findAllByProjectIdOrderBySortOrderAscIdAsc(projectId);
+		existingFolders.stream().filter(folder -> folder.getParentId() != null).forEach(noteFolderRepository::delete);
+		existingFolders.stream().filter(folder -> folder.getParentId() == null).forEach(noteFolderRepository::delete);
+		folders = readResponse(getAs(developerCookie, PROJECT_NOTE_FOLDERS, projectId));
 		assertThat(folders).hasSize(4);
 		final long worklogFolderId = folders.valueStream()
 			.filter(folder -> "업무일지".equals(folder.get("name").asString()))
