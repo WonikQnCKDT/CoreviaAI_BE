@@ -18,7 +18,7 @@ public enum ProjectFeature {
 	DELIVERABLE(true, true),
 	ISSUE(true, false),
 	FILE(true, false),
-	/** 프로젝트 노트(FR-PSN-05, M). 목록 API는 여기서 막고, 본문 편집은 이후 이슈가 채운다. */
+	/** 프로젝트 노트(FR-PSN-05, M). 폴더·노트 API와 액터별 작성 권한으로 접근을 제어한다. */
 	NOTE(true, false),
 	/** 캘린더(S). Git과 같이 MVP에서는 고를 수 없다. */
 	CALENDAR(false, false),

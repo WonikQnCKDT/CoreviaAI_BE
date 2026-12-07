@@ -1,0 +1,165 @@
+package org.wonik.coreviaai_be.domain.assistant.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import java.util.List;
+import java.util.function.Consumer;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.wonik.aiserver.llm.AiFeature;
+import org.wonik.aiserver.llm.LlmClient;
+import org.wonik.coreviaai_be.domain.assistant.policy.AssistantRouter;
+import org.wonik.coreviaai_be.domain.assistant.service.result.AssistantResult;
+import org.wonik.coreviaai_be.domain.kb.service.KbQaService;
+import org.wonik.coreviaai_be.domain.kb.service.result.KbEvidence;
+import org.wonik.coreviaai_be.domain.kb.service.result.KbQaResult;
+import org.wonik.coreviaai_be.domain.note.entity.Note;
+import org.wonik.coreviaai_be.domain.note.service.NoteService;
+import org.wonik.coreviaai_be.domain.note.service.result.NoteView;
+import org.wonik.global.audit.AuditActor;
+import org.wonik.global.audit.AuditLogger;
+import org.wonik.global.common.exception.CustomException;
+import org.wonik.global.common.exception.ErrorCode;
+
+class AssistantServiceTest {
+
+	private static final AuditActor ACTOR = new AuditActor(12L, null);
+	private static final Long NOTE_ID = 77L;
+	private static final KbEvidence RELEASE = new KbEvidence(12L, 3, "릴리스 규칙", "정기 배포는 목요일이다.", 2);
+
+	private final AssistantRouter router = new AssistantRouter();
+	private final NoteService noteService = mock(NoteService.class);
+	private final LlmClient llmClient = mock(LlmClient.class);
+	private final KbQaService kbQaService = mock(KbQaService.class);
+	private final AuditLogger auditLogger = mock(AuditLogger.class);
+	private final TransactionTemplate transactionTemplate = mock(TransactionTemplate.class);
+	private final AssistantService service = new AssistantService(router, noteService, llmClient, kbQaService,
+		auditLogger, transactionTemplate);
+
+	@BeforeEach
+	void runTransactionCallbackImmediately() {
+		doAnswer(call -> {
+			call.<Consumer<TransactionStatus>>getArgument(0).accept(null);
+			return null;
+		}).when(transactionTemplate).executeWithoutResult(any());
+	}
+
+	@Test
+	void 요약_요청은_열람_가능한_현재_노트만_사내_모델로_요약한다() {
+		final Note note = noteWith("출장 경비 정산 절차를 적은 노트", "1. 영수증 제출 2. 결재");
+		when(noteService.getNote(12L, NOTE_ID)).thenReturn(new NoteView(note, false));
+		when(llmClient.chat(eq(AiFeature.NOTE_SUMMARY), anyString(), contains("영수증 제출"))).thenReturn("영수증을 내고 결재를 받는다.");
+
+		final AssistantResult result = service.ask(ACTOR, "현재 노트 요약해줘", NOTE_ID);
+
+		assertThat(result.mode()).isEqualTo(AssistantResult.Mode.SUMMARY);
+		assertThat(result.found()).isTrue();
+		assertThat(result.answer()).isEqualTo("영수증을 내고 결재를 받는다.");
+		assertThat(result.aiGenerated()).isTrue();
+		verifyNoInteractions(kbQaService);
+	}
+
+	@Test
+	void 열람_권한이_없는_노트는_AI에_보내지_않는다() {
+		when(noteService.getNote(12L, NOTE_ID)).thenThrow(new CustomException(ErrorCode.NOTE_NOT_FOUND));
+
+		assertThatThrownBy(() -> service.ask(ACTOR, "요약해줘", NOTE_ID))
+			.isInstanceOf(CustomException.class)
+			.extracting(ex -> ((CustomException) ex).getErrorCode())
+			.isEqualTo(ErrorCode.NOTE_NOT_FOUND);
+		verifyNoInteractions(llmClient, kbQaService);
+	}
+
+	@Test
+	void 노트가_없으면_요약_요청도_지식_허브로_보낸다() {
+		when(kbQaService.ask(ACTOR, "요약해줘")).thenReturn(KbQaResult.noEvidence());
+
+		final AssistantResult result = service.ask(ACTOR, "요약해줘", null);
+
+		verify(kbQaService).ask(ACTOR, "요약해줘");
+		verifyNoInteractions(noteService, llmClient);
+		assertThat(result.mode()).isEqualTo(AssistantResult.Mode.NO_EVIDENCE);
+	}
+
+	@Test
+	void 요약이_아닌_질문은_현재_노트가_있어도_지식_허브에서_찾는다() {
+		when(kbQaService.ask(ACTOR, "배포 일정은 언제야?")).thenReturn(KbQaResult.answered("목요일입니다.", List.of(RELEASE)));
+
+		final AssistantResult result = service.ask(ACTOR, "배포 일정은 언제야?", NOTE_ID);
+
+		assertThat(result.mode()).isEqualTo(AssistantResult.Mode.KB_ANSWER);
+		assertThat(result.sources()).containsExactly(RELEASE);
+		verifyNoInteractions(noteService, llmClient);
+	}
+
+	@Test
+	void 지식_허브에_근거가_없으면_추측_답변_없이_NO_EVIDENCE다() {
+		when(kbQaService.ask(ACTOR, "정보보안 지침")).thenReturn(KbQaResult.noEvidence());
+
+		final AssistantResult result = service.ask(ACTOR, "정보보안 지침", null);
+
+		assertThat(result.mode()).isEqualTo(AssistantResult.Mode.NO_EVIDENCE);
+		assertThat(result.found()).isFalse();
+		assertThat(result.aiGenerated()).isFalse();
+	}
+
+	@Test
+	void 빈_노트는_AI를_부르지_않는다() {
+		when(noteService.getNote(12L, NOTE_ID)).thenReturn(new NoteView(noteWith("제목", "   "), false));
+
+		final AssistantResult result = service.ask(ACTOR, "요약해줘", NOTE_ID);
+
+		assertThat(result.mode()).isEqualTo(AssistantResult.Mode.NO_EVIDENCE);
+		verifyNoInteractions(llmClient);
+	}
+
+	@Test
+	void AI가_빈_답을_주면_생성_실패로_처리한다() {
+		when(noteService.getNote(12L, NOTE_ID)).thenReturn(new NoteView(noteWith("제목", "본문"), false));
+		when(llmClient.chat(eq(AiFeature.NOTE_SUMMARY), anyString(), anyString())).thenReturn("  ");
+
+		assertThatThrownBy(() -> service.ask(ACTOR, "요약해줘", NOTE_ID))
+			.isInstanceOf(CustomException.class)
+			.extracting(ex -> ((CustomException) ex).getErrorCode())
+			.isEqualTo(ErrorCode.AI_GENERATION_FAILED);
+	}
+
+	@Test
+	void 긴_노트는_최대_글자_수까지만_AI에_보낸다() {
+		final String longBody = "가".repeat(AssistantService.MAX_NOTE_CHARS + 500);
+		when(noteService.getNote(12L, NOTE_ID)).thenReturn(new NoteView(noteWith("제목", longBody), false));
+		when(llmClient.chat(eq(AiFeature.NOTE_SUMMARY), anyString(), anyString())).thenReturn("요약");
+
+		service.ask(ACTOR, "요약해줘", NOTE_ID);
+
+		final ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+		verify(llmClient).chat(eq(AiFeature.NOTE_SUMMARY), anyString(), prompt.capture());
+		assertThat(prompt.getValue()).doesNotContain("가".repeat(AssistantService.MAX_NOTE_CHARS + 1));
+	}
+
+	@Test
+	void 로그인_사용자가_없으면_거부한다() {
+		assertThatThrownBy(() -> service.ask(null, "요약해줘", NOTE_ID))
+			.isInstanceOf(CustomException.class)
+			.extracting(ex -> ((CustomException) ex).getErrorCode())
+			.isEqualTo(ErrorCode.UNAUTHORIZED);
+	}
+
+	private static Note noteWith(final String title, final String content) {
+		return Note.of(12L, null, title, content);
+	}
+}

@@ -5,6 +5,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
@@ -14,6 +16,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.ResultActions;
+import org.wonik.coreviaai_be.domain.note.entity.NoteFolder;
+import org.wonik.coreviaai_be.domain.note.repository.NoteFolderRepository;
 import org.wonik.coreviaai_be.domain.project.controller.ProjectApiTestSupport;
 import org.wonik.coreviaai_be.domain.schedule.entity.PersonalEvent;
 import org.wonik.coreviaai_be.domain.schedule.repository.PersonalEventRepository;
@@ -30,9 +34,49 @@ class NoteApiIntegrationTest extends ProjectApiTestSupport {
 
 	private static final String FOLDERS = "/api/me/note-folders";
 	private static final String NOTES = "/api/me/notes";
+	private static final String PROJECT_NOTE_FOLDERS = "/api/projects/{id}/note-folders";
+	private static final String PROJECT_NOTES = "/api/projects/{id}/project-notes";
 
 	@Autowired
 	private PersonalEventRepository personalEventRepository;
+
+	@Autowired
+	private NoteFolderRepository noteFolderRepository;
+
+	@Test
+	@DisplayName("노트 기능이 켜진 프로젝트는 기본 폴더를 만들고, 프로젝트 노트는 개인 목록과 분리한다")
+	void projectNotesUseProjectFoldersAndStayOutOfPersonalList() throws Exception {
+		final Map<String, Object> createBody = new HashMap<>(validCreateBody("NOTE-1"));
+		createBody.put("features", List.of("WBS", "KANBAN", "DELIVERABLE", "NOTE"));
+		final long projectId = createProject(createBody);
+		final Cookie developerCookie = loginAs(developer);
+
+		JsonNode folders = readResponse(getAs(developerCookie, PROJECT_NOTE_FOLDERS, projectId));
+		assertThat(folders).hasSize(4);
+		final List<NoteFolder> existingFolders = noteFolderRepository.findAllByProjectIdOrderBySortOrderAscIdAsc(projectId);
+		existingFolders.stream().filter(folder -> folder.getParentId() != null).forEach(noteFolderRepository::delete);
+		existingFolders.stream().filter(folder -> folder.getParentId() == null).forEach(noteFolderRepository::delete);
+		folders = readResponse(getAs(developerCookie, PROJECT_NOTE_FOLDERS, projectId));
+		assertThat(folders).hasSize(4);
+		final long worklogFolderId = folders.valueStream()
+			.filter(folder -> "업무일지".equals(folder.get("name").asString()))
+			.findFirst().orElseThrow().get("id").asLong();
+		assertThat(folders.valueStream().map(folder -> folder.get("name").asString()).toList())
+			.contains("구매 발주 시스템 구축", "업무일지", "회의록", "주간보고서");
+
+		final JsonNode created = createdResponse(postJson("/api/projects/" + projectId + "/project-notes", developerCookie,
+			body("folderId", worklogFolderId, "title", "프로젝트 업무일지", "content", "- 공유 내용")));
+		final long noteId = created.asLong();
+		final JsonNode projectNotes = readResponse(getAs(developerCookie, PROJECT_NOTES, projectId));
+		final JsonNode savedProjectNote = projectNotes.valueStream()
+			.filter(note -> note.get("id").asLong() == noteId).findFirst().orElseThrow();
+		assertThat(savedProjectNote.get("folderId").asLong()).isEqualTo(worklogFolderId);
+		assertThat(readResponse(getAs(developerCookie, NOTES)).get("items").valueStream()
+			.map(note -> note.get("id").asLong()).toList()).doesNotContain(noteId);
+		// 기존 GET /api/projects/{id}/notes는 노트 ID 호환 응답을 유지한다.
+		assertThat(readResponse(getAs(developerCookie, "/api/projects/{id}/notes", projectId))
+			.valueStream().map(JsonNode::asLong).toList()).contains(noteId);
+	}
 
 	@Test
 	@DisplayName("노트는 수신함에 만들어지고, 폴더 간 이동·수정·Markdown 내보내기가 된다")

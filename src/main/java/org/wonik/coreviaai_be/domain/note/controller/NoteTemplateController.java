@@ -20,6 +20,7 @@ import org.wonik.coreviaai_be.domain.note.dto.response.NoteResponse;
 import org.wonik.coreviaai_be.domain.note.dto.response.NoteTemplatePreviewResponse;
 import org.wonik.coreviaai_be.domain.note.dto.response.NoteTemplateResponse;
 import org.wonik.coreviaai_be.domain.note.entity.type.NoteTemplateScope;
+import org.wonik.coreviaai_be.domain.note.entity.type.NoteTag;
 import org.wonik.coreviaai_be.domain.note.service.NoteTemplateService;
 import org.wonik.global.common.pagination.CursorPage;
 import org.wonik.global.common.pagination.CursorPageRequest;
@@ -44,11 +45,12 @@ public class NoteTemplateController {
 	public ApiResponse<CursorPage<NoteTemplateResponse>> list(@AuthenticationPrincipal final LoginUser viewer,
 		@RequestParam final NoteTemplateScope scope,
 		@RequestParam(required = false) @Positive final Long projectId,
+		@RequestParam(required = false) final NoteTag tag,
 		@RequestParam(required = false) final String cursor,
 		@RequestParam(defaultValue = "" + CursorPageRequest.DEFAULT_SIZE)
 		@Min(1) @Max(CursorPageRequest.MAX_SIZE) final int size) {
 		final CursorPageRequest page = CursorPageRequest.of(cursor, size);
-		return ApiResponse.success(templateService.list(viewer.userId(), scope, projectId, page)
+		return ApiResponse.success(templateService.list(viewer.userId(), scope, projectId, tag, page)
 			.map(NoteTemplateResponse::from));
 	}
 
@@ -100,6 +102,6 @@ public class NoteTemplateController {
 	public ApiResponse<NoteResponse> createNote(@AuthenticationPrincipal final LoginUser viewer,
 		@PathVariable @Positive final Long templateId, @Valid @RequestBody final ApplyNoteTemplateRequest request) {
 		return ApiResponse.success(NoteResponse.from(templateService.createNoteFromTemplate(
-			viewer.userId(), templateId, request.folderId(), request.title(), request.worklogFields())));
+			viewer.userId(), templateId, request.folderId(), request.title(), request.worklogFields(), request.content())));
 	}
 }

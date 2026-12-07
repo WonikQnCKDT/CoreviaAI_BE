@@ -26,6 +26,9 @@ public class NoteFolder extends BaseTimeEntity {
 	@Column(name = "user_id", nullable = false, updatable = false)
 	private Long userId;
 
+	@Column(name = "project_id", updatable = false)
+	private Long projectId;
+
 	@Column(name = "parent_id")
 	private Long parentId;
 
@@ -38,9 +41,10 @@ public class NoteFolder extends BaseTimeEntity {
 	@Column(name = "is_default", nullable = false, updatable = false)
 	private boolean defaultFolder;
 
-	private NoteFolder(final Long userId, final Long parentId, final String name, final int sortOrder,
+	private NoteFolder(final Long userId, final Long projectId, final Long parentId, final String name, final int sortOrder,
 		final boolean defaultFolder) {
 		this.userId = userId;
+		this.projectId = projectId;
 		this.parentId = parentId;
 		this.name = name;
 		this.sortOrder = sortOrder;
@@ -49,7 +53,12 @@ public class NoteFolder extends BaseTimeEntity {
 
 	public static NoteFolder of(final Long userId, final Long parentId, final String name, final int sortOrder,
 		final boolean defaultFolder) {
-		return new NoteFolder(userId, parentId, name, sortOrder, defaultFolder);
+		return new NoteFolder(userId, null, parentId, name, sortOrder, defaultFolder);
+	}
+
+	public static NoteFolder project(final Long createdBy, final Long projectId, final Long parentId,
+		final String name, final int sortOrder, final boolean defaultFolder) {
+		return new NoteFolder(createdBy, projectId, parentId, name, sortOrder, defaultFolder);
 	}
 
 	public void rename(final String newName) {

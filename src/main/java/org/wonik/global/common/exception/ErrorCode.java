@@ -133,6 +133,7 @@ public enum ErrorCode {
 	BOARD_COLUMN_NOT_FOUND(404, "보드 컬럼을 찾을 수 없습니다"),
 	PROJECT_PHASE_NOT_FOUND(404, "프로젝트 단계를 찾을 수 없습니다"),
 	MEETING_NOT_FOUND(404, "회의록을 찾을 수 없습니다"),
+	ACTION_ITEM_NOT_FOUND(404, "액션아이템을 찾을 수 없습니다"),
 	ACCOUNT_REQUEST_NOT_FOUND(404, "계정 신청을 찾을 수 없습니다"),
 	NOTIFICATION_NOT_FOUND(404, "알림을 찾을 수 없습니다"),
 
@@ -155,6 +156,7 @@ public enum ErrorCode {
 	PROJECT_PHASE_REQUIRED_BY_FEATURE(409, "산출물·게이트 기능에는 프로젝트 단계가 하나 이상 필요합니다"),
 	MEETING_ITEMS_PROTECTED(409, "연결된 회의록 항목은 이 기능에서 수정하거나 삭제할 수 없습니다"),
 	MEETING_REQUEST_CONFLICT(409, "같은 요청 ID로 다른 회의록을 등록할 수 없습니다"),
+	ACTION_ITEM_NOT_CONVERTIBLE(409, "이미 업무로 전환했거나 업무로 전환할 수 없는 액션아이템입니다"),
 	MEETING_REQUEST_DELETED(409, "삭제한 회의록의 등록 요청입니다. 새 요청 ID를 사용해 주세요"),
 	ALREADY_PROJECT_MEMBER(409, "이미 프로젝트 멤버인 사용자입니다"),
 	GATE_APPROVER_NOT_REMOVABLE(409, "게이트 승인 액터의 마지막 보유자는 제외하거나 액터를 해제할 수 없습니다. 승인 액터를 먼저 변경해 주세요"),
