@@ -144,12 +144,19 @@ public class NoteTemplateService {
 	@Transactional
 	public Note createNoteFromTemplate(final Long userId, final Long templateId, final Long folderId,
 		final String title, final NoteTemplateWorklogFields worklogFields) {
+		return createNoteFromTemplate(userId, templateId, folderId, title, worklogFields, null);
+	}
+
+	@Transactional
+	public Note createNoteFromTemplate(final Long userId, final Long templateId, final Long folderId,
+		final String title, final NoteTemplateWorklogFields worklogFields, final String contentOverride) {
 		final NoteTemplate template = get(userId, templateId);
 		final String noteTitle = title == null ? template.getName() : title;
 		final String rendered = NoteTemplateRenderer.render(template.getContent(), placeholders(noteTitle, template, worklogFields));
+		final String noteContent = contentOverride == null ? rendered : contentOverride;
 		final boolean worklog = template.hasTag(NoteTag.WORKLOG);
 		final Long targetFolder = worklog ? noteService.ensureWorklogFolder(userId) : folderId;
-		return noteService.createNote(userId, targetFolder, noteTitle, rendered, template.getTags());
+		return noteService.createNote(userId, targetFolder, noteTitle, noteContent, template.getTags());
 	}
 
 	@Transactional
