@@ -8,5 +8,7 @@ public enum AiFeature {
 	/** 회의록 정리(FR-DOC-02) */
 	MEETING_SUMMARY,
 	/** 지식 허브 질문 응답(FR-KB-03). 사내 문서를 다루므로 사내 모델로 고정 */
-	KB_ANSWER
+	KB_ANSWER,
+	/** 노트 요약(개인 노트 본문, 사내 모델 고정) */
+	NOTE_SUMMARY
 }
