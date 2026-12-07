@@ -23,6 +23,7 @@ import org.wonik.coreviaai_be.domain.note.dto.request.UpdateNoteRequest;
 import org.wonik.coreviaai_be.domain.note.dto.response.NoteResponse;
 import org.wonik.coreviaai_be.domain.note.dto.response.NoteSummaryResponse;
 import org.wonik.coreviaai_be.domain.note.service.NoteService;
+import org.wonik.coreviaai_be.domain.note.entity.type.NoteTag;
 import org.wonik.coreviaai_be.domain.note.service.result.NoteExportResult;
 import org.wonik.global.common.pagination.CursorPage;
 import org.wonik.global.common.pagination.CursorPageRequest;
@@ -48,11 +49,12 @@ public class NoteController {
 	@GetMapping
 	public ApiResponse<CursorPage<NoteSummaryResponse>> list(@AuthenticationPrincipal final LoginUser viewer,
 		@RequestParam(required = false) final Long folderId,
+		@RequestParam(required = false) final NoteTag tag,
 		@RequestParam(required = false) final String cursor,
 		@RequestParam(defaultValue = "" + CursorPageRequest.DEFAULT_SIZE)
 		@Min(1) @Max(CursorPageRequest.MAX_SIZE) final int size) {
 		final CursorPageRequest page = CursorPageRequest.of(cursor, size);
-		return ApiResponse.success(noteService.listNotes(viewer.userId(), folderId, page)
+		return ApiResponse.success(noteService.listNotes(viewer.userId(), folderId, tag, page)
 			.map(NoteSummaryResponse::from));
 	}
 
@@ -74,7 +76,7 @@ public class NoteController {
 	public ApiResponse<NoteResponse> update(@AuthenticationPrincipal final LoginUser viewer,
 		@PathVariable @Positive final Long noteId, @Valid @RequestBody final UpdateNoteRequest request) {
 		return ApiResponse.success(NoteResponse.from(noteService.updateNote(
-			viewer.userId(), noteId, request.title(), request.content(), request.folderId())));
+			viewer.userId(), noteId, request.title(), request.content(), request.folderId(), request.tags())));
 	}
 
 	@DeleteMapping("/{noteId}")

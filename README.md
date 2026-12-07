@@ -24,6 +24,7 @@
   - FR-TSK-01 업무 CRUD (Jira SCRUM-109): 업무 = WBS 작업·하위작업. 업무 상세 조회, 유형(TASK·DEFECT)·우선순위(HIGH·MEDIUM·LOW)·완료 조건 수정(낙관적 잠금, WBS 등록 때 선택 입력 가능), 변경 이력(`task_histories`: 등록·배정·해제·일정·상세·이동·삭제, 업무별 시간순 커서 조회). 등록·담당자 배정·기간·삭제는 FR-WBS-01 API를 그대로 쓴다. 담당자 TODO와 개인 통합 일정은 `assignee_user_id` 원본을 조회하므로 배정·재배정·기간·상태 변경이 복제 없이 즉시 반영
   - FR-PRJ-04 멤버·역할 관리 (Jira SCRUM-106): 멤버 초대·역할 변경·제외(PM만), 복수 PM(역할 변경으로 추가·해제, 최소 1명), 멤버 이력, PM 재지정(활성 PM이 없을 때 시스템 관리자). 담당 업무 수는 완료 여부와 관계없이 해당 프로젝트의 담당 업무·하위 업무를 집계하며, 미완료 담당 업무가 있으면 멤버를 제외할 수 없다.
   - FR-AIR-01 일정 지연 감지 (Jira SCRUM-127): 매일 UTC cron으로 규칙 기반 계산(LLM 미사용). 마감 경과(`OVERDUE`), 진척률이 기간 경과율보다 낮음(`PROGRESS_BEHIND`), 선행 지연 전파(`PREDECESSOR_DELAY`), 마일스톤 지연·예상(`MILESTONE_AT_RISK`)을 `risk_analysis_runs`·`risk_detections`에 저장. AI 진척률 추정은 미사용. 조회 API·점수·알림·병목·편중은 후속
+  - FR-KB-03 AI KB 질문 응답 (Jira SCRUM-143): 질문을 받아 질문자가 볼 수 있는 지식 허브의 승인된 버전에서 근거 문서(최대 5건)를 찾고, aiserver가 그 문서만으로 답(3~6문장)을 만들어 근거 문서 링크 정보와 함께 돌려준다. 근거가 없으면 AI를 부르지 않고 '관련 문서 없음'으로 답한다. AI 호출은 28초까지만 기다린다(NFR-03). 지식사전·게시글·허브에 등록하지 않은 회의록 검색과 질문·답 저장은 후속
 - 기술 stack: Java 17, Spring Boot 4.1.2 (Web MVC, Security, Data JPA, Data Redis, Validation, Flyway), jjwt 0.13, PostgreSQL, Redis 7.4
 
 ## 2. 개발 환경
@@ -114,6 +115,10 @@ org.wonik
 │  │  ├─ api                         업무 모듈에 공개하는 계약: WbsDraftGenerator + 요청·응답 record(AiWbs*, 02. AI 생성 API 형태)
 │  │  ├─ service                     LlmWbsDraftGenerator: 질문(WbsPromptBuilder) → LLM 호출 → 답 읽기 → 공수 반올림 → 결과 검사를 순서대로 실행(읽기·반올림·검사 규칙은 policy)
 │  │  └─ policy                      WBS 초안 규칙: WbsDraftResponseParser(답 읽기), WbsDraftResultNormalizer(공수 반올림), WbsDraftResultValidator(결과 검사)
+│  ├─ domain/kb
+│  │  ├─ api                         업무 모듈에 공개하는 계약: KbAnswerGenerator + 요청·응답 record(AiKbAnswerRequest·AiKbDocument·AiKbAnswerResult)
+│  │  ├─ service                     LlmKbAnswerGenerator: 질문(KbPromptBuilder) → LLM 호출(KB_ANSWER, 28초 제한) → 답 읽기·검사를 순서대로 실행
+│  │  └─ policy                      KbAnswerResponseParser(답 읽기·검사: 형식 오류·빈 답·요청에 없는 문서 번호·길이 초과는 502)
 │  └─ domain/meeting
 │     ├─ api                         업무 모듈에 공개하는 계약: MeetingSummaryGenerator + 요청·응답 record(AiMeeting*)
 │     ├─ service                     LlmMeetingSummaryGenerator: 질문(MeetingPromptBuilder) → LLM 호출(MEETING_SUMMARY) → 답 읽기 → 결과 정리 → 결과 검사를 순서대로 실행(읽기·정리·검사 규칙은 policy)
@@ -146,6 +151,11 @@ org.wonik
 │  │  │  ├─ command                  서비스 입력 (요청 DTO와 분리)
 │  │  │  └─ result                   서비스 결과 (응답 DTO는 컨트롤러에서 변환)
 │  │  └─ dto                         request / response
+│  ├─ domain/kb                      지식 허브 질문 응답 (FR-KB-03, SCRUM-143)
+│  │  ├─ controller                  KbQaController(POST /api/kb/qa)
+│  │  ├─ service                     KbQaService(근거 찾기 → AI 호출 → 근거 연결 → 감사 로그), KbEvidenceFinder(지식 허브 승인 버전에서 근거 문서 5건 이내 선택)
+│  │  ├─ policy                      KbKeywordExtractor(질문에서 검색 단어 추출)
+│  │  └─ dto                         request / response (service/result는 서비스 결과)
 │  └─ security                       CoreviaSecurityConfig
 └─ global/                           공통. authserver·coreviaai_be를 import하지 않는다
    ├─ user                           User(users): 사람·조직 정보(소속 부서·직무 포함). authserver·업무 모듈이 함께 사용
@@ -252,6 +262,7 @@ org.wonik
 | DELETE | `/api/projects/{projectId}/wbs/milestones/{milestoneId}` | PM | 삭제(연결 정보 함께 삭제, 작업은 남음). 감사 로그 `MILESTONE_DELETED` |
 | POST | `/api/projects/{projectId}/wbs/ai-draft` | PM | AI WBS 초안 생성(저장 없음). 응답에 초안과 1회용 `draftToken`(1시간) |
 | POST | `/api/projects/{projectId}/wbs/ai-draft/apply` | PM | PM이 승인·수정한 항목과 각 작업의 `phaseId`를 WBS에 반영. 생략 시 첫 단계, 다른 프로젝트 단계면 400. 응답은 tempId → 정식 ID |
+| POST | `/api/kb/qa` | 로그인 사용자 | 지식 허브 질문 응답(AI). `{question}`(필수, 500자 이하) → `{found, answer, aiGenerated, sources[{registrationId, versionNo, title}]}`. 질문자가 볼 수 있는 승인된 허브 버전만 근거로 쓰고, 근거가 없으면 AI를 부르지 않고 `found=false`·`answer="관련 문서 없음"`. 응답은 저장하지 않음, 감사 로그 `AI_KB_QA_REQUESTED` |
 
 ### 인증 방식 (세션 + JWT)
 
@@ -398,6 +409,23 @@ org.wonik
 - 공수 반올림: 업무 모듈 반영 규칙(인일, 0.1 이상·소수 첫째 자리)에 맞추려고 AI가 준 공수를 소수 첫째 자리로 반올림(HALF_UP)한 뒤 검사한다. 0.04처럼 반올림하면 0.1 미만이 되는 값은 검사에서 거부한다. 이 단계는 팀 규칙이 아니라 안전장치이며, 실제 LLM이 항상 규칙을 지키거나 업무 모듈이 알아서 처리하면 없앨 수 있다.
 - 결과 검사: 단계(`phaseId`)가 요청의 기존 단계에 있는지, `tempId` 존재·길이·중복, 이름·설명 길이, 공수 ≥ 0.1, 기간(시작 ≤ 종료, 프로젝트 기간은 있는 쪽만), 선후행(작업끼리만·자기 참조·순환 없음), 마일스톤 날짜·연결 작업, 개수 상한(작업 200·하위작업 작업당 50·마일스톤 50), `feasibility.status` 값, 빈 초안을 본다. 업무 모듈 반영 검증(`WbsDraftValidator`)과 별개로, AI 답을 PM에게 보여 주기 전에 걸러 낸다.
 
+### AI KB 질문 응답 규칙 (FR-KB-03, SCRUM-143)
+
+- 흐름: FE → `coreviaai_be`(`KbQaController` → `KbQaService`) → `aiserver` 계약 `KbAnswerGenerator`(같은 프로세스 호출). 근거 문서 찾기·권한·감사 로그는 업무 모듈이, LLM 호출은 aiserver(`LlmKbAnswerGenerator`)만 한다. LLM 연결 정보(`AI_LLM_BASE_URL`·`AI_LLM_MODEL`)가 없으면 503 `AI_NOT_READY`를 돌려준다.
+- 범위(이번 구현): **지식 허브의 승인된 버전만** 근거로 쓴다. 승인 전·해제된 버전과 이미지·첨부 본문은 쓰지 않는다. 지식사전·게시글·허브에 등록하지 않은 회의록은 BE에 해당 기능이 없거나 허브에 없어 포함하지 않았고, 포함 범위는 팀(PM) 확인 대기다.
+- 권한: `KnowledgeHubBrowseService`가 질문자의 열람 권한과 '승인된 버전만 공개' 규칙으로 문서를 걸러 준다. AI에는 그렇게 걸러진 문서만 보낸다(권한 판단을 AI에 맡기지 않는다).
+- 근거 찾기: 질문에서 핵심 단어를 최대 5개 뽑고(`KbKeywordExtractor`: 질문 말·한 글자 단어·끝의 조사 제거), 단어마다 허브를 검색해(단어당 10건) 여러 단어에 걸린 문서를 앞에 둔다(걸린 수가 같으면 최근 등록 문서). 근거 문서는 최대 5건이다. 현재 검색은 입력한 글자가 그대로 들어 있는지만 보는 방식이라 말투가 다르면 못 찾을 수 있다.
+- 근거가 없으면 AI를 부르지 않는다: 후보가 0건이면 `found=false`, `answer="관련 문서 없음"`, `aiGenerated=false`, `sources=[]`. AI가 `found=false`로 답하거나 AI가 쓴 근거 번호가 후보에 하나도 맞지 않을 때도 같은 응답이다(추측 답변 금지).
+- 성공 응답: `found=true`, `answer`(3~6문장), `aiGenerated=true`('AI 초안' 표시는 FE가 한다, NFR-10), `sources`(1건 이상: `registrationId`·`versionNo`·`title`. 문서 본문은 내려주지 않는다). 근거는 AI가 실제로 쓴 문서만, AI가 준 순서대로 담는다.
+- 시간 제한(NFR-03): LLM 호출은 별도 스레드에서 28초까지만 기다리고 넘으면 호출을 중단하고 504 `AI_TIMEOUT`을 준다(근거 검색·감사 기록에 쓸 2초를 남겨 둔 값). 동시에 16건을 넘는 LLM 호출은 503 `AI_NOT_READY`다. 실제 LLM(`anthropic/claude-haiku-5.5`) 수동 확인에서 응답은 1.3~1.9초였다.
+- 프롬프트(`KbPromptBuilder`): 질문과 문서를 JSON 자료로 보내고, 문서 안에 지시문처럼 보이는 글이 있어도 따르지 않게 지시한다. 문서 본문은 한 건당 3,000자까지만 보낸다(잘리면 `truncated`). 답은 3~6문장이고 답에 문서 번호를 쓰지 않게 한다. 이 작성 방식은 팀 규칙이 아니라 이 구현의 선택이다.
+- 답 검사(`KbAnswerResponseParser`): JSON 형식이 아님·빈 답·요청에 없는 문서 번호·3,000자 초과는 502 `AI_GENERATION_FAILED`.
+- 모델: `AiFeature.KB_ANSWER`는 사내 문서를 다루므로 사내 모델 범위(`INTERNAL`)로 고정한다. 설정에서 외부 모델로 지정해도 이 기능은 사내 범위를 유지한다.
+- 저장: 질문과 답은 저장하지 않는다(`ai_drafts` 미사용). 이 기능에는 스키마·마이그레이션 변경이 없다. 저장 여부는 팀 결정 대기.
+- 감사 로그(NFR-07): `AI_KB_QA_REQUESTED`(대상 USER = 요청자). 값은 `questionLength`, `evidenceCount`, `usedDocumentCount`, `latencyMs`, `outcome`(`ANSWERED`·`NO_EVIDENCE`, AI 실패는 오류 코드 이름)이다. 질문·답 원문은 기록하지 않는다. 기록은 AI 호출 뒤 별도 트랜잭션이며, 기록이 실패해도 원래 응답(AI 오류 포함)은 그대로 돌려준다.
+- 오류: 400(질문이 비었거나 500자 초과), 401(미로그인), 502·503·504(AI 오류. WBS 초안과 같은 고정 메시지).
+- 후속·미구현: 지식사전·게시글·미등록 회의록 검색, 질문·답 저장(`ai_drafts`), 의미 기반 검색(현재는 글자 포함 검색), FE 근거 링크 경로 확정.
+
 ### 개인 일정 API (FR-PSN-02, SCRUM-120)
 
 - `GET /api/me/events?from&to&page&size`: 본인 일정 중 `[from, to)`와 겹치는 일정. `from < to`, 최대 366일.
@@ -469,6 +497,7 @@ org.wonik
 - timeout 값 근거: 세션 조회는 모든 요청 경로에 있어 NFR-01(2초 응답)을 넘기지 않도록 2초로 정했다. Redis의 overall deadline은 아직 따로 두지 않았다(미정).
 - LLM timeout 값 근거: WBS 초안은 출력이 길어 응답이 1분을 넘을 수 있어 read 120초, 재시도를 포함한 전체 180초로 정했다. 요구사항 NFR-03(30초 목표)과 맞지 않으므로 실제 호출(`gpt-6.2-sol`, 작업 8개 이내 제한 입력 1회)에서 약 32초가 걸려 작은 입력에서도 30초를 넘었다. 팀이 목표 또는 값을 조정해야 한다(미정). 재시도는 같은 요청을 다시 보내도 부수효과가 없는 조건(연결 오류·일시 오류 상태)에서만 한다.
 - LLM timeout 알려진 한계: JDK `HttpClient`의 요청 시간 제한은 응답 본문을 천천히 받는 중에는 전체 제한을 보장하지 못할 수 있다. 문제가 되면 `sendAsync`와 `orTimeout`으로 바꾼다.
+- KB 질문 응답(SCRUM-143)은 위 LLM 값과 별개로 `LlmKbAnswerGenerator`가 LLM 호출을 28초까지만 기다린다(NFR-03 30초). 넘으면 호출을 중단하고 504 `AI_TIMEOUT`이다. WBS 초안과 회의록 정리에는 적용하지 않았다.
 - test 대체: `InMemoryAuthSessionStore`·`InMemoryWbsDraftTokenStore`(src/test/integration), AI 호출은 통합 테스트에서 `WbsDraftAiClient`를 `@MockitoBean`으로 대체, H2. LLM 호출 부품은 로컬 가짜 HTTP 서버로, 생성기는 가짜 `LlmClient`로 단위 테스트하며 실제 LLM 서버가 필요 없다.
 
 ## 9. 오류 처리와 관측성
@@ -521,6 +550,10 @@ org.wonik
 - integration(FR-ADM-06): `AdminLabelApiIntegrationTest`(관리자 전용 404·401, 등록·정규화·감사 로그, 중복 409·형식 400·경계값 100/500자, 수정·언어별 이력, 같은 값 재전송, 옛 version 409, 키 변경·삭제 불가, 커서·키/문구 검색·와일드카드 이스케이프, 누락 필터·잘못된 필터), `LabelApiIntegrationTest`(로그인 없이 조회, 언어 결정 순서, 누락 한국어 대체, 수정 즉시 반영, 비밀번호 변경 강제 세션 허용, 위조 쿠키, Vary 헤더), `LabelSeedConsistencyTest`(코드 라벨 키 1:1·시드 번역)
 - unit(FR-ADM-09·NFR-06): `SensitiveValueMaskerTest`(패턴별 마스킹·키 이름 유지, 가릴 것 없는 문장·스택 프레임·고객사·공정 문구 무변경, 숫자 경계, 여러 Caused by, 20만 자 악의적 입력 5초 제한), `ErrorLogTest`(요청 정보·원인 스택, null 값, 가린 뒤 자르기·2000자 경계, 원인 단계·프레임 제한·순환), `AdminErrorLogServicePrefixPatternTest`
 - integration(FR-ADM-09): `AdminErrorLogApiIntegrationTest`(관리자 전용 404·401, 미처리 예외 500 공통 응답·내부 정보 미노출·요청 정보·마스킹·쿼리/헤더 미저장, checked 예외, 업무 롤백과 기록 분리, 업무 예외·입력 오류·권한·매핑 없는 경로·415 미기록, 최신순 커서·목록 스택 제외·상세·404, 기간·유형·경로 필터와 경계·400), `ErrorLogRecordFailureTest`(기록 실패 시 같은 500). 예외는 테스트 전용 `support.ErrorTriggerTestController`(/api/test-errors)로 일으킨다
+- unit(FR-KB-03, aiserver): `KbPromptBuilderTest`(고정 시스템 지시의 핵심 규칙, 질문·문서 JSON 구성, 3,000자 잘림·`truncated`, 질문·문서 없음 거부), `KbAnswerResponseParserTest`(문서 번호와 답 읽기, JSON 앞뒤 글·코드 블록 무시, 번호 형식·중복 정리, 답 없음 처리, 규칙을 어긴 답 502), `LlmKbAnswerGeneratorTest`(`KB_ANSWER`로 호출해 답 읽기, 답 없음, 요청에 없는 문서 번호 502, LLM 오류 그대로 전달, 문서 없으면 LLM 미호출, 제한 시간 초과 504, 제한 시간 값 검증), `AiGovernancePropertiesTest`(`KB_ANSWER`는 외부 모델 설정이어도 사내 범위 유지)
+- unit(FR-KB-03): `KbKeywordExtractorTest`(조사·질문 말 제거, 영문 소문자, 최대 5개, 너무 짧아지는 조사는 유지·중복 제거), `KbEvidenceFinderTest`(여러 단어에 걸린 문서 우선, 5건 제한·같으면 최근 문서, 핵심 단어가 없으면 검색 안 함, 질문자 권한으로 검색), `KbQaRequestTest`(질문 필수·500자 경계, `toString`에 질문 미노출), `KbQaResultTest`(근거 없는 답·빈 답 거부), `KbQaResponseTest`(근거는 링크 정보만), `KbQaServiceTest`(근거 없음이면 AI 미호출, AI가 쓴 문서만 순서대로 근거로 연결, 후보에 없는 번호·답 없음은 '관련 문서 없음', 감사 로그에 질문 원문 미기록, AI 실패 기록 후 원래 오류 전달, 감사 기록이 실패해도 원래 오류 전달)
+- integration(FR-KB-03): `KbQaApiIntegrationTest`(승인된 허브 문서로 답·근거·`aiGenerated`, 근거가 없으면 AI 미호출, 승인 전·해제된 문서 미사용, AI 실패 응답과 감사 로그, 빈 질문·긴 질문 400, 미로그인 401)
+- 수동(FR-KB-03): `LlmKbAnswerGeneratorLiveTest`(실제 LLM: 답 있음·답 없음·문서 속 섞인 지시문 무시, 응답 30초 이내 확인. `AI_LLM_API_KEY`가 없으면 건너뛴다)
 - 미검증: 같은 사용자 동시 초대·같은 코드 동시 생성의 유니크 제약 경쟁은 DB 제약으로 막지만 자동 테스트는 없다. H2로 검증하므로 PostgreSQL 고유 동작(잠금 대기 시간 등)은 운영 DB에서 확인이 필요하다.
 - 테스트 공통(`src/test/integration`): `support.ApiIntegrationTestSupport`(로그인·요청·오류 검증), `support.DatabaseCleaner`(테스트 클래스 간 공유 H2를 FK 역순으로 비움. 테이블을 추가하면 여기도 추가)
 - 미검증: `RedisAuthSessionStore`·`RedisWbsDraftTokenStore`는 실제 Redis가 필요해 자동 테스트가 없다(Testcontainers 도입 시 추가). aiserver의 실제 LLM 연결은 수동 테스트 `LlmWbsDraftGeneratorLiveTest`로 1회 확인했다(`AI_LLM_API_KEY`가 없으면 건너뛰고, 자동 테스트는 가짜 LLM 응답만 쓴다). 기간 없는 프로젝트·긴 요구사항 같은 다양한 입력의 안정성과 프롬프트·시간 제한 조정은 남아 있다.

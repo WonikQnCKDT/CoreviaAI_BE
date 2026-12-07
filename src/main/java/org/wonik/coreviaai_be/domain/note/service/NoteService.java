@@ -14,6 +14,7 @@ import org.wonik.coreviaai_be.domain.note.entity.NoteFolder;
 import org.wonik.coreviaai_be.domain.note.entity.NoteLink;
 import org.wonik.coreviaai_be.domain.note.entity.type.NoteShareType;
 import org.wonik.coreviaai_be.domain.note.entity.type.NoteLinkTargetType;
+import org.wonik.coreviaai_be.domain.note.entity.type.NoteTag;
 import org.wonik.coreviaai_be.domain.note.repository.NoteFolderRepository;
 import org.wonik.coreviaai_be.domain.note.repository.NoteLinkRepository;
 import org.wonik.coreviaai_be.domain.note.repository.NoteRepository;
@@ -143,11 +144,17 @@ public class NoteService {
 
 	@Transactional(readOnly = true)
 	public CursorPage<Note> listNotes(final Long userId, final Long folderId, final CursorPageRequest page) {
+		return listNotes(userId, folderId, null, page);
+	}
+
+	@Transactional(readOnly = true)
+	public CursorPage<Note> listNotes(final Long userId, final Long folderId, final NoteTag tag, final CursorPageRequest page) {
 		if (folderId != null) {
 			requireFolder(userId, folderId);
 		}
 		return CursorPage.of(
-			noteRepository.findPage(userId, folderId, page.cursorId(), page.fetchPageable()),
+			tag == null ? noteRepository.findPage(userId, folderId, page.cursorId(), page.fetchPageable())
+				: noteRepository.findPageByTag(userId, tag, page.cursorId(), page.fetchPageable()),
 			page.size(),
 			Note::getId
 		);
@@ -156,10 +163,23 @@ public class NoteService {
 	/** 노트 생성. 폴더를 지정하지 않으면 수신함에 둔다. */
 	@Transactional
 	public Note createNote(final Long userId, final Long folderId, final String title, final String content) {
+		return createNote(userId, folderId, title, content, java.util.Set.of());
+	}
+
+	@Transactional
+	public Note createNote(final Long userId, final Long folderId, final String title, final String content,
+		final java.util.Set<NoteTag> tags) {
 		final Long targetFolderId = folderId == null
 			? ensureInbox(userId).getId()
 			: requireFolder(userId, folderId).getId();
-		return noteRepository.save(Note.of(userId, targetFolderId, normalizeTitle(title), content));
+		return noteRepository.save(Note.of(userId, targetFolderId, normalizeTitle(title), content, tags));
+	}
+
+	@Transactional
+	public Long ensureWorklogFolder(final Long userId) {
+		return folderRepository.findFirstByUserIdAndNameOrderByIdAsc(userId, "업무일지")
+			.orElseGet(() -> folderRepository.save(NoteFolder.of(userId, null, "업무일지",
+				(int) folderRepository.countByUserIdAndParentId(userId, null), false))).getId();
 	}
 
 	/** 노트 조회. 소유자와 공유받은 사람이 읽을 수 있고, 공유받은 사람에게는 readOnly를 표시한다. */
@@ -175,6 +195,12 @@ public class NoteService {
 	@Transactional
 	public Note updateNote(final Long userId, final Long noteId, final String title, final String content,
 		final Long folderId) {
+		return updateNote(userId, noteId, title, content, folderId, null);
+	}
+
+	@Transactional
+	public Note updateNote(final Long userId, final Long noteId, final String title, final String content,
+		final Long folderId, final java.util.Set<NoteTag> tags) {
 		final Note note = requireWritableNote(userId, noteId);
 		final String previousTitle = note.getTitle();
 		final String previousContent = note.getContent();
@@ -191,6 +217,7 @@ public class NoteService {
 					.orElseThrow(() -> new CustomException(ErrorCode.NOTE_FOLDER_NOT_FOUND));
 			note.moveTo(target.getId());
 		}
+		if (tags != null) note.setTags(tags);
 		if (!Objects.equals(previousTitle, note.getTitle()) || !Objects.equals(previousContent, note.getContent())) {
 			knowledgeHubRegistrationService.markChanged(noteId);
 		}

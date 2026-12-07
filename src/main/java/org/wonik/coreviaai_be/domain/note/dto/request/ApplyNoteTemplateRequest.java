@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Size;
 public record ApplyNoteTemplateRequest(
 	@Positive Long folderId,
 	@Size(max = 200) String title,
+	@Size(max = 50000) String content,
 	@Valid NoteTemplateWorklogFields worklogFields
 ) {
 }
