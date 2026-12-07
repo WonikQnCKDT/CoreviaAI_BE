@@ -18,6 +18,10 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
 
 	boolean existsByCode(String code);
 
+	/** 시스템 관리자가 외부 계정 허용 범위를 구성할 때 사용할 프로젝트 식별자 목록이다. */
+	@Query("select p from Project p where (:cursorId is null or p.id < :cursorId) order by p.id desc")
+	List<Project> findPageForAdminOptions(@Param("cursorId") Long cursorId, Pageable pageable);
+
 	/** 관리자 PM 재지정(FR-PRJ-04)은 프로젝트 코드로 대상을 찾는다. code는 대문자로 정규화된 값이어야 한다. */
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select p from Project p where p.code = :code")
