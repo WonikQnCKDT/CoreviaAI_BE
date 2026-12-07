@@ -35,7 +35,7 @@ import lombok.RequiredArgsConstructor;
 
 /** 프로젝트 노트(FR-PSN-05). 프로젝트 범위 가시성은 ProjectAccessPolicy와 NoteAccessPolicy에서 매번 판정한다. */
 @RestController
-@RequestMapping("/api/projects/{projectId}/notes")
+@RequestMapping("/api/projects/{projectId}/project-notes")
 @RequiredArgsConstructor
 public class ProjectNoteController {
 
