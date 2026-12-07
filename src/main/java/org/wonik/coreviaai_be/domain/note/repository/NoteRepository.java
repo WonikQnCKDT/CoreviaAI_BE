@@ -18,12 +18,23 @@ public interface NoteRepository extends JpaRepository<Note, Long> {
 	List<Note> findAllByOwnerTypeOrderByIdDesc(NoteOwnerType ownerType);
 
 	long countByUserIdAndFolderId(Long userId, Long folderId);
+	@Query("""
+		select n from Note n
+		where n.id in (
+		  select s.noteId from NoteShare s
+		  where s.shareType = org.wonik.coreviaai_be.domain.note.entity.type.NoteShareType.PROJECT
+		    and s.targetId = :projectId
+		)
+		order by n.updatedAt desc
+		""")
+	List<Note> findProjectNotes(@Param("projectId") Long projectId);
 
 	/** 노트 목록(커서, id 내림차순). folderId가 null이면 전체, 아니면 그 폴더만. 호출자가 size + 1개를 요청한다. */
 	@Query("""
 		select n from Note n
 		where n.userId = :userId
 		  and n.ownerType = org.wonik.coreviaai_be.domain.note.entity.type.NoteOwnerType.PERSONAL
+		  and not exists (select f.id from NoteFolder f where f.id = n.folderId and f.projectId is not null)
 		  and (:folderId is null or n.folderId = :folderId)
 		  and (:cursorId is null or n.id < :cursorId)
 		order by n.id desc
@@ -38,6 +49,7 @@ public interface NoteRepository extends JpaRepository<Note, Long> {
 	@Query("""
 		select distinct n from Note n join n.tags tag
 		where n.userId = :userId and n.ownerType = org.wonik.coreviaai_be.domain.note.entity.type.NoteOwnerType.PERSONAL
+		  and not exists (select f.id from NoteFolder f where f.id = n.folderId and f.projectId is not null)
 		  and tag = :tag and (:cursorId is null or n.id < :cursorId)
 		order by n.id desc
 		""")

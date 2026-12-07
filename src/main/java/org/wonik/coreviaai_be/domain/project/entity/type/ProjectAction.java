@@ -28,7 +28,8 @@ public enum ProjectAction {
 	DELIVERABLE_SUBMIT(ProjectFeature.DELIVERABLE, false, false),
 	DELIVERABLE_REVIEW(ProjectFeature.DELIVERABLE, false, false),
 	ISSUE_EDIT(ProjectFeature.ISSUE, false, false),
-	FILE_UPLOAD(ProjectFeature.FILE, false, false);
+	FILE_UPLOAD(ProjectFeature.FILE, false, false),
+	NOTE_EDIT(ProjectFeature.NOTE, true, false);
 
 	private final ProjectFeature feature;
 	private final boolean pmRequired;
