@@ -102,6 +102,6 @@ public class NoteTemplateController {
 	public ApiResponse<NoteResponse> createNote(@AuthenticationPrincipal final LoginUser viewer,
 		@PathVariable @Positive final Long templateId, @Valid @RequestBody final ApplyNoteTemplateRequest request) {
 		return ApiResponse.success(NoteResponse.from(templateService.createNoteFromTemplate(
-			viewer.userId(), templateId, request.folderId(), request.title(), request.worklogFields())));
+			viewer.userId(), templateId, request.folderId(), request.title(), request.worklogFields(), request.content())));
 	}
 }
