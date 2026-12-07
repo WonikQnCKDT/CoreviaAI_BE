@@ -4,7 +4,6 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.wonik.coreviaai_be.domain.project.entity.type.DepartmentType;
 import org.wonik.coreviaai_be.domain.project.entity.type.Methodology;
-import org.wonik.coreviaai_be.domain.project.entity.type.ProjectTemplate;
 import org.wonik.global.common.entity.BaseTimeEntity;
 
 import jakarta.persistence.Column;
@@ -34,10 +33,8 @@ public class ProjectTemplateDefinition extends BaseTimeEntity {
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
 
-	@Enumerated(EnumType.STRING)
-	@JdbcTypeCode(SqlTypes.VARCHAR)
 	@Column(name = "template_key", nullable = false, unique = true, length = 50)
-	private ProjectTemplate templateKey;
+	private String templateKey;
 
 	@Column(name = "name", nullable = false, length = 100)
 	private String name;
@@ -53,7 +50,7 @@ public class ProjectTemplateDefinition extends BaseTimeEntity {
 	private DepartmentType departmentType;
 
 	/** JSON 텍스트. JSON 타입 매핑은 값을 한 번 더 감싸므로 문자열로 읽고 서버가 파싱한다. */
-	@Column(name = "default_config", nullable = false, length = 4000)
+	@Column(name = "default_config", nullable = false, length = 20000)
 	private String defaultConfig;
 
 	@Column(name = "status", nullable = false, length = 20)
@@ -62,6 +59,24 @@ public class ProjectTemplateDefinition extends BaseTimeEntity {
 	@Version
 	@Column(name = "version", nullable = false)
 	private long version;
+
+	public static ProjectTemplateDefinition create(
+		final String templateKey,
+		final String name,
+		final Methodology methodology,
+		final DepartmentType departmentType,
+		final String defaultConfig,
+		final String status
+	) {
+		final ProjectTemplateDefinition template = new ProjectTemplateDefinition();
+		template.templateKey = templateKey;
+		template.name = name;
+		template.methodology = methodology;
+		template.departmentType = departmentType;
+		template.defaultConfig = defaultConfig;
+		template.status = status;
+		return template;
+	}
 
 	public void replaceDefaults(
 		final String name,

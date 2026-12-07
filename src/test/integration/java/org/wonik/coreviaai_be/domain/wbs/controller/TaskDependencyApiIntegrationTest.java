@@ -102,7 +102,7 @@ class TaskDependencyApiIntegrationTest extends ProjectApiTestSupport {
 		expectError(putJson(developerCookie, body("predecessorTaskIds", List.of(predecessor)), PREDECESSORS,
 			projectId, other), ErrorCode.WBS_TASK_ASSIGNEE_ONLY);
 		expectError(putJson(loginAs(businessOwner), body("predecessorTaskIds", List.of(predecessor)), PREDECESSORS,
-			projectId, own), ErrorCode.WBS_TASK_ASSIGNEE_ONLY);
+			projectId, own), ErrorCode.PROJECT_ACTION_FORBIDDEN);
 
 		for (final Cookie viewer : List.of(loginAs(businessOwner), loginAs(outsider), loginAs(itExecutive))) {
 			assertThat(ids(readResponse(getAs(viewer, PREDECESSORS, projectId, own)))).containsExactly(predecessor);
@@ -156,7 +156,8 @@ class TaskDependencyApiIntegrationTest extends ProjectApiTestSupport {
 		expectError(getAs(pm, PREDECESSORS, projectId, foreign), ErrorCode.WBS_TASK_NOT_FOUND);
 
 		final Map<String, Object> noWbs = validCreateBody("DEP-NOWBS");
-		noWbs.put("features", List.of("KANBAN"));
+		noWbs.put("features", List.of("BOARD"));
+		noWbs.put("gateApproverActor", null);
 		final long noWbsId = createProject(noWbs);
 		expectError(getAs(pm, PREDECESSORS, noWbsId, 999_999L), ErrorCode.FEATURE_DISABLED);
 	}

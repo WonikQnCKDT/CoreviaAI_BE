@@ -1,0 +1,292 @@
+package org.wonik.coreviaai_be.domain.note.service;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.wonik.coreviaai_be.domain.knowledge.service.KnowledgeHubRegistrationService;
+import org.wonik.coreviaai_be.domain.note.entity.Note;
+import org.wonik.coreviaai_be.domain.note.entity.NoteFolder;
+import org.wonik.coreviaai_be.domain.note.entity.NoteLink;
+import org.wonik.coreviaai_be.domain.note.entity.type.NoteLinkTargetType;
+import org.wonik.coreviaai_be.domain.note.repository.NoteFolderRepository;
+import org.wonik.coreviaai_be.domain.note.repository.NoteLinkRepository;
+import org.wonik.coreviaai_be.domain.note.repository.NoteRepository;
+import org.wonik.coreviaai_be.domain.note.repository.NoteShareRepository;
+import org.wonik.coreviaai_be.domain.note.service.result.NoteExportResult;
+import org.wonik.coreviaai_be.domain.note.service.result.NoteView;
+import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
+import org.wonik.coreviaai_be.domain.schedule.repository.PersonalEventRepository;
+import org.wonik.coreviaai_be.domain.wbs.entity.Milestone;
+import org.wonik.coreviaai_be.domain.wbs.entity.WbsTask;
+import org.wonik.coreviaai_be.domain.wbs.repository.MilestoneRepository;
+import org.wonik.coreviaai_be.domain.wbs.repository.WbsTaskRepository;
+import org.wonik.global.common.exception.CustomException;
+import org.wonik.global.common.exception.ErrorCode;
+import org.wonik.global.common.pagination.CursorPage;
+import org.wonik.global.common.pagination.CursorPageRequest;
+
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 개인 노트 폴더·노트(FR-PSN-05). 읽기는 소유자와 공유받은 사람에게 열려 있고(NoteAccessPolicy),
+ * 수정·삭제·내보내기·링크·공유 관리는 소유자만 한다.
+ * 권한 없는 노트는 존재를 드러내지 않도록 404로 응답하고, 공유받은 사람이 쓰기를 시도한 경우만 403으로 응답한다.
+ */
+@Service
+@RequiredArgsConstructor
+public class NoteService {
+
+	static final String INBOX_NAME = "수신함";
+	private static final int MAX_NAME_LENGTH = 100;
+
+	private final NoteFolderRepository folderRepository;
+	private final NoteRepository noteRepository;
+	private final NoteLinkRepository noteLinkRepository;
+	private final NoteShareRepository noteShareRepository;
+	private final KnowledgeHubRegistrationService knowledgeHubRegistrationService;
+	private final PersonalEventRepository personalEventRepository;
+	private final WbsTaskRepository wbsTaskRepository;
+	private final MilestoneRepository milestoneRepository;
+	private final ProjectAccessPolicy accessPolicy;
+	private final NoteAccessPolicy noteAccessPolicy;
+	private final Clock clock;
+
+	/** 폴더 목록. 기본 폴더(수신함)가 없으면 이때 만든다. */
+	@Transactional
+	public List<NoteFolder> listFolders(final Long userId) {
+		ensureInbox(userId);
+		return folderRepository.findAllByUserIdOrderBySortOrderAscIdAsc(userId);
+	}
+
+	@Transactional
+	public NoteFolder createFolder(final Long userId, final Long parentId, final String name) {
+		if (parentId != null) {
+			requireFolder(userId, parentId);
+		}
+		final int sortOrder = (int) folderRepository.countByUserIdAndParentId(userId, parentId);
+		return folderRepository.save(NoteFolder.of(userId, parentId, normalizeFolderName(name), sortOrder, false));
+	}
+
+	@Transactional
+	public NoteFolder renameFolder(final Long userId, final Long folderId, final String name) {
+		final NoteFolder folder = requireFolder(userId, folderId);
+		folder.rename(normalizeFolderName(name));
+		return folder;
+	}
+
+	/**
+	 * 폴더를 다른 부모 아래로 옮긴다(parentId가 null이면 최상위). 기본 폴더는 옮길 수 없고,
+	 * 자기 자신이나 자기 하위 폴더 아래로는 옮길 수 없다. 옮긴 폴더는 새 부모의 마지막 순서가 된다.
+	 */
+	@Transactional
+	public NoteFolder moveFolder(final Long userId, final Long folderId, final Long parentId) {
+		final NoteFolder folder = requireFolder(userId, folderId);
+		if (folder.isDefaultFolder()) {
+			throw new CustomException(ErrorCode.NOTE_FOLDER_DEFAULT_MOVE_FORBIDDEN);
+		}
+		if (Objects.equals(folder.getParentId(), parentId)) {
+			return folder;
+		}
+		requireNoCycle(userId, folderId, parentId);
+		folder.moveTo(parentId, (int) folderRepository.countByUserIdAndParentId(userId, parentId));
+		return folder;
+	}
+
+	@Transactional
+	public void deleteFolder(final Long userId, final Long folderId) {
+		final NoteFolder folder = requireFolder(userId, folderId);
+		if (folder.isDefaultFolder()) {
+			throw new CustomException(ErrorCode.NOTE_FOLDER_DEFAULT_DELETE_FORBIDDEN);
+		}
+		if (folderRepository.countByUserIdAndParentId(userId, folderId) > 0
+			|| noteRepository.countByUserIdAndFolderId(userId, folderId) > 0) {
+			throw new CustomException(ErrorCode.NOTE_FOLDER_NOT_EMPTY);
+		}
+		folderRepository.delete(folder);
+	}
+
+	@Transactional(readOnly = true)
+	public CursorPage<Note> listNotes(final Long userId, final Long folderId, final CursorPageRequest page) {
+		if (folderId != null) {
+			requireFolder(userId, folderId);
+		}
+		return CursorPage.of(
+			noteRepository.findPage(userId, folderId, page.cursorId(), page.fetchPageable()),
+			page.size(),
+			Note::getId
+		);
+	}
+
+	/** 노트 생성. 폴더를 지정하지 않으면 수신함에 둔다. */
+	@Transactional
+	public Note createNote(final Long userId, final Long folderId, final String title, final String content) {
+		final Long targetFolderId = folderId == null
+			? ensureInbox(userId).getId()
+			: requireFolder(userId, folderId).getId();
+		return noteRepository.save(Note.of(userId, targetFolderId, normalizeTitle(title), content));
+	}
+
+	/** 노트 조회. 소유자와 공유받은 사람이 읽을 수 있고, 공유받은 사람에게는 readOnly를 표시한다. */
+	@Transactional(readOnly = true)
+	public NoteView getNote(final Long userId, final Long noteId) {
+		final Note note = noteRepository.findById(noteId)
+			.filter(candidate -> noteAccessPolicy.canRead(candidate, userId))
+			.orElseThrow(() -> new CustomException(ErrorCode.NOTE_NOT_FOUND));
+		return new NoteView(note, noteAccessPolicy.isReadOnlyFor(note, userId));
+	}
+
+	/** 노트 수정. null인 항목은 바꾸지 않는다(본문을 비우려면 빈 문자열을 보낸다). 소유자만 가능하다. */
+	@Transactional
+	public Note updateNote(final Long userId, final Long noteId, final String title, final String content,
+		final Long folderId) {
+		final Note note = requireWritableNote(userId, noteId);
+		final String previousTitle = note.getTitle();
+		final String previousContent = note.getContent();
+		if (title != null) {
+			note.rename(normalizeTitle(title));
+		}
+		if (content != null) {
+			note.changeContent(content);
+		}
+		if (folderId != null) {
+			note.moveTo(requireFolder(userId, folderId).getId());
+		}
+		if (!Objects.equals(previousTitle, note.getTitle()) || !Objects.equals(previousContent, note.getContent())) {
+			knowledgeHubRegistrationService.markChanged(noteId);
+		}
+		return note;
+	}
+
+	/** 노트 삭제. 연결과 공유 기록을 먼저 지운다. 소유자만 가능하다. */
+	@Transactional
+	public void deleteNote(final Long userId, final Long noteId) {
+		final Note note = requireWritableNote(userId, noteId);
+		knowledgeHubRegistrationService.unregisterNote(noteId);
+		noteLinkRepository.deleteAll(noteLinkRepository.findAllByNoteIdOrderByIdAsc(noteId));
+		noteShareRepository.deleteAll(noteShareRepository.findAllByNoteIdOrderByIdAsc(noteId));
+		noteRepository.delete(note);
+	}
+
+	@Transactional(readOnly = true)
+	public List<NoteLink> listLinks(final Long userId, final Long noteId) {
+		requireOwnedNote(userId, noteId);
+		return noteLinkRepository.findAllByNoteIdOrderByIdAsc(noteId);
+	}
+
+	/** 노트에 업무·개인 일정·마일스톤을 연결한다. 본인 노트에만 연결하고, 대상은 볼 수 있는 항목만 허용한다. */
+	@Transactional
+	public NoteLink addLink(final Long userId, final Long noteId, final NoteLinkTargetType targetType,
+		final Long targetId) {
+		requireOwnedNote(userId, noteId);
+		if (noteLinkRepository.existsByNoteIdAndTargetTypeAndTargetId(noteId, targetType, targetId)) {
+			throw new CustomException(ErrorCode.NOTE_LINK_DUPLICATED);
+		}
+		requireLinkableTarget(userId, targetType, targetId);
+		try {
+			return noteLinkRepository.saveAndFlush(NoteLink.of(noteId, targetType, targetId, Instant.now(clock)));
+		} catch (final DataIntegrityViolationException e) {
+			throw new CustomException(ErrorCode.NOTE_LINK_DUPLICATED, e);
+		}
+	}
+
+	@Transactional
+	public void removeLink(final Long userId, final Long noteId, final Long linkId) {
+		requireOwnedNote(userId, noteId);
+		final NoteLink link = noteLinkRepository.findByIdAndNoteId(linkId, noteId)
+			.orElseThrow(() -> new CustomException(ErrorCode.NOTE_LINK_NOT_FOUND));
+		noteLinkRepository.delete(link);
+	}
+
+	/** 대상이 없거나 볼 수 없으면 같은 404로 응답해 존재 여부를 드러내지 않는다. */
+	private void requireLinkableTarget(final Long userId, final NoteLinkTargetType targetType, final Long targetId) {
+		if (targetType == NoteLinkTargetType.PERSONAL_EVENT) {
+			personalEventRepository.findByIdAndUserId(targetId, userId)
+				.orElseThrow(() -> new CustomException(ErrorCode.NOTE_LINK_TARGET_NOT_FOUND));
+			return;
+		}
+		final Long projectId;
+		if (targetType == NoteLinkTargetType.TASK) {
+			projectId = wbsTaskRepository.findById(targetId).map(WbsTask::getProjectId)
+				.orElseThrow(() -> new CustomException(ErrorCode.NOTE_LINK_TARGET_NOT_FOUND));
+		} else {
+			projectId = milestoneRepository.findById(targetId).map(Milestone::getProjectId)
+				.orElseThrow(() -> new CustomException(ErrorCode.NOTE_LINK_TARGET_NOT_FOUND));
+		}
+		try {
+			accessPolicy.getVisibleProject(userId, projectId);
+		} catch (CustomException e) {
+			throw new CustomException(ErrorCode.NOTE_LINK_TARGET_NOT_FOUND);
+		}
+	}
+
+	/** 노트를 Markdown 파일로 내보낸다. 소유자만 가능하며 공유받은 사람은 읽기 전용이라 내보낼 수 없다. */
+	@Transactional(readOnly = true)
+	public NoteExportResult exportMarkdown(final Long userId, final Long noteId) {
+		final Note note = requireWritableNote(userId, noteId);
+		final String body = note.getContent() == null ? "" : note.getContent();
+		return new NoteExportResult(note.getTitle() + ".md", "# " + note.getTitle() + "\n\n" + body + "\n");
+	}
+
+	private void requireNoCycle(final Long userId, final Long folderId, final Long parentId) {
+		Long cursor = parentId;
+		while (cursor != null) {
+			if (cursor.equals(folderId)) {
+				throw new CustomException(ErrorCode.NOTE_FOLDER_CYCLE);
+			}
+			cursor = requireFolder(userId, cursor).getParentId();
+		}
+	}
+
+	private NoteFolder ensureInbox(final Long userId) {
+		return folderRepository.findFirstByUserIdAndDefaultFolderTrue(userId)
+			.orElseGet(() -> folderRepository.save(NoteFolder.of(userId, null, INBOX_NAME, 0, true)));
+	}
+
+	private NoteFolder requireFolder(final Long userId, final Long folderId) {
+		return folderRepository.findByIdAndUserId(folderId, userId)
+			.orElseThrow(() -> new CustomException(ErrorCode.NOTE_FOLDER_NOT_FOUND));
+	}
+
+	/** 소유자의 노트만 돌려준다. 그 밖에는 존재를 숨기려고 404다. */
+	private Note requireOwnedNote(final Long userId, final Long noteId) {
+		return noteRepository.findByIdAndUserId(noteId, userId)
+			.orElseThrow(() -> new CustomException(ErrorCode.NOTE_NOT_FOUND));
+	}
+
+	/**
+	 * 수정·삭제·내보내기용. 소유자면 통과하고, 공유받은 사람이면 읽기 전용이라 403을,
+	 * 아무 권한도 없으면 404를 준다. 공유받은 사람은 이미 노트를 알고 있으므로 403이 존재를 새로 알리지 않는다.
+	 */
+	private Note requireWritableNote(final Long userId, final Long noteId) {
+		final Note note = noteRepository.findById(noteId)
+			.orElseThrow(() -> new CustomException(ErrorCode.NOTE_NOT_FOUND));
+		if (noteAccessPolicy.isOwner(note, userId)) {
+			return note;
+		}
+		if (noteAccessPolicy.canRead(note, userId)) {
+			throw new CustomException(ErrorCode.NOTE_READ_ONLY);
+		}
+		throw new CustomException(ErrorCode.NOTE_NOT_FOUND);
+	}
+
+	private static String normalizeTitle(final String title) {
+		final String normalized = title == null ? "" : title.strip();
+		if (normalized.isEmpty()) {
+			throw new CustomException(ErrorCode.NOTE_TITLE_REQUIRED);
+		}
+		return normalized;
+	}
+
+	private static String normalizeFolderName(final String name) {
+		final String normalized = name == null ? "" : name.strip();
+		if (normalized.isEmpty() || normalized.length() > MAX_NAME_LENGTH) {
+			throw new CustomException(ErrorCode.NOTE_FOLDER_NAME_REQUIRED);
+		}
+		return normalized;
+	}
+}

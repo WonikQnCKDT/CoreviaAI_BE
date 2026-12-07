@@ -172,7 +172,7 @@ class PersonalTodoApiIntegrationTest extends ProjectApiTestSupport {
 		assertThat(items(cookie,false)).isEmpty();
 		jdbc.update("update wbs_tasks set assignee_user_id=? where id=?",developer.getId(),task.getId());
 		assertThat(items(cookie,false)).hasSize(1);
-		jdbc.update("delete from project_members where project_id=? and user_id=?",projectId,developer.getId());
+		jdbc.update("delete from project_member_actors where project_member_id in (select id from project_members where project_id=? and user_id=?)",projectId,developer.getId()); jdbc.update("delete from project_members where project_id=? and user_id=?",projectId,developer.getId());
 		assertThat(items(cookie,false)).isEmpty();
 	}
 
@@ -272,7 +272,7 @@ class PersonalTodoApiIntegrationTest extends ProjectApiTestSupport {
 		final Cookie cookie=loginAs(developer);
 		saveTask(projectId,developer.getId(),"First",TODAY);saveTask(projectId,developer.getId(),"Second",TODAY);
 		final String cursor=readResponse(getAs(cookie,URL+"?dueSoonDays=3&size=1")).get("nextCursor").asString();
-		jdbc.update("delete from project_members where project_id=? and user_id=?",projectId,developer.getId());
+		jdbc.update("delete from project_member_actors where project_member_id in (select id from project_members where project_id=? and user_id=?)",projectId,developer.getId()); jdbc.update("delete from project_members where project_id=? and user_id=?",projectId,developer.getId());
 		assertThat(readResponse(getAs(cookie,URL+"?dueSoonDays=3&cursor="+cursor)).get("items")).isEmpty();
 		jdbc.update("insert into project_members(project_id,user_id,actor,created_at,updated_at) values (?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",projectId,developer.getId(),"DEVELOPER");
 		jdbc.update("update users set system_role='SYSTEM_ADMIN' where id=?",developer.getId());

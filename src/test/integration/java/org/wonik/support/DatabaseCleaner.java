@@ -22,6 +22,15 @@ public class DatabaseCleaner {
 		jdbcTemplate.update("DELETE FROM meeting_decisions");
 		jdbcTemplate.update("DELETE FROM meeting_attendees");
 		jdbcTemplate.update("DELETE FROM meetings");
+		// 노트는 폴더와 사용자를 참조하므로 노트·하위 폴더·폴더 순서로 지운다.
+		// 지식 허브 등록은 버전 스냅샷을, 버전은 노트를 참조하므로 등록·버전·노트 순서로 지운다.
+		jdbcTemplate.update("DELETE FROM knowledge_hub_registrations");
+		jdbcTemplate.update("DELETE FROM note_versions");
+		jdbcTemplate.update("DELETE FROM note_links");
+		jdbcTemplate.update("DELETE FROM note_shares");
+		jdbcTemplate.update("DELETE FROM notes");
+		jdbcTemplate.update("DELETE FROM note_folders WHERE parent_id IS NOT NULL");
+		jdbcTemplate.update("DELETE FROM note_folders");
 		jdbcTemplate.update("DELETE FROM personal_todos");
 		jdbcTemplate.update("DELETE FROM personal_events");
 		jdbcTemplate.update("DELETE FROM worklog_tasks");
@@ -41,12 +50,20 @@ public class DatabaseCleaner {
 		jdbcTemplate.update("DELETE FROM board_columns");
 		jdbcTemplate.update("DELETE FROM project_setting_histories");
 		jdbcTemplate.update("DELETE FROM project_member_histories");
+		// 게이트 이력은 단계를 참조하므로 단계보다 먼저 지운다.
+		jdbcTemplate.update("DELETE FROM phase_gate_histories");
 		jdbcTemplate.update("DELETE FROM project_phases");
+		jdbcTemplate.update("DELETE FROM project_member_actors");
 		jdbcTemplate.update("DELETE FROM project_members");
 		jdbcTemplate.update("DELETE FROM project_actors");
 		jdbcTemplate.update("DELETE FROM project_departments");
 		jdbcTemplate.update("DELETE FROM project_features");
+		jdbcTemplate.update("DELETE FROM project_action_permissions");
+		jdbcTemplate.update("DELETE FROM files");
+		jdbcTemplate.update("DELETE FROM file_folders");
 		jdbcTemplate.update("DELETE FROM notifications");
+		// 노트 템플릿은 사용자·프로젝트를 참조하므로 그 전에 지운다. 시드 기본 템플릿(created_by NULL)은 남긴다.
+		jdbcTemplate.update("DELETE FROM note_templates WHERE created_by IS NOT NULL");
 		jdbcTemplate.update("DELETE FROM projects");
 		// project_templates는 V25 시드다. 테스트가 기본값을 바꾸면 그 테스트가 원래 값으로 되돌린다.
 		jdbcTemplate.update("DELETE FROM audit_logs");
@@ -54,6 +71,7 @@ public class DatabaseCleaner {
 		jdbcTemplate.update("DELETE FROM login_history");
 		jdbcTemplate.update("DELETE FROM local_credentials");
 		jdbcTemplate.update("DELETE FROM account_requests");
+		jdbcTemplate.update("DELETE FROM user_additional_roles");
 		jdbcTemplate.update("DELETE FROM users");
 		// 부서는 상위 참조를 먼저 끊고 지운다.
 		jdbcTemplate.update("UPDATE departments SET parent_id = NULL");

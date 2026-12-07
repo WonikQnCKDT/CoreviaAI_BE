@@ -241,4 +241,4 @@
             <mxPoint x="360" y="3108" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        </root></mxGraphModel></diagram></mxfile>
+        <mxCell id="kb_legacy_notice" parent="d_09" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacing=8;fontSize=13;fontStyle=1;fillColor=#FFF2CC;strokeColor=#D6B656;fontFamily=Noto Sans CJK KR;" value="과거 계획 — 독립 본문 저장은 현 요구사항과 불일치. 승인된 노트 버전 참조 방식으로 재설계 필요 (SCRUM-134·195). 현재 BE 미구현."><mxGeometry x="30" y="540" width="700" height="80" as="geometry" /></mxCell></root></mxGraphModel></diagram></mxfile>

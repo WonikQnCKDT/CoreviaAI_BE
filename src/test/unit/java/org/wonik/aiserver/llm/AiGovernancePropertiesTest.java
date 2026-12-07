@@ -1,0 +1,55 @@
+package org.wonik.aiserver.llm;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+class AiGovernancePropertiesTest {
+
+	@Test
+	@DisplayName("기능마다 설정한 범위를 따로 돌려준다")
+	void scopeIsSeparatedByFeature() {
+		final AiGovernanceProperties properties = new AiGovernanceProperties("model-x", "INTERNAL", "EXTERNAL");
+
+		assertThat(properties.scope(AiFeature.WBS_DRAFT)).isEqualTo(AiModelScope.INTERNAL);
+		assertThat(properties.scope(AiFeature.MEETING_SUMMARY)).isEqualTo(AiModelScope.EXTERNAL);
+	}
+
+	@Test
+	@DisplayName("회의록 범위가 비었거나 알 수 없는 값이면 사내 모델로 본다")
+	void blankOrUnknownMeetingScopeIsInternal() {
+		assertThat(new AiGovernanceProperties("", "INTERNAL", "").scope(AiFeature.MEETING_SUMMARY))
+			.isEqualTo(AiModelScope.INTERNAL);
+		assertThat(new AiGovernanceProperties("", "INTERNAL", "???").scope(AiFeature.MEETING_SUMMARY))
+			.isEqualTo(AiModelScope.INTERNAL);
+	}
+
+	@Test
+	@DisplayName("internalOnly는 모든 기능을 사내 모델로 둔다")
+	void internalOnlyCoversEveryFeature() {
+		for (final AiFeature feature : AiFeature.values()) {
+			assertThat(AiGovernanceProperties.internalOnly().scope(feature)).isEqualTo(AiModelScope.INTERNAL);
+		}
+	}
+
+	@Test
+	@DisplayName("external은 설정 가능한 기능을 외부 모델로 두고, 개인 업무일지 요약은 사내 모델로 고정한다")
+	void externalCoversConfigurableFeaturesOnly() {
+		for (final AiFeature feature : AiFeature.values()) {
+			final AiModelScope expected = feature == AiFeature.WORKLOG_SUMMARY
+				? AiModelScope.INTERNAL
+				: AiModelScope.EXTERNAL;
+			assertThat(AiGovernanceProperties.external("m").scope(feature)).isEqualTo(expected);
+		}
+	}
+
+	@Test
+	@DisplayName("업무일지 요약은 외부 모델 설정과 무관하게 사내 모델로 고정한다(개인 업무일지)")
+	void worklogSummaryStaysInternalEvenWhenExternal() {
+		assertThat(AiGovernanceProperties.external("m").scope(AiFeature.WORKLOG_SUMMARY))
+			.isEqualTo(AiModelScope.INTERNAL);
+		assertThat(new AiGovernanceProperties("m", "EXTERNAL", "EXTERNAL").scope(AiFeature.WORKLOG_SUMMARY))
+			.isEqualTo(AiModelScope.INTERNAL);
+	}
+}

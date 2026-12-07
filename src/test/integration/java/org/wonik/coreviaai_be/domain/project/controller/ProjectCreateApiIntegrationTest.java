@@ -38,6 +38,52 @@ class ProjectCreateApiIntegrationTest extends ProjectApiTestSupport {
 	private ProjectRepository projectRepository;
 
 	@Test
+	void rejectsUnknownTemplateEvenWithExplicitPhases() throws Exception {
+		final Map<String, Object> body = validCreateBody("BAD-TEMPLATE");
+		body.put("template", "UNKNOWN");
+		body.put("phases", List.of("Plan"));
+
+		expectError(create(loginAs(creator), body), ErrorCode.TEMPLATE_NOT_FOUND);
+		assertThat(projectRepository.count()).isZero();
+	}
+
+	@Test
+	void usesTemplateMethodologyWhenOmitted() throws Exception {
+		final Map<String, Object> body = validCreateBody("TEMPLATE-DEFAULT");
+		body.remove("methodology");
+		assertThat(readResponse(create(loginAs(creator), body)).get("methodology").asString())
+			.isEqualTo("WATERFALL");
+	}
+
+	@Test
+	void validatesAndPersistsPermissionOverridesAtCreation() throws Exception {
+		final Cookie cookie = loginAs(creator);
+		final Map<String, Object> invalid = validCreateBody("BAD-PERMISSION");
+		invalid.put("permissions", List.of(body("actor", "PM", "action", "PROJECT_SETTINGS", "scope", "NONE")));
+		expectError(create(cookie, invalid), ErrorCode.PM_REQUIRED_PERMISSION_LOCKED);
+
+		final Map<String, Object> body = validCreateBody("CUSTOM-PERMISSION");
+		body.put("gateApproverActor", "DEVELOPER");
+		body.put("permissions", List.of(body("actor", "DEVELOPER", "action", "DELIVERABLE_REVIEW", "scope", "ALL")));
+		final long id = readResponse(create(cookie, body)).get("id").asLong();
+		assertThat(phasesOf(cookie, id).get(0).get("gateApproverActor").asString()).isEqualTo("DEVELOPER");
+		assertThat(jdbcTemplate.queryForObject("select scope from project_action_permissions where project_id = ? and actor = ? and action_key = ?",
+			String.class, id, "DEVELOPER", "DELIVERABLE_REVIEW")).isEqualTo("ALL");
+		assertThat(auditLogs(AuditAction.PROJECT_CREATED)).singleElement()
+			.satisfies(log -> assertThat(log.getDetails()).contains("DELIVERABLE_REVIEW", "DEVELOPER"));
+	}
+
+	@Test
+	void itTemplateDoesNotCreateDefaultPhasesWithoutWbsOrGate() throws Exception {
+		final Map<String, Object> body = validCreateBody("NO-PHASES");
+		body.put("features", List.of("BOARD"));
+		body.remove("gateApproverActor");
+		final Cookie cookie = loginAs(creator);
+		final long id = readResponse(create(cookie, body)).get("id").asLong();
+		assertThat(phasesOf(cookie, id)).isEmpty();
+	}
+
+	@Test
 	@DisplayName("폭포수로 생성하면 생성자가 PM이 되고, 5단계·게이트가 만들어지며 승인자가 모든 게이트에 적용된다")
 	void createWaterfallProject() throws Exception {
 		final Cookie cookie = loginAs(creator);
@@ -75,8 +121,7 @@ class ProjectCreateApiIntegrationTest extends ProjectApiTestSupport {
 		assertThat(phases.valueStream().toList()).allSatisfy(phase -> {
 			assertThat(phase.get("status").asString()).isEqualTo("NOT_STARTED");
 			assertThat(phase.get("gateStatus").asString()).isEqualTo("PENDING");
-			assertThat(phase.get("gateApproverUserId").asLong()).isEqualTo(businessOwner.getId());
-			assertThat(phase.get("gateApproverName").asString()).isEqualTo(businessOwner.getName());
+			assertThat(phase.get("gateApproverActor").asString()).isEqualTo("BUSINESS_OWNER");
 		});
 
 		assertThat(auditLogs(AuditAction.PROJECT_CREATED)).singleElement().satisfies(log -> {
@@ -91,8 +136,9 @@ class ProjectCreateApiIntegrationTest extends ProjectApiTestSupport {
 	void membersAndApproverAreOptional() throws Exception {
 		final Map<String, Object> body = validCreateBody("ERP-1");
 		body.remove("members");
-		body.put("gateApproverUserId", null);
+		body.put("gateApproverActor", null);
 		body.put("actors", List.of("PM"));
+		body.put("features", List.of("WBS"));
 
 		final Cookie cookie = loginAs(creator);
 		final JsonNode project = readResponse(create(cookie, body));
@@ -102,7 +148,7 @@ class ProjectCreateApiIntegrationTest extends ProjectApiTestSupport {
 		assertThat(members.get(0).get("actor").asString()).isEqualTo("PM");
 		assertThat(phasesOf(cookie, project.get("id").asLong()).valueStream().toList())
 			.hasSize(5)
-			.allSatisfy(phase -> assertThat(phase.get("gateApproverUserId").isNull()).isTrue());
+			.allSatisfy(phase -> assertThat(phase.get("gateApproverActor").isNull()).isTrue());
 	}
 
 	@Test
@@ -125,8 +171,8 @@ class ProjectCreateApiIntegrationTest extends ProjectApiTestSupport {
 		final Map<String, Object> body = validCreateBody("CUS-3");
 		body.put("template", "EMPTY");
 		body.put("methodology", "NONE");
-		body.put("features", List.of("KANBAN", "MEETING", "FILE"));
-		body.put("gateApproverUserId", null);
+		body.put("features", List.of("MEETING", "FILE"));
+		body.put("gateApproverActor", null);
 		body.put("phases", List.of("분석"));
 
 		expectError(create(loginAs(creator), body), ErrorCode.EMPTY_TEMPLATE_PHASES_NOT_ALLOWED);
@@ -165,7 +211,7 @@ class ProjectCreateApiIntegrationTest extends ProjectApiTestSupport {
 	void requiredFieldsAndCodeFormat() throws Exception {
 		final Cookie cookie = loginAs(creator);
 		for (final String field : List.of(
-			"name", "code", "visibility", "template", "methodology", "departmentType", "actors", "features")) {
+			"name", "code", "visibility", "template", "departmentType", "actors", "features")) {
 			final Map<String, Object> body = validCreateBody("ERP-1");
 			body.put(field, null);
 			create(cookie, body).andExpect(status().isBadRequest()).andExpect(jsonPath("$.success").value(false));
@@ -227,8 +273,8 @@ class ProjectCreateApiIntegrationTest extends ProjectApiTestSupport {
 		final Map<String, Object> body = validCreateBody("OPS-1");
 		body.put("template", "EMPTY");
 		body.put("methodology", "NONE");
-		body.put("features", List.of("KANBAN", "MEETING", "FILE"));
-		body.put("gateApproverUserId", null);
+		body.put("features", List.of("MEETING", "FILE"));
+		body.put("gateApproverActor", null);
 
 		final JsonNode project = readResponse(create(cookie, body));
 
@@ -245,13 +291,13 @@ class ProjectCreateApiIntegrationTest extends ProjectApiTestSupport {
 		final Map<String, Object> approver = validCreateBody("OPS-1");
 		approver.put("methodology", "NONE");
 		approver.put("phases", List.of());
-		approver.put("features", List.of("KANBAN"));
+		approver.put("features", List.of("BOARD"));
 		expectError(create(cookie, approver), ErrorCode.GATE_APPROVER_NOT_AVAILABLE);
 
 		final Map<String, Object> deliverable = validCreateBody("OPS-1");
 		deliverable.put("methodology", "NONE");
 		deliverable.put("phases", List.of());
-		deliverable.put("gateApproverUserId", null);
+		deliverable.put("gateApproverActor", null);
 		expectError(create(cookie, deliverable), ErrorCode.FEATURE_NOT_AVAILABLE);
 
 		final Map<String, Object> git = validCreateBody("OPS-1");
@@ -277,7 +323,7 @@ class ProjectCreateApiIntegrationTest extends ProjectApiTestSupport {
 		final Map<String, Object> manufacturingActor = validCreateBody("ERP-1");
 		manufacturingActor.put("actors", List.of("PM", "DEPT_STAFF"));
 		manufacturingActor.remove("members");
-		manufacturingActor.put("gateApproverUserId", null);
+		manufacturingActor.put("gateApproverActor", null);
 		expectError(create(cookie, manufacturingActor), ErrorCode.ACTOR_NOT_AVAILABLE);
 
 		assertThat(projectRepository.count()).isZero();
@@ -294,12 +340,12 @@ class ProjectCreateApiIntegrationTest extends ProjectApiTestSupport {
 
 		final Map<String, Object> unassignedActor = validCreateBody("ERP-1");
 		unassignedActor.put("members", List.of(member(developer.getId(), "QA")));
-		unassignedActor.put("gateApproverUserId", null);
+		unassignedActor.put("gateApproverActor", null);
 		expectError(create(cookie, unassignedActor), ErrorCode.MEMBER_ACTOR_NOT_ASSIGNED);
 
 		final Map<String, Object> pmRole = validCreateBody("ERP-1");
 		pmRole.put("members", List.of(member(developer.getId(), "PM")));
-		pmRole.put("gateApproverUserId", null);
+		pmRole.put("gateApproverActor", null);
 		expectError(create(cookie, pmRole), ErrorCode.PM_ROLE_NOT_INVITABLE);
 	}
 
@@ -319,7 +365,7 @@ class ProjectCreateApiIntegrationTest extends ProjectApiTestSupport {
 
 		final Map<String, Object> duplicate = validCreateBody("ERP-1");
 		duplicate.put("members", List.of(member(developer.getId(), "DEVELOPER"), member(developer.getId(), "BUSINESS_OWNER")));
-		duplicate.put("gateApproverUserId", null);
+		duplicate.put("gateApproverActor", null);
 		expectError(create(cookie, duplicate), ErrorCode.DUPLICATE_PROJECT_MEMBER);
 
 		// 현업 담당자는 보통 다른 부서 사람이다(영업팀).
@@ -331,18 +377,22 @@ class ProjectCreateApiIntegrationTest extends ProjectApiTestSupport {
 	void gateApproverRules() throws Exception {
 		final Cookie cookie = loginAs(creator);
 
+		final Map<String, Object> missing = validCreateBody("ERP-MISSING");
+		missing.remove("gateApproverActor");
+		expectError(create(cookie, missing), ErrorCode.GATE_APPROVER_REQUIRED);
+
 		final Map<String, Object> notInvited = validCreateBody("ERP-1");
-		notInvited.put("gateApproverUserId", outsider.getId());
-		expectError(create(cookie, notInvited), ErrorCode.GATE_APPROVER_NOT_MEMBER);
+		notInvited.put("gateApproverActor", "QA");
+		expectError(create(cookie, notInvited), ErrorCode.ACTOR_NOT_AVAILABLE);
 
 		final Map<String, Object> pmAsApprover = validCreateBody("ERP-1");
-		pmAsApprover.put("gateApproverUserId", creator.getId());
+		pmAsApprover.put("gateApproverActor", "PM");
 		expectError(create(cookie, pmAsApprover), ErrorCode.GATE_APPROVER_CANNOT_BE_PM);
 
 		// 현업 담당자가 아닌 멤버(개발자)도 승인자가 될 수 있다(요구사항 명세서 3.3 'A(지정 시)').
 		final Map<String, Object> developerAsApprover = validCreateBody("ERP-2");
-		developerAsApprover.put("gateApproverUserId", developer.getId());
-		create(cookie, developerAsApprover).andExpect(status().isOk());
+		developerAsApprover.put("gateApproverActor", "DEVELOPER");
+		expectError(create(cookie, developerAsApprover), ErrorCode.ACTOR_NOT_AVAILABLE);
 	}
 
 	@Test
@@ -433,7 +483,6 @@ class ProjectCreateApiIntegrationTest extends ProjectApiTestSupport {
 	private Map<String, Object> withSingleMember(final String code, final Long userId) {
 		final Map<String, Object> body = validCreateBody(code);
 		body.put("members", List.of(member(userId, "DEVELOPER")));
-		body.put("gateApproverUserId", null);
 		return body;
 	}
 }

@@ -18,6 +18,10 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
 
 	boolean existsByCode(String code);
 
+	/** 시스템 관리자가 외부 계정 허용 범위를 구성할 때 사용할 프로젝트 식별자 목록이다. */
+	@Query("select p from Project p where (:cursorId is null or p.id < :cursorId) order by p.id desc")
+	List<Project> findPageForAdminOptions(@Param("cursorId") Long cursorId, Pageable pageable);
+
 	/** 관리자 PM 재지정(FR-PRJ-04)은 프로젝트 코드로 대상을 찾는다. code는 대문자로 정규화된 값이어야 한다. */
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select p from Project p where p.code = :code")
@@ -87,6 +91,28 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
 		@Param("departmentId") Long departmentId,
 		@Param("pmUserId") Long pmUserId,
 		@Param("scopeDepartmentIds") Collection<Long> scopeDepartmentIds,
+		Pageable pageable
+	);
+
+	@Query("""
+		select p from Project p
+		where (:cursorId is null or p.id < :cursorId)
+		  and (:status is null or p.status = :status)
+		  and (:departmentId is null or exists (select d.id from ProjectDepartment d
+		       where d.projectId = p.id and d.departmentId = :departmentId))
+		  and (:pmUserId is null or exists (select pm.id from ProjectMember pm
+		       where pm.projectId = p.id and pm.userId = :pmUserId
+		         and pm.actor = org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor.PM))
+	  and exists (select e.id from ExternalAccountProject e
+		       where e.projectId = p.id and e.userId = :viewerId)
+		order by p.id desc
+		""")
+	List<Project> findPageForExternal(
+		@Param("cursorId") Long cursorId,
+		@Param("status") ProjectStatus status,
+		@Param("departmentId") Long departmentId,
+		@Param("pmUserId") Long pmUserId,
+		@Param("viewerId") Long viewerId,
 		Pageable pageable
 	);
 }

@@ -4,7 +4,6 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 
-import org.wonik.coreviaai_be.domain.project.entity.type.Methodology;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectVisibility;
@@ -15,14 +14,15 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 /**
- * 생성 후 프로젝트 설정 변경(FR-PRJ-14). 넣은 구역만 바꾼다. 게이트 승인자를 비우려면 gateApprover.userId를 null로 보낸다.
+ * 생성 후 프로젝트 설정 변경(FR-PRJ-14). 넣은 구역만 바꾼다. gateApprover.actor로 승인 액터를 변경한다.
+ * 운영 방식은 별도 변경 항목이 없다(최종안 FR-PRJ-14).
+ * features는 변경 후 사용할 기능 전체 집합이다. 제외한 기능의 데이터는 보존한다.
  */
 public record UpdateProjectSettingsRequest(
 	@NotNull(message = "프로젝트 버전을 확인해 주세요")
 	Long version,
 
 	@Valid BasicInfo basicInfo,
-	Methodology methodology,
 	Set<@NotNull(message = "액터 값을 확인해 주세요") ProjectActor> actors,
 	Set<@NotNull(message = "기능 모듈 값을 확인해 주세요") ProjectFeature> features,
 	@Valid GateApprover gateApprover
@@ -37,10 +37,9 @@ public record UpdateProjectSettingsRequest(
 				List.copyOf(basicInfo.departmentIds()),
 				basicInfo.visibility()
 			),
-			methodology,
 			actors == null ? null : Set.copyOf(actors),
 			features == null ? null : Set.copyOf(features),
-			gateApprover == null ? null : gateApprover.userId(),
+			gateApprover == null ? null : gateApprover.actor(),
 			gateApprover != null
 		);
 	}
@@ -56,7 +55,7 @@ public record UpdateProjectSettingsRequest(
 	) {
 	}
 
-	/** userId가 null이면 모든 단계의 게이트 승인자를 비운다. */
-	public record GateApprover(Long userId) {
+	/** 모든 단계에 적용할 승인 액터. */
+	public record GateApprover(@NotNull ProjectActor actor) {
 	}
 }

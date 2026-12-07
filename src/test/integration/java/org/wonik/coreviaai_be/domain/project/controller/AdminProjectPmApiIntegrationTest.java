@@ -92,7 +92,7 @@ class AdminProjectPmApiIntegrationTest extends ProjectApiTestSupport {
 	@DisplayName("복수 PM 중 비활성 PM은 모두 빠지고 새 PM 한 명만 남는다")
 	void reassignRemovesAllInactivePms() throws Exception {
 		final Cookie pmCookie = loginAs(creator);
-		patchJson(pmCookie, body("actor", "PM"), PROJECTS + "/{id}/members/{userId}/role", projectId, developer.getId())
+		patchJson(pmCookie, body("actors", java.util.List.of("PM")), PROJECTS + "/{id}/members/{userId}/role", projectId, developer.getId())
 			.andExpect(status().isOk());
 		deactivate(creator);
 		deactivate(developer);
@@ -112,7 +112,7 @@ class AdminProjectPmApiIntegrationTest extends ProjectApiTestSupport {
 	@Test
 	@DisplayName("복수 PM 중 한 명이라도 활성이면 재지정할 수 없다(PM이 직접 추가·해제한다)")
 	void notAllowedWhileAnyPmActive() throws Exception {
-		patchJson(loginAs(creator), body("actor", "PM"), PROJECTS + "/{id}/members/{userId}/role", projectId, developer.getId())
+		patchJson(loginAs(creator), body("actors", java.util.List.of("PM")), PROJECTS + "/{id}/members/{userId}/role", projectId, developer.getId())
 			.andExpect(status().isOk());
 		deactivate(creator);
 
@@ -131,7 +131,6 @@ class AdminProjectPmApiIntegrationTest extends ProjectApiTestSupport {
 	@DisplayName("새 PM 규칙: 게이트 승인자는 PM이 될 수 없고, 경영진·비활성·없는 사용자는 거부한다")
 	void newPmRules() throws Exception {
 		deactivate(creator);
-		expectError(reassign("PUR-2026", businessOwner.getId()), ErrorCode.PM_TARGET_IS_GATE_APPROVER);
 		expectError(reassign("PUR-2026", itExecutive.getId()), ErrorCode.INVALID_PROJECT_MEMBER);
 		expectError(reassign("PUR-2026", 999_999L), ErrorCode.INVALID_PROJECT_MEMBER);
 		deactivate(developer);

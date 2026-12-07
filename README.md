@@ -75,7 +75,7 @@ docker compose up -d redis
 | `JWT_SECRET` | 필수 | JWT 서명 키. Base64, 디코딩 후 32바이트 이상 | `openssl rand -base64 48` 결과 |
 | `AUTH_COOKIE_SECURE` | 선택(기본 true) | 쿠키 Secure 속성. HTTPS가 아닌 로컬에서만 false | `true` |
 | `REDIS_HOST` / `REDIS_PORT` | 선택(기본 localhost/6379) | Redis 주소. compose에서는 자동 설정 | |
-| `BE_PORT` | 선택(기본 8080) | compose가 호스트에 여는 포트 | |
+| `BE_PORT` | 선택(기본 8001) | compose가 호스트에 여는 포트 | |
 | `INITIAL_ADMIN_LOGIN_ID` / `_PASSWORD` / `_NAME` | 최초 1회 | 시스템 관리자가 없을 때 첫 관리자 생성. 생성 후 비워 둔다 | 비밀번호는 영문·숫자·특수문자 포함 8자 이상 |
 | `AI_LLM_BASE_URL` | AI 초안 사용 시 필수 | LLM 서버 주소. OpenAI 호환 `POST {주소}/chat/completions`의 앞부분이며 `/chat/completions`는 붙이지 않는다. 비어 있으면 AI 초안은 503 `AI_NOT_READY` | `https://api.bizrouter.ai/v1` |
 | `AI_LLM_MODEL` | AI 초안 사용 시 필수 | 요청에 보낼 모델 코드. 현재 키로 쓸 수 있는 모델은 `openai/gpt-6.2-sol`, `anthropic/claude-haiku-5.5` 두 개다 | |
@@ -110,10 +110,14 @@ org.wonik
 │  └─ security                       AuthServerSecurityConfig, AuthSessionLoginResolver, AuthSessionTerminator
 ├─ aiserver/                         AI 모듈. FastAPI(CoreviaAI_AI) 코드를 Java로 옮기는 중. 업무 모듈을 import하지 않는다
 │  ├─ llm                            LLM 호출 부품: LlmClient(인터페이스), WixAiLlmClient(Wix AI 호출, timeout·재시도, 사용 토큰 로그), AiLlmProperties(app.ai.llm.*)
-│  └─ domain/wbs
-│     ├─ api                         업무 모듈에 공개하는 계약: WbsDraftGenerator + 요청·응답 record(AiWbs*, 02. AI 생성 API 형태)
-│     ├─ service                     LlmWbsDraftGenerator: 질문(WbsPromptBuilder) → LLM 호출 → 답 읽기 → 공수 반올림 → 결과 검사를 순서대로 실행(읽기·반올림·검사 규칙은 policy)
-│     └─ policy                      WBS 초안 규칙: WbsDraftResponseParser(답 읽기), WbsDraftResultNormalizer(공수 반올림), WbsDraftResultValidator(결과 검사)
+│  ├─ domain/wbs
+│  │  ├─ api                         업무 모듈에 공개하는 계약: WbsDraftGenerator + 요청·응답 record(AiWbs*, 02. AI 생성 API 형태)
+│  │  ├─ service                     LlmWbsDraftGenerator: 질문(WbsPromptBuilder) → LLM 호출 → 답 읽기 → 공수 반올림 → 결과 검사를 순서대로 실행(읽기·반올림·검사 규칙은 policy)
+│  │  └─ policy                      WBS 초안 규칙: WbsDraftResponseParser(답 읽기), WbsDraftResultNormalizer(공수 반올림), WbsDraftResultValidator(결과 검사)
+│  └─ domain/meeting
+│     ├─ api                         업무 모듈에 공개하는 계약: MeetingSummaryGenerator + 요청·응답 record(AiMeeting*)
+│     ├─ service                     LlmMeetingSummaryGenerator: 질문(MeetingPromptBuilder) → LLM 호출(MEETING_SUMMARY) → 답 읽기 → 결과 정리 → 결과 검사를 순서대로 실행(읽기·정리·검사 규칙은 policy)
+│     └─ policy                      회의록 규칙: MeetingSummaryResponseParser(답 읽기), MeetingSummaryResultNormalizer(공백·중복 정리, 멤버가 아닌 담당자 비움), MeetingSummaryResultValidator(결과 검사)
 ├─ coreviaai_be/                     업무 모듈
 │  ├─ domain/department              Department(departments): 부서 계층(parentId). 사용자 소속·이후 프로젝트 주관 부서의 기준
 │  ├─ common/web                     CoreviaExceptionHandler: 업무 모듈 전체의 동시 수정 충돌 → 409 (authserver 응답은 그대로)

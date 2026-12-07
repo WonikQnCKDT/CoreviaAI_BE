@@ -122,7 +122,6 @@ class ProjectMultiPmApiIntegrationTest extends ProjectApiTestSupport {
 	@Test
 	@DisplayName("PM 추가 규칙: 게이트 승인자·비활성 멤버는 PM이 될 수 없다")
 	void addPmRules() throws Exception {
-		expectError(changeRole(pm, businessOwner, "PM"), ErrorCode.PM_TARGET_IS_GATE_APPROVER);
 		deactivate(developer);
 		expectError(changeRole(pm, developer, "PM"), ErrorCode.INVALID_PM_TARGET);
 
@@ -168,6 +167,6 @@ class ProjectMultiPmApiIntegrationTest extends ProjectApiTestSupport {
 	}
 
 	private ResultActions changeRole(final Cookie cookie, final User target, final String actor) throws Exception {
-		return patchJson(cookie, body("actor", actor), MEMBER_ROLE, projectId, target.getId());
+		return patchJson(cookie, body("actors", java.util.List.of(actor)), MEMBER_ROLE, projectId, target.getId());
 	}
 }

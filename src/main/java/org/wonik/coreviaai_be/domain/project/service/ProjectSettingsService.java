@@ -21,14 +21,19 @@ import org.wonik.coreviaai_be.domain.project.entity.ProjectFeatureAssignment;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectMember;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectPhase;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectSettingHistory;
-import org.wonik.coreviaai_be.domain.project.entity.type.Methodology;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectSettingChangeType;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
+import org.wonik.coreviaai_be.domain.project.policy.ProjectActionGate;
+import org.wonik.coreviaai_be.domain.project.policy.ProjectFeaturePolicy;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectPermissionScope;
+import org.wonik.coreviaai_be.domain.project.repository.ProjectActionPermissionRepository;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectActorAssignmentRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectDepartmentRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectFeatureAssignmentRepository;
+import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberActorRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectPhaseRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectSettingHistoryRepository;
@@ -58,18 +63,22 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * 생성 후 프로젝트 설정 변경(FR-PRJ-14). PM만 바꿀 수 있고, 바뀐 구역마다 변경 전후 이력을 남긴다.
- * 기능 모듈을 꺼도 모듈 데이터는 지우지 않는다. 운영 방식은 업무가 없을 때만 바꾼다.
+ * 기능을 끄면 관련 데이터는 보존한다. 운영 방식은 업무가 없을 때만 바꾼다.
  */
 @Service
 @RequiredArgsConstructor
 public class ProjectSettingsService {
 
 	private final ProjectAccessPolicy accessPolicy;
+	private final ProjectActionGate projectActionGate;
 	private final ProjectDepartmentRepository departmentRepository;
 	private final DepartmentRepository orgDepartmentRepository;
 	private final ProjectActorAssignmentRepository actorRepository;
+	private final ProjectMemberService memberService;
+	private final ProjectActionPermissionRepository permissionRepository;
 	private final ProjectFeatureAssignmentRepository featureRepository;
 	private final ProjectMemberRepository memberRepository;
+	private final ProjectMemberActorRepository memberActorRepository;
 	private final ProjectPhaseRepository phaseRepository;
 	private final ProjectSettingHistoryRepository historyRepository;
 	private final WbsTaskRepository taskRepository;
@@ -81,34 +90,39 @@ public class ProjectSettingsService {
 
 	@Transactional
 	public void update(final AuditActor actor, final Long projectId, final UpdateProjectSettingsCommand command) {
-		if (command.basicInfo() == null && command.methodology() == null && command.actors() == null
+		if (command.basicInfo() == null && command.actors() == null
 			&& command.features() == null && !command.gateApproverPresent()) {
 			throw new CustomException(ErrorCode.INVALID_PROJECT_SETTINGS);
 		}
 		final Project project = accessPolicy.getManagedProjectForUpdate(actor.userId(), projectId);
+		projectActionGate.require(actor.userId(), projectId, ProjectAction.PROJECT_SETTINGS);
 		if (project.getVersion() != command.version()) {
 			throw new CustomException(ErrorCode.CONCURRENT_MODIFICATION);
 		}
+		final boolean enablingGate = command.features() != null && command.features().contains(ProjectFeature.DELIVERABLE)
+			&& !featureRepository.existsByProjectIdAndFeature(projectId, ProjectFeature.DELIVERABLE);
 		final List<ProjectSettingChangeType> changed = new ArrayList<>();
+		if (command.features() != null && changeFeatures(project, command.features(), actor)) {
+			changed.add(ProjectSettingChangeType.FEATURES);
+		}
 		if (command.basicInfo() != null && changeBasicInfo(project, command.basicInfo(), actor)) {
 			changed.add(ProjectSettingChangeType.BASIC_INFO);
-		}
-		if (command.methodology() != null && changeMethodology(project, command.methodology(), actor)) {
-			changed.add(ProjectSettingChangeType.METHODOLOGY);
 		}
 		if (command.actors() != null && changeActors(project, command.actors(), actor)) {
 			changed.add(ProjectSettingChangeType.ACTORS);
 		}
-		if (command.features() != null && changeFeatures(project, command.features(), actor)) {
-			changed.add(ProjectSettingChangeType.FEATURES);
-		}
-		if (command.gateApproverPresent() && changeGateApprover(project, command.gateApproverUserId(), actor)) {
+		if (command.gateApproverPresent() && changeGateApprover(project, command.gateApproverActor(), actor,
+			command.features())) {
 			changed.add(ProjectSettingChangeType.GATE_APPROVER);
+		} else if (enablingGate && !command.gateApproverPresent()) {
+			final ProjectActor existingApprover = phaseRepository.findAllByProjectIdOrderByPhaseOrder(projectId).stream()
+				.findFirst().map(ProjectPhase::getGateApproverActor).orElse(null);
+			changeGateApprover(project, existingApprover, actor, command.features());
 		}
 		if (changed.isEmpty()) {
 			return;
 		}
-		entityManager.lock(project, LockModeType.OPTIMISTIC_FORCE_INCREMENT);
+		entityManager.lock(project, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
 		auditLogger.record(actor, AuditAction.PROJECT_SETTINGS_CHANGED, AuditTargetType.PROJECT, projectId,
 			AuditChanges.create().value("changeTypes", changed));
 	}
@@ -167,23 +181,6 @@ public class ProjectSettingsService {
 		return true;
 	}
 
-	private boolean changeMethodology(final Project project, final Methodology methodology, final AuditActor actor) {
-		if (project.getMethodology() == methodology) {
-			return false;
-		}
-		if (!methodology.isEnabled()) {
-			throw new CustomException(ErrorCode.METHODOLOGY_NOT_AVAILABLE);
-		}
-		if (taskRepository.countByProjectId(project.getId()) > 0) {
-			throw new CustomException(ErrorCode.METHODOLOGY_CHANGE_NOT_ALLOWED);
-		}
-		final String before = project.getMethodology().name();
-		project.changeMethodology(methodology);
-		saveHistory(project.getId(), ProjectSettingChangeType.METHODOLOGY,
-			Map.of("methodology", before), Map.of("methodology", methodology.name()), actor);
-		return true;
-	}
-
 	private boolean changeActors(final Project project, final Set<ProjectActor> actors, final AuditActor actor) {
 		if (!actors.contains(ProjectActor.PM)) {
 			throw new CustomException(ErrorCode.PM_ACTOR_REQUIRED);
@@ -199,9 +196,17 @@ public class ProjectSettingsService {
 		if (current.equals(actors)) {
 			return false;
 		}
-		final boolean memberUsesRemovedActor = memberRepository.findAllByProjectIdOrderById(project.getId()).stream()
-			.anyMatch(member -> !actors.contains(member.getActor()));
+		final List<ProjectMember> members = memberRepository.findAllByProjectIdOrderById(project.getId());
+		final boolean memberUsesRemovedActor = members.stream()
+			.anyMatch(member -> !actors.contains(member.getActor()))
+			|| memberActorRepository.findAllByProjectMemberIdIn(members.stream().map(ProjectMember::getId).toList())
+				.stream()
+				.anyMatch(memberActor -> !actors.contains(memberActor.getActor()));
 		if (memberUsesRemovedActor) {
+			throw new CustomException(ErrorCode.ACTOR_HAS_MEMBERS);
+		}
+		if (phaseRepository.findAllByProjectIdOrderByPhaseOrder(project.getId()).stream()
+			.anyMatch(phase -> phase.getGateApproverActor() != null && !actors.contains(phase.getGateApproverActor()))) {
 			throw new CustomException(ErrorCode.ACTOR_HAS_MEMBERS);
 		}
 		final List<String> before = names(current);
@@ -219,57 +224,58 @@ public class ProjectSettingsService {
 	}
 
 	private boolean changeFeatures(final Project project, final Set<ProjectFeature> features, final AuditActor actor) {
-		final boolean hasPhases = phaseRepository.countByProjectId(project.getId()) > 0;
-		for (final ProjectFeature feature : features) {
-			if (!feature.selectableFor(hasPhases)) {
-				throw new CustomException(ErrorCode.FEATURE_NOT_AVAILABLE);
-			}
-		}
-		final Set<ProjectFeature> current = featureRepository.findAllByProjectIdOrderById(project.getId()).stream()
+		final Long projectId = project.getId();
+		final List<ProjectFeatureAssignment> assignments = featureRepository.findAllByProjectIdOrderById(projectId);
+		final Set<ProjectFeature> current = assignments.stream()
 			.map(ProjectFeatureAssignment::getFeature)
 			.collect(Collectors.toSet());
 		if (current.equals(features)) {
 			return false;
 		}
-		final List<String> before = names(current);
-		final List<ProjectFeatureAssignment> removed = featureRepository.findAllByProjectIdOrderById(project.getId()).stream()
-			.filter(assignment -> !features.contains(assignment.getFeature()))
-			.toList();
-		featureRepository.deleteAll(removed);
-		features.stream()
-			.filter(feature -> !current.contains(feature))
-			.map(feature -> ProjectFeatureAssignment.of(project.getId(), feature))
-			.forEach(featureRepository::save);
-		saveHistory(project.getId(), ProjectSettingChangeType.FEATURES,
-			Map.of("features", before), Map.of("features", names(features)), actor);
+		final boolean hasPhases = phaseRepository.countByProjectId(projectId) > 0;
+		ProjectFeaturePolicy.validate(features, hasPhases);
+		featureRepository.deleteAll(assignments.stream().filter(row -> !features.contains(row.getFeature())).toList());
+		features.stream().filter(feature -> !current.contains(feature))
+			.map(feature -> ProjectFeatureAssignment.of(projectId, feature)).forEach(featureRepository::save);
+		saveHistory(projectId, ProjectSettingChangeType.FEATURES,
+			Map.of("features", names(current)), Map.of("features", names(features)), actor);
 		return true;
 	}
 
-	private boolean changeGateApprover(final Project project, final Long userId, final AuditActor actor) {
+	private boolean changeGateApprover(final Project project, final ProjectActor approver, final AuditActor actor,
+		final Set<ProjectFeature> requestedFeatures) {
+		final boolean deliverableEnabled = requestedFeatures == null
+			? featureRepository.existsByProjectIdAndFeature(project.getId(), ProjectFeature.DELIVERABLE)
+			: requestedFeatures.contains(ProjectFeature.DELIVERABLE);
+		if (!deliverableEnabled) {
+			throw new CustomException(ErrorCode.FEATURE_DISABLED);
+		}
 		final List<ProjectPhase> phases = phaseRepository.findAllByProjectIdOrderByPhaseOrder(project.getId());
 		if (phases.isEmpty()) {
 			throw new CustomException(ErrorCode.GATE_APPROVER_NOT_AVAILABLE);
 		}
-		if (userId != null) {
-			final ProjectMember member = memberRepository.findByProjectIdAndUserId(project.getId(), userId)
-				.orElseThrow(() -> new CustomException(ErrorCode.GATE_APPROVER_NOT_MEMBER));
-			if (member.getActor() == ProjectActor.PM) {
-				throw new CustomException(ErrorCode.GATE_APPROVER_CANNOT_BE_PM);
-			}
-			final User user = userRepository.findById(userId)
-				.orElseThrow(() -> new CustomException(ErrorCode.GATE_APPROVER_NOT_MEMBER));
-			if (!user.isActive()) {
-				throw new CustomException(ErrorCode.GATE_APPROVER_NOT_MEMBER);
-			}
+		if (approver == null) {
+			throw new CustomException(ErrorCode.GATE_APPROVER_REQUIRED);
 		}
-		final boolean unchanged = phases.stream().allMatch(phase -> Objects.equals(phase.getGateApproverUserId(), userId));
-		if (unchanged) {
+		if (approver == ProjectActor.PM) {
+			throw new CustomException(ErrorCode.GATE_APPROVER_CANNOT_BE_PM);
+		}
+		if (!actorRepository.findAllByProjectIdOrderById(project.getId()).stream()
+			.anyMatch(assignment -> assignment.getActor() == approver)
+			|| permissionRepository.findByProjectIdAndActorAndAction(project.getId(), approver, ProjectAction.DELIVERABLE_REVIEW)
+				.map(permission -> permission.getScope() != ProjectPermissionScope.ALL).orElse(true)) {
+			throw new CustomException(ErrorCode.ACTOR_NOT_AVAILABLE);
+		}
+		if (memberService.pmMemberHolds(project.getId(), approver)) {
+			throw new CustomException(ErrorCode.GATE_APPROVER_CANNOT_BE_PM);
+		}
+		if (phases.stream().allMatch(phase -> phase.getGateApproverActor() == approver)) {
 			return false;
 		}
-		final Long before = phases.get(0).getGateApproverUserId();
-		phases.forEach(phase -> phase.assignGateApprover(userId));
+		final ProjectActor before = phases.get(0).getGateApproverActor();
+		phases.forEach(phase -> phase.assignGateApproverActor(approver));
 		saveHistory(project.getId(), ProjectSettingChangeType.GATE_APPROVER,
-			approverMap(before), approverMap(userId), actor);
+			approverMap(before), approverMap(approver), actor);
 		return true;
 	}
 
@@ -318,6 +324,15 @@ public class ProjectSettingsService {
 			actor.userId(),
 			clock.instant()
 		));
+		final AuditAction auditAction = switch (changeType) {
+			case BASIC_INFO -> AuditAction.PROJECT_BASIC_INFO_CHANGED;
+			case ACTORS -> AuditAction.PROJECT_ACTOR_PERMISSION_CHANGED;
+			default -> null;
+		};
+		if (auditAction != null) {
+			auditLogger.record(actor, auditAction, AuditTargetType.PROJECT, projectId,
+				AuditChanges.create().change("changes", before, after));
+		}
 	}
 
 	private static Map<String, Object> basicInfoMap(
@@ -334,9 +349,9 @@ public class ProjectSettingsService {
 		return values;
 	}
 
-	private static Map<String, Object> approverMap(final Long userId) {
+	private static Map<String, Object> approverMap(final ProjectActor approver) {
 		final Map<String, Object> values = new LinkedHashMap<>();
-		values.put("userId", userId);
+		values.put("actor", approver);
 		return values;
 	}
 

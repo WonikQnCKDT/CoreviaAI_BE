@@ -191,7 +191,7 @@ class ProjectMemberApiIntegrationTest extends ProjectApiTestSupport {
 	void changeRoleRules() throws Exception {
 		expectError(changeRole(pm, developer, "QA"), ErrorCode.MEMBER_ACTOR_NOT_ASSIGNED);
 		expectError(changeRole(pm, newcomer, "DEVELOPER"), ErrorCode.PROJECT_MEMBER_NOT_FOUND);
-		patchJson(pm, body("actor", null), MEMBER_ROLE, projectId, developer.getId()).andExpect(status().isBadRequest());
+		patchJson(pm, body("actors", null), MEMBER_ROLE, projectId, developer.getId()).andExpect(status().isBadRequest());
 		assertThat(historiesOf(pm, projectId)).isEmpty();
 	}
 
@@ -240,9 +240,10 @@ class ProjectMemberApiIntegrationTest extends ProjectApiTestSupport {
 	}
 
 	@Test
-	@DisplayName("제외 규칙: 마지막 PM·게이트 승인자는 409, 멤버가 아니면 404")
+	@DisplayName("제외 규칙: 마지막 PM·승인 액터의 마지막 보유자는 409, 멤버가 아니면 404")
 	void removeRules() throws Exception {
 		expectError(deleteAs(pm, MEMBER, projectId, creator.getId()), ErrorCode.LAST_PM_REQUIRED);
+		// 게이트 승인 액터(BUSINESS_OWNER)를 가진 유일한 멤버라 제외할 수 없다.
 		expectError(deleteAs(pm, MEMBER, projectId, businessOwner.getId()), ErrorCode.GATE_APPROVER_NOT_REMOVABLE);
 		expectError(deleteAs(pm, MEMBER, projectId, newcomer.getId()), ErrorCode.PROJECT_MEMBER_NOT_FOUND);
 		assertThat(memberRoles(pm, projectId)).hasSize(3);
@@ -282,7 +283,7 @@ class ProjectMemberApiIntegrationTest extends ProjectApiTestSupport {
 		final User target,
 		final String actor
 	) throws Exception {
-		return patchJson(cookie, body("actor", actor), MEMBER_ROLE, projectId, target.getId());
+		return patchJson(cookie, body("actors", java.util.List.of(actor)), MEMBER_ROLE, projectId, target.getId());
 	}
 
 	private static List<String> changeTypes(final JsonNode page) {

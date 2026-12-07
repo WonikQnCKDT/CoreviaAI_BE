@@ -1,6 +1,7 @@
 package org.wonik.coreviaai_be.domain.admin.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -13,13 +14,16 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.context.ActiveProfiles;
 import org.wonik.coreviaai_be.domain.department.entity.Department;
+import org.wonik.coreviaai_be.domain.knowledge.policy.KnowledgeHubAdminPolicy;
 import org.wonik.global.audit.AuditAction;
 import org.wonik.global.audit.AuditLog;
 import org.wonik.global.audit.AuditTargetType;
+import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
 import org.wonik.global.common.type.SystemRole;
 import org.wonik.global.user.entity.User;
@@ -40,6 +44,9 @@ class AdminUserApiIntegrationTest extends AdminApiTestSupport {
 	private static final String USERS = "/api/admin/users";
 
 	private Department devTeam;
+
+	@Autowired
+	private KnowledgeHubAdminPolicy knowledgeHubAdminPolicy;
 
 	@BeforeEach
 	void setUpDepartment() {
@@ -210,6 +217,82 @@ class AdminUserApiIntegrationTest extends AdminApiTestSupport {
 	}
 
 	// ---- 역할 변경 ----
+
+	@Test
+	@DisplayName("시스템 관리자가 기존 시스템 역할을 유지한 채 지식 허브 관리자 역할을 지정·해제하고 이력을 남긴다")
+	void changeKnowledgeHubAdminRole() throws Exception {
+		final User user = saveUser("hub01", USER_PASSWORD, SystemRole.USER, devTeam.getId());
+		assertHubReviewDenied(adminId);
+		assertHubReviewDenied(user.getId());
+
+		patchJson(adminCookie, body("roles", List.of("KNOWLEDGE_HUB_ADMIN")),
+			USERS + "/{id}/additional-roles", user.getId())
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.response.systemRole").value("USER"))
+			.andExpect(jsonPath("$.response.additionalRoles[0]").value("KNOWLEDGE_HUB_ADMIN"));
+		patchJson(adminCookie, body("roles", List.of("KNOWLEDGE_HUB_ADMIN")),
+			USERS + "/{id}/additional-roles", user.getId()).andExpect(status().isOk());
+
+		getAs(adminCookie, USERS + "/{id}", user.getId())
+			.andExpect(jsonPath("$.response.additionalRoles[0]").value("KNOWLEDGE_HUB_ADMIN"));
+		getAs(adminCookie, USERS + "?keyword=hub01")
+			.andExpect(jsonPath("$.response.items[0].additionalRoles[0]").value("KNOWLEDGE_HUB_ADMIN"));
+		knowledgeHubAdminPolicy.requireKnowledgeHubAdmin(user.getId());
+
+		patchJson(adminCookie, body("roles", List.of()), USERS + "/{id}/additional-roles", user.getId())
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.response.additionalRoles").isEmpty());
+		assertHubReviewDenied(user.getId());
+
+		getAs(adminCookie, USERS + "/{id}/histories", user.getId())
+			.andExpect(jsonPath("$.response.items[0].action").value("USER_ADDITIONAL_ROLES_CHANGED"))
+			.andExpect(jsonPath("$.response.items[0].details.additionalRoles.before[0]").value("KNOWLEDGE_HUB_ADMIN"))
+			.andExpect(jsonPath("$.response.items[0].details.additionalRoles.after").isEmpty())
+			.andExpect(jsonPath("$.response.items[1].details.additionalRoles.before").isEmpty())
+			.andExpect(jsonPath("$.response.items[1].details.additionalRoles.after[0]").value("KNOWLEDGE_HUB_ADMIN"));
+
+		final List<AuditLog> logs = auditLogs(AuditAction.USER_ADDITIONAL_ROLES_CHANGED);
+		assertThat(logs).hasSize(2);
+		assertThat(logs).allSatisfy(log -> {
+			assertThat(log.getActorUserId()).isEqualTo(adminId);
+			assertThat(log.getTargetId()).isEqualTo(user.getId());
+			assertThat(log.getDetails()).contains("additionalRoles");
+		});
+	}
+
+	private void assertHubReviewDenied(final Long userId) {
+		assertThatThrownBy(() -> knowledgeHubAdminPolicy.requireKnowledgeHubAdmin(userId))
+			.isInstanceOfSatisfying(CustomException.class,
+				exception -> assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.KNOWLEDGE_HUB_ADMIN_REQUIRED));
+	}
+
+	@Test
+	@DisplayName("일반 사용자는 추가 역할 관리 API의 존재를 알 수 없고 잘못된 역할 값은 저장되지 않는다")
+	void additionalRoleBoundaryIsProtected() throws Exception {
+		final User target = saveUser("hub02", USER_PASSWORD, SystemRole.USER, devTeam.getId());
+		final User caller = saveUser("caller", USER_PASSWORD, SystemRole.USER, devTeam.getId());
+
+		expectError(patchJson(loginOk(caller.getLoginId(), USER_PASSWORD),
+			body("roles", List.of("KNOWLEDGE_HUB_ADMIN")), USERS + "/{id}/additional-roles", target.getId()),
+			ErrorCode.NOT_FOUND);
+		patchJson(adminCookie, body("roles", List.of("UNKNOWN")),
+			USERS + "/{id}/additional-roles", target.getId()).andExpect(status().isBadRequest());
+		patchJson(adminCookie, body(), USERS + "/{id}/additional-roles", target.getId())
+			.andExpect(status().isBadRequest());
+		assertThat(auditLogs(AuditAction.USER_ADDITIONAL_ROLES_CHANGED)).isEmpty();
+	}
+
+	@Test
+	void inactiveSystemAdministratorCannotChangeAdditionalRolesWithAnExistingSession() throws Exception {
+		final User target = saveUser("hub03", USER_PASSWORD, SystemRole.USER, devTeam.getId());
+		final User admin = findUser(adminId);
+		admin.deactivate();
+		userRepository.saveAndFlush(admin);
+
+		expectError(patchJson(adminCookie, body("roles", List.of("KNOWLEDGE_HUB_ADMIN")),
+			USERS + "/{id}/additional-roles", target.getId()), ErrorCode.NOT_FOUND);
+		assertThat(auditLogs(AuditAction.USER_ADDITIONAL_ROLES_CHANGED)).isEmpty();
+	}
 
 	@Test
 	@DisplayName("역할을 바꾸면 기존 세션이 끊기고 역할 변경이 감사 로그에 남는다")

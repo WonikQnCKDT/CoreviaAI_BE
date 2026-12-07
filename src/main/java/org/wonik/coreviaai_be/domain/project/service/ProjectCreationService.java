@@ -25,9 +25,11 @@ import org.wonik.coreviaai_be.domain.project.policy.ProjectCreationPolicy;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectActorAssignmentRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectDepartmentRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectFeatureAssignmentRepository;
+import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberActorRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectPhaseRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectRepository;
+import org.wonik.coreviaai_be.domain.project.service.command.ActionPermissionChangeCommand;
 import org.wonik.coreviaai_be.domain.project.service.command.CreateProjectCommand;
 import org.wonik.coreviaai_be.domain.project.service.command.InitialMember;
 import org.wonik.coreviaai_be.domain.project.structure.ProjectDefaultDataInitializer;
@@ -61,6 +63,7 @@ public class ProjectCreationService {
 	private final ProjectDepartmentRepository projectDepartmentRepository;
 	private final ProjectFeatureAssignmentRepository featureAssignmentRepository;
 	private final ProjectMemberRepository memberRepository;
+	private final ProjectMemberActorRepository memberActorRepository;
 	private final ProjectPhaseRepository phaseRepository;
 	private final UserRepository userRepository;
 	private final DepartmentRepository departmentRepository;
@@ -69,6 +72,7 @@ public class ProjectCreationService {
 	private final List<ProjectDefaultDataInitializer> defaultDataInitializers;
 	private final AuditLogger auditLogger;
 	private final ProjectTemplateService templateService;
+	private final ProjectActionPermissionService actionPermissionService;
 
 	/**
 	 * code가 자연 키다. 같은 요청이 재전송되면 두 번째는 DUPLICATE_PROJECT_CODE(409)로 끝나고 프로젝트는 하나만 생긴다.
@@ -79,7 +83,9 @@ public class ProjectCreationService {
 	public Long create(final AuditActor actor, CreateProjectCommand command) {
 		final User creator = requireProjectCreator(actor.userId());
 		command = applyTemplatePhases(command);
-		creationPolicy.validate(command, creator.getId());
+		final List<ActionPermissionChangeCommand> templatePermissions =
+			templateService.defaultPermissions(command.template());
+		creationPolicy.validate(command, creator.getId(), templatePermissions);
 		requireAssignableDepartments(command.departmentIds());
 		memberService.requireInvitableUsers(command.members().stream().map(InitialMember::userId).toList());
 		if (projectRepository.existsByCode(command.code())) {
@@ -109,8 +115,10 @@ public class ProjectCreationService {
 		featureAssignmentRepository.saveAll(
 			features.stream().map(feature -> ProjectFeatureAssignment.of(project.getId(), feature)).toList()
 		);
-		memberRepository.saveAll(membersOf(project, creator, command.members()));
-		phaseRepository.saveAll(phasesOf(project.getId(), command.phases(), command.gateApproverUserId()));
+		actionPermissionService.initializeDefaults(project.getId(), templatePermissions, command.permissions());
+		final List<ProjectMember> savedMembers = memberRepository.saveAll(membersOf(project, creator, command.members()));
+		memberActorRepository.saveAll(ProjectMemberService.actorRows(savedMembers, actorsByUserIdOf(creator, command.members())));
+		phaseRepository.saveAll(phasesOf(project.getId(), command.phases(), command.gateApproverActor()));
 		defaultDataInitializers.forEach(initializer -> initializer.initialize(project));
 
 		auditLogger.record(actor, AuditAction.PROJECT_CREATED, AuditTargetType.PROJECT, project.getId(), AuditChanges.create()
@@ -121,23 +129,26 @@ public class ProjectCreationService {
 			.value("departmentType", project.getDepartmentType())
 			.value("actors", actors)
 			.value("features", features)
+			.value("permissions", command.permissions())
 			.value("phases", command.phases())
 			.value("departmentIds", departmentIds)
 			.value("pmUserIds", List.of(creator.getId()))
 			.value("memberUserIds", command.members().stream().map(InitialMember::userId).sorted().toList())
-			.value("gateApproverUserId", command.gateApproverUserId()));
+			.value("gateApproverActor", command.gateApproverActor()));
 		return project.getId();
 	}
 
 	/** phases를 생략하면 지금 저장된 템플릿 기본 단계를 쓴다. 요청에 단계가 있으면 그 값을 유지한다. */
 	private CreateProjectCommand applyTemplatePhases(final CreateProjectCommand command) {
-		if (command.phases() != null) {
+		final List<String> defaultPhases = templateService.defaultPhases(command.template());
+		if (command.phases() != null && command.methodology() != null) {
 			return command;
 		}
 		// 빈 템플릿은 저장된 기본값과 관계없이 단계를 만들지 않는다(SCRUM-173). 기본값은 관리 화면에서 바뀔 수 있다.
-		final List<String> phases = ProjectTemplate.EMPTY == command.template()
-			? List.of()
-			: templateService.defaultPhases(command.template());
+		final boolean needsPhases = command.features().contains(ProjectFeature.WBS)
+			|| command.features().contains(ProjectFeature.DELIVERABLE);
+		final List<String> phases = command.phases() != null ? command.phases()
+			: ProjectTemplate.EMPTY_KEY.equals(command.template()) || !needsPhases ? List.of() : defaultPhases;
 		return new CreateProjectCommand(
 			command.name(),
 			command.code(),
@@ -146,13 +157,14 @@ public class ProjectCreationService {
 			command.departmentIds(),
 			command.visibility(),
 			command.template(),
-			command.methodology(),
+			command.methodology() == null ? templateService.defaultMethodology(command.template()) : command.methodology(),
 			phases,
 			command.departmentType(),
 			command.actors(),
 			command.features(),
 			command.members(),
-			command.gateApproverUserId()
+			command.gateApproverActor(),
+			command.permissions()
 		);
 	}
 
@@ -187,23 +199,36 @@ public class ProjectCreationService {
 		}
 	}
 
+	private static java.util.Map<Long, java.util.Set<ProjectActor>> actorsByUserIdOf(
+		final User creator,
+		final List<InitialMember> invited
+	) {
+		final java.util.Map<Long, java.util.Set<ProjectActor>> actors = new java.util.HashMap<>();
+		actors.put(creator.getId(), java.util.Set.of(ProjectActor.PM));
+		invited.forEach(member -> actors.put(member.userId(), java.util.Set.copyOf(member.actors())));
+		return actors;
+	}
+
 	private List<ProjectMember> membersOf(final Project project, final User creator, final List<InitialMember> invited) {
 		final List<ProjectMember> members = new ArrayList<>(invited.size() + 1);
 		members.add(ProjectMember.of(project.getId(), creator.getId(), ProjectActor.PM));
 		invited.stream()
 			.sorted(Comparator.comparing(InitialMember::userId))
-			.forEach(member -> members.add(ProjectMember.of(project.getId(), member.userId(), member.actor())));
+			.forEach(member -> members.add(ProjectMember.of(project.getId(), member.userId(),
+				org.wonik.coreviaai_be.domain.project.policy.ProjectMemberActors.primaryOf(member.actors()))));
 		return members;
 	}
 
 	private List<ProjectPhase> phasesOf(
 		final Long projectId,
 		final List<String> names,
-		final Long gateApproverUserId
+		final ProjectActor gateApproverActor
 	) {
 		final List<ProjectPhase> phases = new ArrayList<>(names.size());
 		for (int index = 0; index < names.size(); index++) {
-			phases.add(ProjectPhase.of(projectId, names.get(index), index + 1, gateApproverUserId));
+			final ProjectPhase phase = ProjectPhase.of(projectId, names.get(index), index + 1);
+			phase.assignGateApproverActor(gateApproverActor);
+			phases.add(phase);
 		}
 		return phases;
 	}

@@ -10,9 +10,11 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.wonik.coreviaai_be.domain.admin.dto.request.ChangeAdditionalRolesRequest;
 import org.wonik.coreviaai_be.domain.admin.dto.request.ChangeSystemRoleRequest;
 import org.wonik.coreviaai_be.domain.admin.dto.request.ChangeUserStatusRequest;
 import org.wonik.coreviaai_be.domain.admin.dto.request.CreateUserRequest;
+import org.wonik.coreviaai_be.domain.admin.dto.request.ChangeExternalAccountRequest;
 import org.wonik.coreviaai_be.domain.admin.dto.request.UpdateUserProfileRequest;
 import org.wonik.coreviaai_be.domain.admin.dto.response.AdminUserCreatedResponse;
 import org.wonik.coreviaai_be.domain.admin.dto.response.AdminUserResponse;
@@ -95,6 +97,27 @@ public class AdminUserController {
 	) {
 		return ApiResponse.success(
 			AdminUserResponse.from(adminUserService.changeSystemRole(actor, userId, request.systemRole()))
+		);
+	}
+
+	@PatchMapping("/{userId}/external-account")
+	public ApiResponse<AdminUserResponse> changeExternalAccount(
+		final AuditActor actor,
+		@PathVariable @Positive final Long userId,
+		@Valid @RequestBody final ChangeExternalAccountRequest request
+	) {
+		return ApiResponse.success(AdminUserResponse.from(adminUserService.changeExternalAccount(
+			actor, userId, request.accountType(), request.externalExpiresOn(), request.externalProjectIds())));
+	}
+
+	@PatchMapping("/{userId}/additional-roles")
+	public ApiResponse<AdminUserResponse> changeAdditionalRoles(
+		final AuditActor actor,
+		@PathVariable @Positive final Long userId,
+		@Valid @RequestBody final ChangeAdditionalRolesRequest request
+	) {
+		return ApiResponse.success(
+			AdminUserResponse.from(adminUserService.changeAdditionalRoles(actor, userId, request.copiedRoles()))
 		);
 	}
 

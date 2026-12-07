@@ -468,7 +468,7 @@ class WbsAiDraftApiIntegrationTest extends ProjectApiTestSupport {
 		none.put("template", "EMPTY");
 		none.put("methodology", "NONE");
 		none.put("features", List.of("WBS", "KANBAN"));
-		none.remove("gateApproverUserId");
+		none.remove("gateApproverActor");
 		projectId = createProject(none);
 
 		expectError(generate(pm, validGenerateBody()), ErrorCode.PHASES_NOT_AVAILABLE);
@@ -479,7 +479,7 @@ class WbsAiDraftApiIntegrationTest extends ProjectApiTestSupport {
 	@DisplayName("WBS 기능을 끈 프로젝트는 생성·반영 모두 404 FEATURE_DISABLED")
 	void wbsFeatureDisabled() throws Exception {
 		final Map<String, Object> noWbs = new HashMap<>(validCreateBody("NOW-2026"));
-		noWbs.put("features", List.of("KANBAN", "DELIVERABLE"));
+		noWbs.put("features", List.of("BOARD", "DELIVERABLE"));
 		projectId = createProject(noWbs);
 
 		expectError(generate(pm, validGenerateBody()), ErrorCode.FEATURE_DISABLED);
