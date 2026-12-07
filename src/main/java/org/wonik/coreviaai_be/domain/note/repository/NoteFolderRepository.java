@@ -22,4 +22,9 @@ public interface NoteFolderRepository extends JpaRepository<NoteFolder, Long> {
 
 	/** 같은 부모 아래 폴더 수. parentId가 null이면 최상위 폴더 수다. */
 	long countByUserIdAndProjectIdIsNullAndParentId(Long userId, Long parentId);
+
+	/** 기존 프로젝트 생성 흐름과의 호환. 프로젝트 폴더는 세지 않는다. */
+	default long countByUserIdAndParentId(final Long userId, final Long parentId) {
+		return countByUserIdAndProjectIdIsNullAndParentId(userId, parentId);
+	}
 }
