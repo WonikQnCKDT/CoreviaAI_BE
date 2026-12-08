@@ -47,6 +47,7 @@ public class RiskAnalysisRunner {
 	private final DelayDetectionService delayDetectionService;
 	private final OverloadDetectionService overloadDetectionService;
 	private final RiskAnalysisProperties properties;
+	private final OperationalRiskSettingsProvider operationalSettings;
 	private final Clock clock;
 
 	/**
@@ -73,6 +74,7 @@ public class RiskAnalysisRunner {
 		try {
 			final List<Long> projectIds = targetProjectIds();
 			final List<RiskDetection> toSave = new ArrayList<>();
+			final OperationalRiskSettings operational = operationalSettings.current();
 			for (final Long projectId : projectIds) {
 				final List<DetectedRisk> detected = delayDetectionService.detectForProject(projectId, runDate);
 				for (final DetectedRisk item : detected) {
@@ -86,7 +88,7 @@ public class RiskAnalysisRunner {
 						item.detailsJson()));
 				}
 				for (final DetectedRisk item : overloadDetectionService.detectForProject(
-					projectId, properties.overloadThresholdPercent())) {
+					projectId, operational.workloadSharePercent())) {
 					toSave.add(RiskDetection.overload(
 						run.getId(),
 						item.projectId(),
@@ -127,8 +129,12 @@ public class RiskAnalysisRunner {
 	}
 
 	private String settingsSnapshotJson() {
+		final OperationalRiskSettings operational = operationalSettings.current();
 		return "{\"progressBehindMarginPercent\":" + properties.progressBehindMarginPercent()
-			+ ",\"overloadThresholdPercent\":" + properties.overloadThresholdPercent()
+			+ ",\"overloadThresholdPercent\":" + operational.workloadSharePercent()
+			+ ",\"bottleneckWipThreshold\":" + operational.bottleneckWipThreshold()
+			+ ",\"inactiveProjectDays\":" + operational.inactiveProjectDays()
+			+ ",\"inactiveGraceDays\":" + operational.inactiveGraceDays()
 			+ ",\"cron\":\"" + escapeJson(properties.cron()) + "\"}";
 	}
 
