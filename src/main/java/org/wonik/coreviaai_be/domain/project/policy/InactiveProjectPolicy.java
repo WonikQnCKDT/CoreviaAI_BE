@@ -18,7 +18,7 @@ public final class InactiveProjectPolicy {
 		final int graceDays,
 		final int archiveRetentionDays
 	) {
-		if (lastActivityAt == null || now == null || inactiveDays < 1 || graceDays < 1 || archiveRetentionDays < 1) {
+		if (lastActivityAt == null || now == null || inactiveDays < 1 || graceDays < 0 || archiveRetentionDays < 1) {
 			return Action.NONE;
 		}
 		if (archivedAt != null) {
