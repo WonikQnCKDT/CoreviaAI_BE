@@ -89,5 +89,9 @@ public enum AuditAction {
 	/** 개인 노트 공유 추가(FR-PSN-05). 대상 종류와 대상 ID를 남긴다. */
 	NOTE_SHARE_ADDED,
 	/** 개인 노트 공유 해제(FR-PSN-05). */
-	NOTE_SHARE_REMOVED
+	NOTE_SHARE_REMOVED,
+	PROJECT_INACTIVITY_WARNING_SENT,
+	PROJECT_ARCHIVED,
+	PROJECT_RESTORED,
+	PROJECT_DELETED
 }

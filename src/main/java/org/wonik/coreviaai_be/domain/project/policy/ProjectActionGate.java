@@ -44,6 +44,7 @@ public class ProjectActionGate {
 	 * 프로젝트 행 잠금은 하지 않는다. 호출자가 판정 후 잠그고 업무 규칙을 확인한다.
 	 */
 	public ProjectPermissionScope require(final Long userId, final Long projectId, final ProjectAction action) {
+		accessPolicy.requireWritable(accessPolicy.getVisibleProject(userId, projectId));
 		final SystemRole role = accessPolicy.getViewer(userId).getSystemRole();
 		final Optional<ProjectMember> member = memberRepository.findByProjectIdAndUserId(projectId, userId);
 		final List<ProjectActor> actors = member.map(this::actorsOf).orElse(List.of());

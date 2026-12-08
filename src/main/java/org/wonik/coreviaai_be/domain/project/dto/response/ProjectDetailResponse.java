@@ -42,6 +42,8 @@ public record ProjectDetailResponse(
 	int progress,
 	Instant createdAt,
 	Instant updatedAt,
+	Instant lastActivityAt,
+	Instant archivedAt,
 	long version
 ) {
 
@@ -66,6 +68,8 @@ public record ProjectDetailResponse(
 			result.progress(),
 			project.getCreatedAt(),
 			project.getUpdatedAt(),
+			project.getLastActivityAt(),
+			project.getArchivedAt(),
 			project.getVersion()
 		);
 	}
