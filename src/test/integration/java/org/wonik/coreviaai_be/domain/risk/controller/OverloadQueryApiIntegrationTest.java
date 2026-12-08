@@ -111,8 +111,10 @@ class OverloadQueryApiIntegrationTest extends ApiIntegrationTestSupport {
 		assertThat(pmView.get("runDate").asString()).isEqualTo("2026-11-09");
 		final List<Long> assigneeIds = new ArrayList<>();
 		pmView.get("assignees").forEach(node -> {
-			assigneeIds.add(node.get("userId").asLong());
-			assertThat(new BigDecimal(node.get("allocationPercent").asString())).isEqualByComparingTo("121.00");
+			final Long assigneeId = node.get("userId").asLong();
+			assigneeIds.add(assigneeId);
+			final String expectedAllocation = edge.getId().equals(assigneeId) ? "120.00" : "121.00";
+			assertThat(new BigDecimal(node.get("allocationPercent").asString())).isEqualByComparingTo(expectedAllocation);
 			assertThat(node.get("availableDays").asInt()).isEqualTo(10);
 		});
 		assertThat(assigneeIds).containsExactlyInAnyOrder(developer.getId(), outsider.getId(), edge.getId());
