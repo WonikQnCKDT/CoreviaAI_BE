@@ -44,7 +44,6 @@ public class ProjectActionGate {
 	 * 프로젝트 행 잠금은 하지 않는다. 호출자가 판정 후 잠그고 업무 규칙을 확인한다.
 	 */
 	public ProjectPermissionScope require(final Long userId, final Long projectId, final ProjectAction action) {
-		accessPolicy.requireWritable(accessPolicy.getVisibleProject(userId, projectId));
 		final SystemRole role = accessPolicy.getViewer(userId).getSystemRole();
 		final Optional<ProjectMember> member = memberRepository.findByProjectIdAndUserId(projectId, userId);
 		final List<ProjectActor> actors = member.map(this::actorsOf).orElse(List.of());
@@ -54,8 +53,10 @@ public class ProjectActionGate {
 		final Map<ProjectActor, ProjectPermissionScope> scopes = permissionRepository.findAllByProjectIdOrderById(projectId).stream()
 			.filter(row -> row.getAction() == action)
 			.collect(Collectors.toMap(ProjectActionPermission::getActor, ProjectActionPermission::getScope, (a, b) -> a));
-		return actionPolicy.authorizeScope(new ProjectActionPolicy.ActionRequest(
+		final ProjectPermissionScope scope = actionPolicy.authorizeScope(new ProjectActionPolicy.ActionRequest(
 			role, member.isPresent(), actors, action, features, scopes, false));
+		accessPolicy.requireWritable(accessPolicy.getVisibleProject(userId, projectId));
+		return scope;
 	}
 
 	/** 멤버의 액터 집합(복수 액터 행 우선, 없으면 단일 액터 컬럼). 멤버가 아니면 빈 목록. */

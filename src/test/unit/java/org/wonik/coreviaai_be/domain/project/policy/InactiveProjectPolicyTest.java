@@ -20,9 +20,9 @@ class InactiveProjectPolicyTest {
 	void archives_after_thirty_day_grace_and_deletes_after_365_archived_days() {
 		assertThat(action(90, 30, null, 119)).isEqualTo(InactiveProjectPolicy.Action.WARN);
 		assertThat(action(90, 30, null, 120)).isEqualTo(InactiveProjectPolicy.Action.ARCHIVE);
-		assertThat(action(90, 30, ACTIVITY.plusSeconds((90L + 30 + 364) * 86400), 500))
+		assertThat(actionAt(ACTIVITY.plusSeconds((90L + 30 + 364) * 86400), ACTIVITY.plusSeconds((90L + 30 + 364 + 364) * 86400)))
 			.isEqualTo(InactiveProjectPolicy.Action.NONE);
-		assertThat(action(90, 30, ACTIVITY.plusSeconds((90L + 30 + 365) * 86400), 500))
+		assertThat(actionAt(ACTIVITY.plusSeconds((90L + 30 + 365) * 86400), ACTIVITY.plusSeconds((90L + 30 + 365 + 365) * 86400)))
 			.isEqualTo(InactiveProjectPolicy.Action.DELETE);
 	}
 
@@ -36,5 +36,9 @@ class InactiveProjectPolicyTest {
 
 	private InactiveProjectPolicy.Action action(int inactive, int grace, Instant archivedAt, long ageDays) {
 		return InactiveProjectPolicy.action(ACTIVITY, archivedAt, ACTIVITY.plusSeconds(ageDays * 86400), inactive, grace, 365);
+	}
+
+	private InactiveProjectPolicy.Action actionAt(Instant archivedAt, Instant now) {
+		return InactiveProjectPolicy.action(ACTIVITY, archivedAt, now, 90, 30, 365);
 	}
 }

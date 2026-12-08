@@ -13,14 +13,21 @@ import org.wonik.coreviaai_be.domain.project.entity.Project;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectStatus;
 
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 
 public interface ProjectRepository extends JpaRepository<Project, Long> {
 
 	boolean existsByCode(String code);
 
-	List<Project> findAllByArchivedAtIsNullAndLastActivityAtLessThanEqual(java.time.Instant cutoff);
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select p from Project p where p.archivedAt is null and p.lastActivityAt <= :cutoff")
+	List<Project> findAllByArchivedAtIsNullAndLastActivityAtLessThanEqual(@Param("cutoff") Instant cutoff);
 
-	List<Project> findAllByArchivedAtLessThanEqual(java.time.Instant cutoff);
+	List<Project> findAllByArchivedAtLessThanEqual(Instant cutoff);
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select p from Project p where p.archivedAt <= :cutoff and p.deleteNotifiedAt is null")
+	List<Project> findAllByArchivedAtLessThanEqualAndDeleteNotifiedAtIsNull(@Param("cutoff") Instant cutoff);
 
 	/** 시스템 관리자가 외부 계정 허용 범위를 구성할 때 사용할 프로젝트 식별자 목록이다. */
 	@Query("select p from Project p where (:cursorId is null or p.id < :cursorId) order by p.id desc")
