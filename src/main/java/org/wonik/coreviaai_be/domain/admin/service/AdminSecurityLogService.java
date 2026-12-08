@@ -18,8 +18,7 @@ public class AdminSecurityLogService {
 	public List<AdminSecurityLogResponse> find(final Instant from, final Instant to, final Long userId, final String type) {
 		final String sql = """
 			select source, id, occurred_at, user_id, event_type, summary, ip_address from (
-			 select 'LOGIN' source, id, occurred_at, user_id, result event_type,
-			 case when result = 'FAILURE' then failure_reason else 'SUCCESS' end summary, ip_address from login_history
+			 select 'LOGIN' source, id, occurred_at, user_id, result event_type, result summary, ip_address from login_history
 			 union all
 			 select 'AUDIT' source, id, occurred_at, actor_user_id user_id, action event_type, target_type summary, ip_address from audit_logs
 			 union all
