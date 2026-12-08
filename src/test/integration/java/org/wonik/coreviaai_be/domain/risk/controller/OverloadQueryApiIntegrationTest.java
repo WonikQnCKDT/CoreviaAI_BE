@@ -61,6 +61,7 @@ class OverloadQueryApiIntegrationTest extends ApiIntegrationTestSupport {
 	private User pm;
 	private User developer;
 	private User outsider;
+	private User edge;
 	private Long childDepartmentId;
 	private String childDepartmentName;
 
@@ -77,7 +78,7 @@ class OverloadQueryApiIntegrationTest extends ApiIntegrationTestSupport {
 		final User qa = saveUser("ov-qa", USER_PASSWORD, SystemRole.USER, child.getId());
 		final User business = saveUser("ov-biz", USER_PASSWORD, SystemRole.USER, child.getId());
 		outsider = saveUser("ov-out", USER_PASSWORD, SystemRole.USER, other.getId());
-		final User edge = saveUser("ov-edge", USER_PASSWORD, SystemRole.USER, child.getId());
+		edge = saveUser("ov-edge", USER_PASSWORD, SystemRole.USER, child.getId());
 
 		final Project project = projectRepository.save(Project.create(
 			"OVLD01", "편중 프로젝트", START, LocalDate.of(2026, 12, 31),
