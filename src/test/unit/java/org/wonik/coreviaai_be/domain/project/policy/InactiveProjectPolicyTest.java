@@ -34,6 +34,12 @@ class InactiveProjectPolicyTest {
 			.isEqualTo(InactiveProjectPolicy.Action.NONE);
 	}
 
+	@Test
+	void zero_day_grace_archives_immediately_at_the_inactivity_threshold() {
+		assertThat(InactiveProjectPolicy.action(ACTIVITY, null, ACTIVITY.plusSeconds(90L * 86400), 90, 0, 365))
+			.isEqualTo(InactiveProjectPolicy.Action.ARCHIVE);
+	}
+
 	private InactiveProjectPolicy.Action action(int inactive, int grace, Instant archivedAt, long ageDays) {
 		return InactiveProjectPolicy.action(ACTIVITY, archivedAt, ACTIVITY.plusSeconds(ageDays * 86400), inactive, grace, 365);
 	}

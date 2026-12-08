@@ -27,3 +27,6 @@ CREATE TRIGGER trg_project_file_project_activity
 CREATE TRIGGER trg_meeting_project_activity
     AFTER INSERT OR UPDATE ON meetings
     FOR EACH ROW EXECUTE FUNCTION refresh_project_last_activity();
+CREATE TRIGGER trg_worklog_project_activity
+    AFTER INSERT OR UPDATE ON worklogs
+    FOR EACH ROW EXECUTE FUNCTION refresh_project_last_activity();
