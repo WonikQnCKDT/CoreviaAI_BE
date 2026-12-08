@@ -70,7 +70,7 @@ public class DatabaseCleaner {
 		jdbcTemplate.update("DELETE FROM error_logs");
 		jdbcTemplate.update("DELETE FROM login_history");
 		jdbcTemplate.update("DELETE FROM operational_risk_setting_histories");
-		jdbcTemplate.update("UPDATE operational_risk_settings SET updated_by = NULL WHERE id = 1");
+		jdbcTemplate.update("UPDATE operational_risk_settings SET bottleneck_wip_threshold = 4, workload_share_percent = 40, inactive_project_days = 90, inactive_grace_days = 30, updated_by = NULL WHERE id = 1");
 		jdbcTemplate.update("DELETE FROM local_credentials");
 		jdbcTemplate.update("DELETE FROM account_requests");
 		jdbcTemplate.update("DELETE FROM user_additional_roles");

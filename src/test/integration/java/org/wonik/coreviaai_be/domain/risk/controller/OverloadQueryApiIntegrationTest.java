@@ -106,7 +106,7 @@ class OverloadQueryApiIntegrationTest extends ApiIntegrationTestSupport {
 		final Cookie pmCookie = loginOk(pm.getLoginId(), USER_PASSWORD);
 		final JsonNode pmView = readResponse(getAs(pmCookie, "/api/projects/{projectId}/risk-overloads", projectId));
 		assertThat(pmView.get("scope").asString()).isEqualTo("ASSIGNEES");
-		assertThat(pmView.get("thresholdPercent").asInt()).isEqualTo(120);
+		assertThat(pmView.get("thresholdPercent").asInt()).isEqualTo(40);
 		assertThat(pmView.get("runDate").asString()).isEqualTo("2026-11-09");
 		final List<Long> assigneeIds = new ArrayList<>();
 		pmView.get("assignees").forEach(node -> {
@@ -114,7 +114,7 @@ class OverloadQueryApiIntegrationTest extends ApiIntegrationTestSupport {
 			assertThat(new BigDecimal(node.get("allocationPercent").asString())).isEqualByComparingTo("121.00");
 			assertThat(node.get("availableDays").asInt()).isEqualTo(10);
 		});
-		assertThat(assigneeIds).containsExactlyInAnyOrder(developer.getId(), outsider.getId());
+		assertThat(assigneeIds).containsExactlyInAnyOrder(developer.getId(), outsider.getId(), edge.getId());
 		assertThat(pmView.get("departments").size()).isZero();
 
 		final Cookie devCookie = loginOk(developer.getLoginId(), USER_PASSWORD);
@@ -135,7 +135,7 @@ class OverloadQueryApiIntegrationTest extends ApiIntegrationTestSupport {
 		assertThat(view.get("assignees").size()).isZero();
 		assertThat(view.get("departments")).hasSize(1);
 		assertThat(view.get("departments").get(0).get("name").asString()).isEqualTo(childDepartmentName);
-		assertThat(view.get("departments").get(0).get("overloadedCount").asInt()).isEqualTo(1);
+		assertThat(view.get("departments").get(0).get("overloadedCount").asInt()).isEqualTo(2);
 		assertThat(view.toString()).doesNotContain(developer.getName()).doesNotContain(outsider.getName());
 	}
 
