@@ -41,11 +41,11 @@ class ProjectInactivityApiIntegrationTest extends ProjectApiTestSupport {
 		project.archive(Instant.parse("2026-01-01T00:00:00Z"));
 		projectRepository.saveAndFlush(project);
 
-		postJson(PROJECTS + "/{id}/phases", pmCookie, body("name", "test"), projectId)
+		postJson(PROJECTS + "/" + projectId + "/phases", pmCookie, body("name", "test"))
 			.andExpect(status().isConflict());
-		postJson(PROJECTS + "/{id}/inactivity/restore", developerCookie, body(), projectId)
+		postJson(PROJECTS + "/" + projectId + "/inactivity/restore", developerCookie, body())
 			.andExpect(status().isForbidden());
-		postJson(PROJECTS + "/{id}/inactivity/restore", pmCookie, body(), projectId)
+		postJson(PROJECTS + "/" + projectId + "/inactivity/restore", pmCookie, body())
 			.andExpect(status().isOk());
 		assertThat(projectRepository.findById(projectId).orElseThrow().getArchivedAt()).isNull();
 	}
@@ -56,7 +56,7 @@ class ProjectInactivityApiIntegrationTest extends ProjectApiTestSupport {
 		project.markInactiveNotified(Instant.parse("2026-01-01T00:00:00Z"));
 		projectRepository.saveAndFlush(project);
 
-		postJson(PROJECTS + "/{id}/inactivity/keep", pmCookie, body(), projectId)
+		postJson(PROJECTS + "/" + projectId + "/inactivity/keep", pmCookie, body())
 			.andExpect(status().isOk());
 		final var kept = projectRepository.findById(projectId).orElseThrow();
 		assertThat(kept.getInactiveNotifiedAt()).isNull();
