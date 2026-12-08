@@ -119,6 +119,7 @@ public enum ErrorCode {
 	NOT_FOUND(404, "페이지를 찾을 수 없습니다"),
 	DEPARTMENT_NOT_FOUND(404, "부서를 찾을 수 없습니다"),
 	PROJECT_NOT_FOUND(404, "프로젝트를 찾을 수 없습니다"),
+	PROJECT_ARCHIVED_READ_ONLY(409, "보관된 프로젝트는 복원 전까지 읽기 전용입니다"),
 	PHASES_NOT_AVAILABLE(404, "이 운영 방식의 프로젝트에는 단계가 없습니다"),
 	PROJECT_MEMBER_NOT_FOUND(404, "프로젝트 멤버를 찾을 수 없습니다"),
 	FEATURE_DISABLED(404, "이 프로젝트에서 사용하지 않는 기능입니다"),

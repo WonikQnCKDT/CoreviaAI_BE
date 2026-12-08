@@ -128,7 +128,7 @@ public class ProjectFileService {
 	}
 
 	private void requireAccess(final Long userId, final Long projectId) {
-		accessPolicy.getVisibleProject(userId, projectId);
+		accessPolicy.requireWritable(accessPolicy.getVisibleProject(userId, projectId));
 		if (!memberRepository.existsByProjectIdAndUserId(projectId, userId)) {
 			throw new CustomException(ErrorCode.PROJECT_FILE_FORBIDDEN);
 		}

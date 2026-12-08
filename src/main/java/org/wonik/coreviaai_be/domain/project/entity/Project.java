@@ -1,6 +1,7 @@
 package org.wonik.coreviaai_be.domain.project.entity;
 
 import java.time.LocalDate;
+import java.time.Instant;
 
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -79,6 +80,15 @@ public class Project extends BaseTimeEntity {
 	@Column(name = "created_by", nullable = false)
 	private Long createdBy;
 
+	@Column(name = "last_activity_at", nullable = false)
+	private Instant lastActivityAt;
+
+	@Column(name = "inactive_notified_at")
+	private Instant inactiveNotifiedAt;
+
+	@Column(name = "archived_at")
+	private Instant archivedAt;
+
 	@Version
 	@Column(name = "version", nullable = false)
 	private long version;
@@ -130,5 +140,30 @@ public class Project extends BaseTimeEntity {
 
 	public void changeMethodology(final Methodology methodology) {
 		this.methodology = methodology;
+	}
+
+	public void recordActivity(final Instant at) {
+		if (archivedAt == null && at != null && (lastActivityAt == null || at.isAfter(lastActivityAt))) {
+			lastActivityAt = at;
+			inactiveNotifiedAt = null;
+		}
+	}
+
+	public void markInactiveNotified(final Instant at) {
+		if (archivedAt == null && inactiveNotifiedAt == null) {
+			inactiveNotifiedAt = at;
+		}
+	}
+
+	public void archive(final Instant at) {
+		if (archivedAt == null) {
+			archivedAt = at;
+		}
+	}
+
+	public void restore(final Instant at) {
+		archivedAt = null;
+		lastActivityAt = at;
+		inactiveNotifiedAt = null;
 	}
 }
