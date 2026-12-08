@@ -19,7 +19,6 @@ import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectVisibilityPolicy;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberRepository;
-import org.wonik.coreviaai_be.domain.risk.config.RiskAnalysisProperties;
 import org.wonik.coreviaai_be.domain.risk.entity.RiskAnalysisRun;
 import org.wonik.coreviaai_be.domain.risk.entity.RiskDetection;
 import org.wonik.coreviaai_be.domain.risk.entity.type.RiskDetectionType;
@@ -57,7 +56,7 @@ public class OverloadQueryService {
 	private final RiskDetectionRepository detectionRepository;
 	private final UserRepository userRepository;
 	private final DepartmentRepository departmentRepository;
-	private final RiskAnalysisProperties properties;
+	private final OperationalRiskSettingsProvider operationalSettings;
 	private final JsonMapper jsonMapper;
 
 	@Transactional(readOnly = true)
@@ -67,7 +66,7 @@ public class OverloadQueryService {
 		final Scope scope = resolveScope(viewer, projectId);
 		final Optional<RiskAnalysisRun> run = runRepository.findFirstByStatusOrderByRunDateDesc(RiskRunStatus.SUCCEEDED);
 		if (run.isEmpty()) {
-			return OverloadView.empty(scope, properties.overloadThresholdPercent());
+			return OverloadView.empty(scope, operationalSettings.workloadSharePercent());
 		}
 		final List<RiskDetection> detections = detectionRepository
 			.findAllByRunIdAndProjectIdAndDetectionTypeOrderByTargetIdAsc(
@@ -76,7 +75,7 @@ public class OverloadQueryService {
 			.map(this::thresholdOf)
 			.flatMap(Optional::stream)
 			.findFirst()
-			.orElse(properties.overloadThresholdPercent());
+			.orElse(operationalSettings.workloadSharePercent());
 		if (scope == Scope.DEPARTMENTS) {
 			return new OverloadView(scope, threshold, run.get().getRunDate(), List.of(),
 				departmentsOf(viewer, detections));
