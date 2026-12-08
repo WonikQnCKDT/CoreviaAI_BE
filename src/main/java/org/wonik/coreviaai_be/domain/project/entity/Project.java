@@ -146,8 +146,10 @@ public class Project extends BaseTimeEntity {
 	}
 
 	public void recordActivity(final Instant at) {
-		if (archivedAt == null && at != null && (lastActivityAt == null || at.isAfter(lastActivityAt))) {
-			lastActivityAt = at;
+		if (archivedAt == null && at != null) {
+			if (lastActivityAt == null || at.isAfter(lastActivityAt)) {
+				lastActivityAt = at;
+			}
 			inactiveNotifiedAt = null;
 		}
 	}
