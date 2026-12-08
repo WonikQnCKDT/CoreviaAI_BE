@@ -27,5 +27,7 @@ public enum AuditTargetType {
 	/** 칸반 보드 컬럼(board_columns.id) */
 	BOARD_COLUMN,
 	/** 개인 노트(notes.id) */
-	NOTE
+	NOTE,
+	/** 전사 운영 임계값 설정 singleton. */
+	OPERATIONAL_SETTINGS
 }
