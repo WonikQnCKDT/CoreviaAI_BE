@@ -80,7 +80,7 @@ public class Project extends BaseTimeEntity {
 	@Column(name = "created_by", nullable = false)
 	private Long createdBy;
 
-	@Column(name = "last_activity_at", nullable = false)
+	@Column(name = "last_activity_at")
 	private Instant lastActivityAt;
 
 	@Column(name = "inactive_notified_at")
