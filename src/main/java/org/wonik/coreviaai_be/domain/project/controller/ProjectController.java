@@ -28,6 +28,7 @@ import org.wonik.coreviaai_be.domain.project.service.ProjectPhaseService;
 import org.wonik.coreviaai_be.domain.project.service.ProjectQueryService;
 import org.wonik.coreviaai_be.domain.project.service.ProjectTemplateService;
 import org.wonik.coreviaai_be.domain.project.service.result.ProjectPhasesResult;
+import org.wonik.coreviaai_be.domain.risk.service.OperationalRiskSettingsProvider;
 import org.wonik.global.audit.AuditActor;
 import org.wonik.global.common.pagination.CursorPage;
 import org.wonik.global.common.pagination.CursorPageRequest;
@@ -54,6 +55,7 @@ public class ProjectController {
 	private final ProjectQueryService projectQueryService;
 	private final ProjectPhaseService projectPhaseService;
 	private final ProjectTemplateService projectTemplateService;
+	private final OperationalRiskSettingsProvider operationalRiskSettings;
 
 	@GetMapping
 	public ApiResponse<CursorPage<ProjectSummaryResponse>> findPage(
@@ -77,7 +79,7 @@ public class ProjectController {
 		@AuthenticationPrincipal final LoginUser loginUser,
 		@PathVariable @Positive final Long projectId
 	) {
-		return ApiResponse.success(ProjectDetailResponse.from(projectQueryService.getDetail(loginUser.userId(), projectId)));
+		return ApiResponse.success(ProjectDetailResponse.from(projectQueryService.getDetail(loginUser.userId(), projectId), operationalRiskSettings.inactiveProjectDays()));
 	}
 
 	/** 프로젝트 단계·게이트(사용자 정의 순서, 최대 20개). 단계가 없으면 빈 배열이다. */
@@ -141,7 +143,7 @@ public class ProjectController {
 		@Valid @RequestBody final CreateProjectRequest request
 	) {
 		final Long projectId = projectCreationService.create(actor, request.toCommand());
-		return ApiResponse.success(ProjectDetailResponse.from(projectQueryService.getDetail(actor.userId(), projectId)));
+		return ApiResponse.success(ProjectDetailResponse.from(projectQueryService.getDetail(actor.userId(), projectId), operationalRiskSettings.inactiveProjectDays()));
 	}
 
 	/** 생성 화면 ②·③·④의 선택지(템플릿 기본값, 활성·필수 여부 포함). */

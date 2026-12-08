@@ -14,10 +14,10 @@ import org.wonik.coreviaai_be.domain.notification.service.NotificationService;
 import org.wonik.coreviaai_be.domain.notification.service.command.PublishNotification;
 import org.wonik.coreviaai_be.domain.project.entity.Project;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
-import org.wonik.coreviaai_be.domain.project.policy.InactiveProjectPolicy;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectRepository;
+import org.wonik.coreviaai_be.domain.risk.service.OperationalRiskSettingsProvider;
 import org.wonik.global.audit.AuditAction;
 import org.wonik.global.audit.AuditActor;
 import org.wonik.global.audit.AuditChanges;
@@ -34,12 +34,14 @@ import lombok.RequiredArgsConstructor;
 public class ProjectInactivityService {
 
 	private static final int ARCHIVE_RETENTION_DAYS = 365;
+	private static final int DELETE_WARNING_DAYS = 30;
 	private final ProjectRepository projectRepository;
 	private final ProjectMemberRepository memberRepository;
 	private final ProjectAccessPolicy accessPolicy;
 	private final NotificationService notificationService;
 	private final AuditLogger auditLogger;
 	private final Clock clock;
+	private final OperationalRiskSettingsProvider operationalRiskSettings;
 
 	@Transactional
 	public void keepActive(final Long userId, final Long projectId) {
@@ -70,10 +72,12 @@ public class ProjectInactivityService {
 	@Transactional
 	public void processInactiveProjects() {
 		final Instant now = clock.instant();
-		final Instant warningCutoff = now.minus(90, ChronoUnit.DAYS);
+		final int inactivityDaysThreshold = operationalRiskSettings.inactiveProjectDays();
+		final int graceDays = operationalRiskSettings.inactiveGraceDays();
+		final Instant warningCutoff = now.minus(inactivityDaysThreshold, ChronoUnit.DAYS);
 		for (Project project : projectRepository.findAllByArchivedAtIsNullAndLastActivityAtLessThanEqual(warningCutoff)) {
 			final long inactiveDays = ChronoUnit.DAYS.between(project.getLastActivityAt(), now);
-			if (inactiveDays >= 120) {
+			if (inactiveDays >= (long) inactivityDaysThreshold + graceDays) {
 				project.archive(now);
 				auditLogger.record(new AuditActor(null, null), AuditAction.PROJECT_ARCHIVED,
 					AuditTargetType.PROJECT, project.getId(), AuditChanges.create().value("archivedAt", now));
@@ -88,6 +92,16 @@ public class ProjectInactivityService {
 				auditLogger.record(new AuditActor(null, null), AuditAction.PROJECT_INACTIVITY_WARNING_SENT,
 					AuditTargetType.PROJECT, project.getId(), AuditChanges.create().value("notifiedAt", now));
 			}
+		}
+		final Instant deleteWarningCutoff = now.minus(ARCHIVE_RETENTION_DAYS - DELETE_WARNING_DAYS, ChronoUnit.DAYS);
+		for (Project project : projectRepository.findAllByArchivedAtLessThanEqualAndDeleteNotifiedAtIsNull(deleteWarningCutoff)) {
+			memberRepository.findAllByProjectIdAndActorOrderById(project.getId(), ProjectActor.PM).stream()
+				.map(pm -> pm.getUserId()).distinct().forEach(pmUserId -> notificationService.publish(new PublishNotification(
+					pmUserId, null, NotificationType.PROJECT_INACTIVE, project.getId(),
+					NotificationTargetType.PROJECT, project.getId(), "notification.project.inactive.preDelete", Map.of("daysRemaining", DELETE_WARNING_DAYS))));
+			project.markDeleteNotified(now);
+			auditLogger.record(new AuditActor(null, null), AuditAction.PROJECT_DELETE_WARNING_SENT,
+				AuditTargetType.PROJECT, project.getId(), AuditChanges.create().value("notifiedAt", now));
 		}
 	}
 

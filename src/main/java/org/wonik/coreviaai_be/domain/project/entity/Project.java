@@ -89,6 +89,9 @@ public class Project extends BaseTimeEntity {
 	@Column(name = "archived_at")
 	private Instant archivedAt;
 
+	@Column(name = "delete_notified_at")
+	private Instant deleteNotifiedAt;
+
 	@Version
 	@Column(name = "version", nullable = false)
 	private long version;
@@ -163,7 +166,14 @@ public class Project extends BaseTimeEntity {
 
 	public void restore(final Instant at) {
 		archivedAt = null;
+		deleteNotifiedAt = null;
 		lastActivityAt = at;
 		inactiveNotifiedAt = null;
+	}
+
+	public void markDeleteNotified(final Instant at) {
+		if (archivedAt != null && deleteNotifiedAt == null) {
+			deleteNotifiedAt = at;
+		}
 	}
 }
