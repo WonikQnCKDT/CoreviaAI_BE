@@ -42,10 +42,13 @@ public record ProjectDetailResponse(
 	int progress,
 	Instant createdAt,
 	Instant updatedAt,
+	Instant lastActivityAt,
+	Instant archivedAt,
+	int inactiveProjectDays,
 	long version
 ) {
 
-	public static ProjectDetailResponse from(final ProjectDetailResult result) {
+	public static ProjectDetailResponse from(final ProjectDetailResult result, final int inactiveProjectDays) {
 		final Project project = result.project();
 		return new ProjectDetailResponse(
 			project.getId(),
@@ -66,6 +69,9 @@ public record ProjectDetailResponse(
 			result.progress(),
 			project.getCreatedAt(),
 			project.getUpdatedAt(),
+			project.getLastActivityAt(),
+			project.getArchivedAt(),
+			inactiveProjectDays,
 			project.getVersion()
 		);
 	}

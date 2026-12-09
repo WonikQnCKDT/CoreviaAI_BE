@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.time.Clock;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -73,6 +74,7 @@ public class ProjectCreationService {
 	private final AuditLogger auditLogger;
 	private final ProjectTemplateService templateService;
 	private final ProjectActionPermissionService actionPermissionService;
+	private final Clock clock;
 
 	/**
 	 * code가 자연 키다. 같은 요청이 재전송되면 두 번째는 DUPLICATE_PROJECT_CODE(409)로 끝나고 프로젝트는 하나만 생긴다.
@@ -236,6 +238,7 @@ public class ProjectCreationService {
 	/** 사전 중복 확인과 저장 사이에 같은 코드가 먼저 저장되면 UNIQUE 제약 위반을 중복 오류로 바꾼다. */
 	private Project saveAndFlushNewProject(final Project project) {
 		try {
+			project.recordActivity(clock.instant());
 			return projectRepository.saveAndFlush(project);
 		} catch (final DataIntegrityViolationException e) {
 			throw new CustomException(ErrorCode.DUPLICATE_PROJECT_CODE, e);

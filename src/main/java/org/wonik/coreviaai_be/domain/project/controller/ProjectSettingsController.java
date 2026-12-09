@@ -12,6 +12,7 @@ import org.wonik.coreviaai_be.domain.project.dto.request.UpdateProjectSettingsRe
 import org.wonik.coreviaai_be.domain.project.dto.response.ProjectDetailResponse;
 import org.wonik.coreviaai_be.domain.project.dto.response.ProjectSettingHistoryResponse;
 import org.wonik.coreviaai_be.domain.project.service.ProjectQueryService;
+import org.wonik.coreviaai_be.domain.risk.service.OperationalRiskSettingsProvider;
 import org.wonik.coreviaai_be.domain.project.service.ProjectSettingsService;
 import org.wonik.global.audit.AuditActor;
 import org.wonik.global.common.pagination.CursorPage;
@@ -35,6 +36,7 @@ public class ProjectSettingsController {
 
 	private final ProjectSettingsService settingsService;
 	private final ProjectQueryService queryService;
+	private final OperationalRiskSettingsProvider operationalRiskSettings;
 
 	@PatchMapping("/settings")
 	public ApiResponse<ProjectDetailResponse> update(
@@ -43,7 +45,7 @@ public class ProjectSettingsController {
 		@Valid @RequestBody final UpdateProjectSettingsRequest request
 	) {
 		settingsService.update(actor, projectId, request.toCommand());
-		return ApiResponse.success(ProjectDetailResponse.from(queryService.getDetail(actor.userId(), projectId)));
+		return ApiResponse.success(ProjectDetailResponse.from(queryService.getDetail(actor.userId(), projectId), operationalRiskSettings.inactiveProjectDays()));
 	}
 
 	@GetMapping("/setting-histories")

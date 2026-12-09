@@ -53,8 +53,10 @@ public class ProjectActionGate {
 		final Map<ProjectActor, ProjectPermissionScope> scopes = permissionRepository.findAllByProjectIdOrderById(projectId).stream()
 			.filter(row -> row.getAction() == action)
 			.collect(Collectors.toMap(ProjectActionPermission::getActor, ProjectActionPermission::getScope, (a, b) -> a));
-		return actionPolicy.authorizeScope(new ProjectActionPolicy.ActionRequest(
+		final ProjectPermissionScope scope = actionPolicy.authorizeScope(new ProjectActionPolicy.ActionRequest(
 			role, member.isPresent(), actors, action, features, scopes, false));
+		accessPolicy.requireWritable(accessPolicy.getVisibleProject(userId, projectId));
+		return scope;
 	}
 
 	/** 멤버의 액터 집합(복수 액터 행 우선, 없으면 단일 액터 컬럼). 멤버가 아니면 빈 목록. */
