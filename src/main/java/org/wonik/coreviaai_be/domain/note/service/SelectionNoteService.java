@@ -112,7 +112,7 @@ public class SelectionNoteService {
 			throw new CustomException(ErrorCode.BOARD_POST_NOT_FOUND);
 		}
 		final Integer rows = jdbc.queryForObject(
-			"select count(*) from board_posts where id = ? and project_id = ?",
+			"select count(*) from board_posts where id = ? and project_id = ? and deleted_at is null",
 			Integer.class, postId, projectId);
 		return rows != null && rows > 0;
 	}
