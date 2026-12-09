@@ -30,11 +30,13 @@ public class TodoFeedRepository {
 		   coalesce(due_date, cast('9999-12-31' as date)) as due_sort
 		 from (
 		 select t.id, 'PERSONAL' as source, 0 as source_order, t.title, t.due_date, t.done, t.done_at,
-		        cast(null as bigint) as project_id, cast(null as varchar(20)) as task_status
+		        cast(null as bigint) as project_id, cast(null as varchar(20)) as task_status,
+		        cast(null as bigint) as deliverable_id
 		 from personal_todos t where t.user_id = :userId and t.done = :done and t.deleted_at is null
 		 union all
 		 select w.id, 'TASK' as source, 1 as source_order, w.name as title, w.end_date as due_date,
-		        false as done, cast(null as timestamp with time zone) as done_at, w.project_id, w.status as task_status
+		        false as done, cast(null as timestamp with time zone) as done_at, w.project_id, w.status as task_status,
+		        cast(null as bigint) as deliverable_id
 		 from wbs_tasks w join projects p on p.id = w.project_id
 		 where w.assignee_user_id = :userId and w.status <> :completed and :done = false
 		   and :allowTasks = true
@@ -44,6 +46,19 @@ public class TodoFeedRepository {
 		   and exists (select 1 from project_members m where m.project_id = w.project_id and m.user_id = :userId)
 		   and (:ordinary = true or p.visibility = :company or exists
 		       (select 1 from project_departments pd where pd.project_id = p.id and pd.department_id in (:scope)))
+		 union all
+		 select r.id, 'DELIVERABLE_APPROVAL' as source, 2 as source_order, d.title,
+		        cast(null as date) as due_date, false as done,
+		        cast(null as timestamp with time zone) as done_at, r.project_id,
+		        cast(null as varchar(20)) as task_status, d.id as deliverable_id
+		 from deliverable_approval_requests r
+		 join deliverables d on d.id = r.deliverable_id
+		 where r.status = 'PENDING' and r.requester_user_id <> :userId and :done = false
+		   and exists (
+		     select 1 from project_members m
+		     join project_member_actors a on a.project_member_id = m.id
+		     where m.project_id = r.project_id and m.user_id = :userId and a.actor = r.approver_actor
+		   )
 		 ) todo_rows
 		) ranked
 		where (urgency, due_sort, source_order, id) > (:rank, :dueSort, :sourceOrder, :lastId)
@@ -70,7 +85,8 @@ public class TodoFeedRepository {
 			return new TodoItem(rs.getLong("id"), rs.getString("source"), rs.getString("title"), dueDate,
 				rs.getBoolean("done"), doneAt == null ? null : doneAt.toInstant(),
 				rs.getObject("project_id", Long.class), rs.getString("task_status"), rs.getInt("urgency"),
-				!rs.getBoolean("done") && dueDate != null && dueDate.isBefore(today));
+				!rs.getBoolean("done") && dueDate != null && dueDate.isBefore(today),
+				rs.getObject("deliverable_id", Long.class));
 		});
 	}
 }
