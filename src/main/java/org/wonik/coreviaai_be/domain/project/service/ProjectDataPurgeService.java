@@ -23,6 +23,10 @@ public class ProjectDataPurgeService {
 			(rs, row) -> rs.getString(1), projectId, projectId);
 		fileKeys.forEach(fileStorage::delete);
 
+		// Board attachments reference project files, so remove them before files.
+		jdbc.update("delete from board_post_attachments where post_id in (select id from board_posts where project_id = ?)", projectId);
+		jdbc.update("delete from board_posts where project_id = ?", projectId);
+
 		// Operational notification history is retained for FR-ADM-04; sever only its project FK.
 		jdbc.update("update notifications set project_id = null where project_id = ?", projectId);
 
@@ -48,9 +52,13 @@ public class ProjectDataPurgeService {
 
 		jdbc.update("delete from worklog_tasks where worklog_id in (select id from worklogs where project_id = ?) or task_id in (" + taskIds + ")", projectId, projectId);
 		jdbc.update("delete from milestone_tasks where milestone_id in (select id from milestones where project_id = ?) or task_id in (" + taskIds + ")", projectId, projectId);
+		jdbc.update("delete from issue_status_histories where issue_id in (select id from issues where project_id = ?)", projectId);
+		jdbc.update("delete from issues where project_id = ?", projectId);
 		jdbc.update("delete from wbs_dependencies where project_id = ?", projectId);
 		jdbc.update("delete from task_elaboration_drafts where project_id = ?", projectId);
 		jdbc.update("delete from missing_task_findings where project_id = ?", projectId);
+		jdbc.update("delete from task_mentions where comment_id in (select id from task_comments where task_id in (" + taskIds + "))", projectId);
+		jdbc.update("delete from task_comments where task_id in (" + taskIds + ")", projectId);
 		jdbc.update("delete from task_histories where task_id in (" + taskIds + ")", projectId);
 		jdbc.update("delete from wbs_tasks where project_id = ? and parent_task_id is not null", projectId);
 		jdbc.update("delete from wbs_tasks where project_id = ?", projectId);
