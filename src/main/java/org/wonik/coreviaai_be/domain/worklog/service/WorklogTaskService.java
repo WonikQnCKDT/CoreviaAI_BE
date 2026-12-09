@@ -9,6 +9,7 @@ import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
+import org.wonik.coreviaai_be.domain.project.service.ProjectActivityRecorder;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectFeatureAssignmentRepository;
@@ -46,6 +47,7 @@ public class WorklogTaskService {
     private final TaskDetailService taskDetails;
     private final ProjectFeatureAssignmentRepository features;
     private final EntityManager em;
+    private final ProjectActivityRecorder activityRecorder;
 
     @Transactional
     public WorklogTaskResult upsert(AuditActor actor, LocalDate date, Long taskId, WorklogTaskCommand command) {
@@ -90,6 +92,7 @@ public class WorklogTaskService {
         final var entry = existing.orElseGet(() -> WorklogTask.create(log.getId(), taskId));
         entry.replace(command.content(), command.progress(), command.spentMinutes(), command.completed());
         entries.saveAndFlush(entry);
+        activityRecorder.record(command.projectId());
         return WorklogTaskResult.from(entry, actor.userId(), date);
     }
 
