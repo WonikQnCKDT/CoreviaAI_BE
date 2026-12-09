@@ -10,7 +10,8 @@ public record ProjectFileResponse(
 	String contentType,
 	long sizeBytes,
 	Long uploaderId,
-	Instant createdAt
+	Instant createdAt,
+	Long folderId
 ) {
 
 	public static ProjectFileResponse from(final ProjectFile file) {
@@ -20,7 +21,8 @@ public record ProjectFileResponse(
 			file.getContentType(),
 			file.getSizeBytes(),
 			file.getUploadedBy(),
-			file.getCreatedAt()
+			file.getCreatedAt(),
+			file.getFolderId()
 		);
 	}
 }
