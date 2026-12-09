@@ -16,6 +16,7 @@ import org.wonik.coreviaai_be.domain.meeting.policy.MeetingAccessPolicy;
 import org.wonik.coreviaai_be.domain.meeting.repository.MeetingCreateRequestRepository;
 import org.wonik.coreviaai_be.domain.meeting.repository.MeetingRepository;
 import org.wonik.coreviaai_be.domain.meeting.service.command.SaveMeetingCommand;
+import org.wonik.coreviaai_be.domain.project.service.ProjectActivityRecorder;
 import org.wonik.coreviaai_be.domain.risk.config.RiskAnalysisProperties;
 import org.wonik.coreviaai_be.domain.risk.service.OverloadDetectionService;
 import org.wonik.coreviaai_be.domain.wbs.service.WbsTaskService;
@@ -37,7 +38,7 @@ class MeetingServiceTest {
 		final EntityManager entityManager = mock(EntityManager.class);
 		when(entityManager.find(User.class, 7L, LockModeType.PESSIMISTIC_WRITE))
 			.thenThrow(new LockTimeoutException("private database detail"));
-		final MeetingService service = new MeetingService(meetings, requests, mock(MeetingAccessPolicy.class),
+		final MeetingService service = new MeetingService(mock(ProjectActivityRecorder.class), meetings, requests, mock(MeetingAccessPolicy.class),
 			mock(UserRepository.class), mock(AuditLogger.class), entityManager, mock(WbsTaskService.class),
 			mock(OverloadDetectionService.class), new RiskAnalysisProperties(false, "0 30 0 * * *", 10, 120),
 			Clock.systemUTC());

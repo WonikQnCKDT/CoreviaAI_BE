@@ -22,6 +22,7 @@ import org.wonik.coreviaai_be.domain.note.repository.NoteShareRepository;
 import org.wonik.coreviaai_be.domain.note.service.result.NoteExportResult;
 import org.wonik.coreviaai_be.domain.note.service.result.NoteView;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
+import org.wonik.coreviaai_be.domain.project.service.ProjectActivityRecorder;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectFeatureAssignmentRepository;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
@@ -65,6 +66,7 @@ public class NoteService {
 	private final ProjectNoteFolderInitializer projectNoteFolderInitializer;
 	private final NoteAccessPolicy noteAccessPolicy;
 	private final Clock clock;
+	private final ProjectActivityRecorder activityRecorder;
 
 	/** 프로젝트 폴더는 해당 프로젝트가 노트 기능을 켜고 현재 사용자가 볼 수 있을 때만 반환한다. */
 	@Transactional
@@ -83,7 +85,9 @@ public class NoteService {
 		final String title, final String content) {
 		final NoteFolder folder = folderRepository.findByIdAndProjectId(folderId, projectId)
 			.orElseThrow(() -> new CustomException(ErrorCode.NOTE_FOLDER_NOT_FOUND));
-		return noteRepository.save(Note.of(userId, folder.getId(), normalizeTitle(title), content));
+		final Note note = noteRepository.save(Note.of(userId, folder.getId(), normalizeTitle(title), content));
+		activityRecorder.record(projectId);
+		return note;
 	}
 
 	@Transactional(readOnly = true)
