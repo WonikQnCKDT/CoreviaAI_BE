@@ -22,6 +22,7 @@ public class AuditRetentionService {
 	public static final int BATCH_SIZE = 1000;
 	private static final String AUDIT_LOGS = "audit_logs";
 	private static final String LOGIN_HISTORY = "login_history";
+	private static final String NOTIFICATIONS = "notifications";
 
 	private final JdbcTemplate jdbc;
 	private final Clock clock;
@@ -36,13 +37,22 @@ public class AuditRetentionService {
 		return deleteExpiredBatch(LOGIN_HISTORY);
 	}
 
+	@Transactional
+	public int deleteExpiredNotificationBatch() {
+		return deleteExpiredBatch(NOTIFICATIONS, "created_at");
+	}
+
 	private int deleteExpiredBatch(final String table) {
+		return deleteExpiredBatch(table, "occurred_at");
+	}
+
+	private int deleteExpiredBatch(final String table, final String timestampColumn) {
 		final Timestamp cutoff = Timestamp.from(clock.instant().atZone(ZoneOffset.UTC).minusYears(1).toInstant());
 		return jdbc.update("""
 			delete from %1$s where id in (
-			    select id from %1$s where occurred_at < ?
-			    order by occurred_at, id limit ?
+			    select id from %1$s where %2$s < ?
+			    order by %2$s, id limit ?
 			)
-			""".formatted(table), cutoff, BATCH_SIZE);
+			""".formatted(table, timestampColumn), cutoff, BATCH_SIZE);
 	}
 }
