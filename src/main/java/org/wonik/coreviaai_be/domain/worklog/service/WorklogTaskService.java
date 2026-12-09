@@ -17,6 +17,7 @@ import org.wonik.coreviaai_be.domain.worklog.service.result.ProjectNoteWorklogRe
 import org.wonik.coreviaai_be.domain.wbs.policy.WbsTaskAccessPolicy;
 import org.wonik.coreviaai_be.domain.wbs.repository.WbsTaskRepository;
 import org.wonik.coreviaai_be.domain.wbs.service.TaskDetailService;
+import org.wonik.coreviaai_be.domain.wbs.service.TaskHistoryRecorder;
 import org.wonik.coreviaai_be.domain.wbs.service.command.UpdateTaskProgressCommand;
 import org.wonik.coreviaai_be.domain.worklog.entity.Worklog;
 import org.wonik.coreviaai_be.domain.worklog.entity.WorklogTask;
@@ -45,6 +46,7 @@ public class WorklogTaskService {
     private final WbsTaskAccessPolicy access;
     private final ProjectAccessPolicy projects;
     private final TaskDetailService taskDetails;
+    private final TaskHistoryRecorder historyRecorder;
     private final ProjectFeatureAssignmentRepository features;
     private final EntityManager em;
     private final ProjectActivityRecorder activityRecorder;
@@ -92,6 +94,7 @@ public class WorklogTaskService {
         final var entry = existing.orElseGet(() -> WorklogTask.create(log.getId(), taskId));
         entry.replace(command.content(), command.progress(), command.spentMinutes(), command.completed());
         entries.saveAndFlush(entry);
+        historyRecorder.worklogRecorded(actor.userId(), taskId, entry.getId(), date);
         activityRecorder.record(command.projectId());
         return WorklogTaskResult.from(entry, actor.userId(), date);
     }
