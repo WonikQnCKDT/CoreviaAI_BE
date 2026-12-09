@@ -23,6 +23,10 @@ public class ProjectDataPurgeService {
 			(rs, row) -> rs.getString(1), projectId, projectId);
 		fileKeys.forEach(fileStorage::delete);
 
+		// Board attachments reference project files, so remove them before files.
+		jdbc.update("delete from board_post_attachments where post_id in (select id from board_posts where project_id = ?)", projectId);
+		jdbc.update("delete from board_posts where project_id = ?", projectId);
+
 		// Operational notification history is retained for FR-ADM-04; sever only its project FK.
 		jdbc.update("update notifications set project_id = null where project_id = ?", projectId);
 

@@ -63,6 +63,9 @@ public class DatabaseCleaner {
 		jdbcTemplate.update("DELETE FROM project_departments");
 		jdbcTemplate.update("DELETE FROM project_features");
 		jdbcTemplate.update("DELETE FROM project_action_permissions");
+		// 게시글 첨부는 프로젝트 파일을 참조하므로 파일보다 먼저 지운다.
+		jdbcTemplate.update("DELETE FROM board_post_attachments");
+		jdbcTemplate.update("DELETE FROM board_posts");
 		jdbcTemplate.update("DELETE FROM files");
 		jdbcTemplate.update("DELETE FROM file_folders");
 		jdbcTemplate.update("DELETE FROM notifications");
