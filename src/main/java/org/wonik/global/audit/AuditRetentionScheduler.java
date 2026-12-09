@@ -25,7 +25,8 @@ public class AuditRetentionScheduler {
 	public void cleanExpiredLogs() {
 		final int auditDeleted = deleteAll(retention::deleteExpiredAuditLogBatch);
 		final int loginDeleted = deleteAll(retention::deleteExpiredLoginHistoryBatch);
-		log.info("Audit retention completed: auditLogsDeleted={}, loginHistoryDeleted={}", auditDeleted, loginDeleted);
+		final int notificationsDeleted = deleteAll(retention::deleteExpiredNotificationBatch);
+		log.info("Audit retention completed: auditLogsDeleted={}, loginHistoryDeleted={}, notificationsDeleted={}", auditDeleted, loginDeleted, notificationsDeleted);
 	}
 
 	private int deleteAll(final IntSupplier batch) {
