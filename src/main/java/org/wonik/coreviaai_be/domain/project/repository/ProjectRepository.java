@@ -66,6 +66,7 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
 		  and (:pmUserId is null or exists (select pm.id from ProjectMember pm
 		       where pm.projectId = p.id and pm.userId = :pmUserId
 		         and pm.actor = org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor.PM))
+		  and ((:archived = true and p.archivedAt is not null) or (:archived = false and p.archivedAt is null))
 		  and (p.visibility = org.wonik.coreviaai_be.domain.project.entity.type.ProjectVisibility.COMPANY
 		       or (p.visibility = org.wonik.coreviaai_be.domain.project.entity.type.ProjectVisibility.DEPARTMENT
 		           and :viewerDepartmentId is not null
@@ -81,6 +82,7 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
 		@Param("pmUserId") Long pmUserId,
 		@Param("viewerId") Long viewerId,
 		@Param("viewerDepartmentId") Long viewerDepartmentId,
+		@Param("archived") boolean archived,
 		Pageable pageable
 	);
 
@@ -97,6 +99,7 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
 		  and (:pmUserId is null or exists (select pm.id from ProjectMember pm
 		       where pm.projectId = p.id and pm.userId = :pmUserId
 		         and pm.actor = org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor.PM))
+		  and ((:archived = true and p.archivedAt is not null) or (:archived = false and p.archivedAt is null))
 		  and (exists (select sd.id from ProjectDepartment sd
 		               where sd.projectId = p.id and sd.departmentId in :scopeDepartmentIds)
 		       or p.visibility = org.wonik.coreviaai_be.domain.project.entity.type.ProjectVisibility.COMPANY)
@@ -108,6 +111,7 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
 		@Param("departmentId") Long departmentId,
 		@Param("pmUserId") Long pmUserId,
 		@Param("scopeDepartmentIds") Collection<Long> scopeDepartmentIds,
+		@Param("archived") boolean archived,
 		Pageable pageable
 	);
 
@@ -120,6 +124,7 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
 		  and (:pmUserId is null or exists (select pm.id from ProjectMember pm
 		       where pm.projectId = p.id and pm.userId = :pmUserId
 		         and pm.actor = org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor.PM))
+		  and ((:archived = true and p.archivedAt is not null) or (:archived = false and p.archivedAt is null))
 	  and exists (select e.id from ExternalAccountProject e
 		       where e.projectId = p.id and e.userId = :viewerId)
 		order by p.id desc
@@ -130,6 +135,7 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
 		@Param("departmentId") Long departmentId,
 		@Param("pmUserId") Long pmUserId,
 		@Param("viewerId") Long viewerId,
+		@Param("archived") boolean archived,
 		Pageable pageable
 	);
 
