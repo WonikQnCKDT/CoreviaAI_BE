@@ -1,5 +1,6 @@
 package org.wonik.coreviaai_be.domain.meeting.repository;
 
+import java.util.Collection;
 import java.util.List;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -29,4 +30,11 @@ public interface ActionItemRepository extends JpaRepository<ActionItem, Long> {
 		order by a.id asc
 		""")
 	List<ActionItem> findPointingAtTask(@Param("projectId") Long projectId, @Param("taskId") Long taskId);
+
+	@Query("""
+		select new org.wonik.coreviaai_be.domain.meeting.repository.ActionItemMeetingRef(a.id, a.meeting.id)
+		from ActionItem a
+		where a.id in :ids
+		""")
+	List<ActionItemMeetingRef> findMeetingIdsByIdIn(@Param("ids") Collection<Long> ids);
 }

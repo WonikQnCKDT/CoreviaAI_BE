@@ -2,12 +2,17 @@ package org.wonik.coreviaai_be.domain.missingtask.service;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.wonik.coreviaai_be.domain.meeting.repository.ActionItemMeetingRef;
+import org.wonik.coreviaai_be.domain.meeting.repository.ActionItemRepository;
 import org.wonik.coreviaai_be.domain.missingtask.dto.MissingTaskResponse;
 import org.wonik.coreviaai_be.domain.missingtask.entity.MissingTaskFinding;
+import org.wonik.coreviaai_be.domain.missingtask.entity.MissingTaskTargetType;
 import org.wonik.coreviaai_be.domain.missingtask.repository.MissingTaskFindingRepository;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
@@ -31,6 +36,7 @@ public class MissingTaskQueryService {
 	private final ProjectAccessPolicy accessPolicy;
 	private final ProjectActionGate actionGate;
 	private final MissingTaskFindingRepository findingRepository;
+	private final ActionItemRepository actionItemRepository;
 	private final MissingTaskRefreshService refreshService;
 	private final Clock clock;
 
@@ -57,6 +63,32 @@ public class MissingTaskQueryService {
 			page.cursorId(),
 			page.fetchPageable()
 		);
-		return CursorPage.of(fetched, page.size(), MissingTaskFinding::getId).map(MissingTaskResponse::from);
+		final Map<Long, Long> meetingIds = meetingIdsOf(fetched);
+		return CursorPage.of(fetched, page.size(), MissingTaskFinding::getId)
+			.map(finding -> MissingTaskResponse.from(finding, meetingIdOf(finding, meetingIds)));
+	}
+
+	/** 업무 대상은 회의가 없다. 액션아이템만 조회 시점에 회의 id를 붙인다. */
+	private Map<Long, Long> meetingIdsOf(final List<MissingTaskFinding> findings) {
+		final List<Long> actionItemIds = findings.stream()
+			.filter(finding -> finding.getTargetType() == MissingTaskTargetType.ACTION_ITEM)
+			.map(MissingTaskFinding::getTargetId)
+			.distinct()
+			.toList();
+		if (actionItemIds.isEmpty()) {
+			return Map.of();
+		}
+		final Map<Long, Long> meetingIds = new HashMap<>();
+		for (final ActionItemMeetingRef ref : actionItemRepository.findMeetingIdsByIdIn(actionItemIds)) {
+			meetingIds.put(ref.id(), ref.meetingId());
+		}
+		return meetingIds;
+	}
+
+	private static Long meetingIdOf(final MissingTaskFinding finding, final Map<Long, Long> meetingIds) {
+		if (finding.getTargetType() != MissingTaskTargetType.ACTION_ITEM) {
+			return null;
+		}
+		return meetingIds.get(finding.getTargetId());
 	}
 }

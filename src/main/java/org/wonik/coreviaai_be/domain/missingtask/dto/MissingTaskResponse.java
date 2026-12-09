@@ -6,7 +6,7 @@ import org.wonik.coreviaai_be.domain.missingtask.entity.MissingTaskFinding;
 import org.wonik.coreviaai_be.domain.missingtask.entity.MissingTaskReason;
 import org.wonik.coreviaai_be.domain.missingtask.entity.MissingTaskTargetType;
 
-/** 누락 의심 한 건. reason·targetType·targetId·projectId로 화면이 이동한다. */
+/** 누락 의심 한 건. reason·targetType·targetId·meetingId로 화면이 이동한다. */
 public record MissingTaskResponse(
 	Long id,
 	Long projectId,
@@ -14,10 +14,11 @@ public record MissingTaskResponse(
 	MissingTaskTargetType targetType,
 	Long targetId,
 	Long assigneeUserId,
-	LocalDate detectedOn
+	LocalDate detectedOn,
+	Long meetingId
 ) {
 
-	public static MissingTaskResponse from(final MissingTaskFinding finding) {
+	public static MissingTaskResponse from(final MissingTaskFinding finding, final Long meetingId) {
 		return new MissingTaskResponse(
 			finding.getId(),
 			finding.getProjectId(),
@@ -25,7 +26,8 @@ public record MissingTaskResponse(
 			finding.getTargetType(),
 			finding.getTargetId(),
 			finding.getAssigneeUserId(),
-			finding.getDetectedOn()
+			finding.getDetectedOn(),
+			meetingId
 		);
 	}
 }
