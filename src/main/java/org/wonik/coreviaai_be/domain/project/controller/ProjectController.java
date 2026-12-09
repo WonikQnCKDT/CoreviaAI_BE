@@ -65,11 +65,12 @@ public class ProjectController {
 		@Min(1) @Max(CursorPageRequest.MAX_SIZE) final int size,
 		@RequestParam(required = false) final ProjectStatus status,
 		@RequestParam(required = false) @Positive final Long departmentId,
-		@RequestParam(required = false) @Positive final Long pmUserId
+		@RequestParam(required = false) @Positive final Long pmUserId,
+		@RequestParam(defaultValue = "false") final boolean archived
 	) {
 		final CursorPageRequest page = CursorPageRequest.of(cursor, size);
 		return ApiResponse.success(
-			projectQueryService.findPage(loginUser.userId(), page, status, departmentId, pmUserId)
+			projectQueryService.findPage(loginUser.userId(), page, status, departmentId, pmUserId, archived)
 				.map(ProjectSummaryResponse::from)
 		);
 	}

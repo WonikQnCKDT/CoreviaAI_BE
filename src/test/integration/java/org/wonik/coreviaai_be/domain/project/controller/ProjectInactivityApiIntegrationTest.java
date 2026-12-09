@@ -57,6 +57,20 @@ class ProjectInactivityApiIntegrationTest extends ProjectApiTestSupport {
 	}
 
 	@Test
+	void archivedProjectIsHiddenUntilTheArchiveFilterIsOn() throws Exception {
+		final var project = projectRepository.findById(projectId).orElseThrow();
+		project.archive(Instant.parse("2026-01-01T00:00:00Z"));
+		projectRepository.saveAndFlush(project);
+
+		assertThat(readResponse(getAs(pmCookie, PROJECTS)).get("items").valueStream()
+			.map(item -> item.get("id").asLong())
+			.toList()).doesNotContain(projectId);
+		assertThat(readResponse(getAs(pmCookie, PROJECTS + "?archived=true")).get("items").valueStream()
+			.map(item -> item.get("id").asLong())
+			.toList()).containsExactly(projectId);
+	}
+
+	@Test
 	void pm_can_keep_project_active_and_repeated_keep_is_safe() throws Exception {
 		final var project = projectRepository.findById(projectId).orElseThrow();
 		project.markInactiveNotified(Instant.parse("2026-01-01T00:00:00Z"));
