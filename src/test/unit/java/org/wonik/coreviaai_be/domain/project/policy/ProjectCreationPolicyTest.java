@@ -158,10 +158,9 @@ class ProjectCreationPolicyTest {
 		}
 
 		@Test
-		@DisplayName("Git·캘린더는 MVP에서 비활성이라 켤 수 없다")
+		@DisplayName("Git은 MVP에서 비활성이라 켤 수 없다")
 		void disabledModules() {
 			assertError(base().features(Set.of(ProjectFeature.GIT)).build(), ErrorCode.FEATURE_NOT_AVAILABLE);
-			assertError(base().features(Set.of(ProjectFeature.CALENDAR)).build(), ErrorCode.FEATURE_NOT_AVAILABLE);
 		}
 
 		@Test
