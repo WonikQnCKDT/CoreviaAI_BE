@@ -1,16 +1,17 @@
 package org.wonik.coreviaai_be.domain.admin.controller;
 
 import java.time.Instant;
-import java.util.List;
-
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.wonik.coreviaai_be.domain.admin.dto.response.AdminSecurityLogResponse;
 import org.wonik.coreviaai_be.domain.admin.service.AdminSecurityLogService;
+import org.wonik.global.common.pagination.CursorPage;
 import org.wonik.global.common.response.ApiResponse;
 
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
@@ -20,14 +21,18 @@ import lombok.RequiredArgsConstructor;
 @RequestMapping("/api/admin/security-logs")
 @RequiredArgsConstructor
 public class AdminSecurityLogController {
+	private static final int MAX_CURSOR_LENGTH = 256;
+	private static final int MAX_TYPE_LENGTH = 50;
 	private final AdminSecurityLogService service;
 
 	@GetMapping
-	public ApiResponse<List<AdminSecurityLogResponse>> find(
+	public ApiResponse<CursorPage<AdminSecurityLogResponse>> find(
 		@RequestParam(required = false) final Instant from,
 		@RequestParam(required = false) final Instant to,
 		@RequestParam(required = false) @Positive final Long userId,
-		@RequestParam(required = false) @Size(max = 50) final String type) {
-		return ApiResponse.success(service.find(from, to, userId, type));
+		@RequestParam(required = false) @Size(max = MAX_TYPE_LENGTH) final String type,
+		@RequestParam(required = false) @Size(max = MAX_CURSOR_LENGTH) final String cursor,
+		@RequestParam(defaultValue = "20") @Min(1) @Max(100) final int size) {
+		return ApiResponse.success(service.find(from, to, userId, type, cursor, size));
 	}
 }
