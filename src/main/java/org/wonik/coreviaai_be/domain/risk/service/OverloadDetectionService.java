@@ -8,6 +8,7 @@ import org.wonik.coreviaai_be.domain.risk.entity.type.RiskTargetType;
 import org.wonik.coreviaai_be.domain.risk.policy.OverloadAllocationPolicy;
 import org.wonik.coreviaai_be.domain.risk.policy.OverloadAllocationPolicy.Hit;
 import org.wonik.coreviaai_be.domain.risk.policy.OverloadAllocationPolicy.TaskLoad;
+import org.wonik.coreviaai_be.domain.risk.policy.BottleneckWipPolicy;
 import org.wonik.coreviaai_be.domain.risk.service.result.DetectedRisk;
 import org.wonik.coreviaai_be.domain.wbs.entity.WbsTask;
 import org.wonik.coreviaai_be.domain.wbs.repository.WbsTaskRepository;
@@ -29,6 +30,16 @@ public class OverloadDetectionService {
 			.toList();
 		return OverloadAllocationPolicy.evaluate(loads, thresholdPercent).stream()
 			.map(hit -> toDetected(projectId, hit))
+			.toList();
+	}
+
+	public List<DetectedRisk> detectBottlenecks(final Long projectId, final int wipThreshold) {
+		final List<WbsTask> tasks = taskRepository.findAllByProjectIdOrderBySortOrderAscIdAsc(projectId);
+		return BottleneckWipPolicy.evaluate(tasks.stream().map(task -> new BottleneckWipPolicy.Task(
+			task.getId(), task.getAssigneeUserId(), task.getParentTaskId(), task.getStatus())).toList(), wipThreshold)
+			.stream().map(hit -> new DetectedRisk(projectId, RiskReasonCode.STATUS_STAY,
+				RiskTargetType.USER, hit.assigneeId(), java.math.BigDecimal.valueOf(hit.count()),
+				"{\"wipCount\":" + hit.count() + ",\"threshold\":" + wipThreshold + "}"))
 			.toList();
 	}
 
