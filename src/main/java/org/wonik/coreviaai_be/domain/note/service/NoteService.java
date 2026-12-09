@@ -227,6 +227,8 @@ public class NoteService {
 		if (!Objects.equals(previousTitle, note.getTitle()) || !Objects.equals(previousContent, note.getContent())) {
 			knowledgeHubRegistrationService.markChanged(noteId);
 		}
+		final Long projectId = projectIdFor(note);
+		if (projectId != null) activityRecorder.record(projectId);
 		return note;
 	}
 
@@ -234,10 +236,12 @@ public class NoteService {
 	@Transactional
 	public void deleteNote(final Long userId, final Long noteId) {
 		final Note note = requireWritableNote(userId, noteId);
+		final Long projectId = projectIdFor(note);
 		knowledgeHubRegistrationService.unregisterNote(noteId);
 		noteLinkRepository.deleteAll(noteLinkRepository.findAllByNoteIdOrderByIdAsc(noteId));
 		noteShareRepository.deleteAll(noteShareRepository.findAllByNoteIdOrderByIdAsc(noteId));
 		noteRepository.delete(note);
+		if (projectId != null) activityRecorder.record(projectId);
 	}
 
 	@Transactional(readOnly = true)
