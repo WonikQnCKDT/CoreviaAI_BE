@@ -96,6 +96,11 @@ public class RiskAnalysisRunner {
 						item.metricValue(),
 						item.detailsJson()));
 				}
+				for (final DetectedRisk item : overloadDetectionService.detectBottlenecks(
+					projectId, operational.bottleneckWipThreshold())) {
+					toSave.add(RiskDetection.bottleneck(run.getId(), item.projectId(), item.targetId(),
+						item.metricValue(), item.detailsJson()));
+				}
 			}
 			if (!toSave.isEmpty()) {
 				detectionRepository.saveAll(toSave);
