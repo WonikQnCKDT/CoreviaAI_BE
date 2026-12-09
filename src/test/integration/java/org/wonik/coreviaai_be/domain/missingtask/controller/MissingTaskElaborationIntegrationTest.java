@@ -3,8 +3,10 @@ package org.wonik.coreviaai_be.domain.missingtask.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -15,6 +17,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MvcResult;
 import org.wonik.aiserver.llm.LlmClient;
 import org.wonik.coreviaai_be.domain.project.controller.ProjectApiTestSupport;
 import org.wonik.global.audit.AuditAction;
@@ -74,6 +77,8 @@ class MissingTaskElaborationIntegrationTest extends ProjectApiTestSupport {
 		assertThat(developerPage.get("items").get(0).get("reason").asString()).isEqualTo("MISSING_ASSIGNEE_OR_DUE");
 		assertThat(developerPage.get("items").get(0).get("targetType").asString()).isEqualTo("TASK");
 		assertThat(developerPage.get("items").get(0).get("targetId").asLong()).isEqualTo(own);
+		final JsonNode taskMeetingId = developerPage.get("items").get(0).get("meetingId");
+		assertThat(taskMeetingId == null || taskMeetingId.isNull()).isTrue();
 		assertThat(developerPage.get("items").get(0).get("projectId").asLong()).isEqualTo(projectId);
 		assertThat(developerPage.get("items").get(0).get("assigneeUserId").asLong()).isEqualTo(developer.getId());
 
@@ -101,6 +106,38 @@ class MissingTaskElaborationIntegrationTest extends ProjectApiTestSupport {
 			Integer.class,
 			developer.getId());
 		assertThat(rowsAgain).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("액션아이템 누락은 그 항목이 속한 회의 id를 함께 돌려준다")
+	void actionItemFindingIncludesMeetingId() throws Exception {
+		final Map<String, Object> project = validCreateBody("TSK-146-LINK");
+		project.put("features", List.of("WBS", "KANBAN", "DELIVERABLE", "MEETING"));
+		final long meetingProject = createProject(project);
+		final Cookie cookie = loginAs(creator);
+		final Map<String, Object> request = body(
+			"requestId", UUID.randomUUID().toString(),
+			"title", "누락 회의",
+			"heldAt", "2026-11-24T00:00:00Z",
+			"content", null,
+			"attendees", List.of(),
+			"decisions", List.of(),
+			"actionItems", List.of(body("content", "후속 확인", "assigneeUserId", developer.getId(), "dueDate", "2027-01-15")));
+		final MvcResult created = postJson("/api/projects/" + meetingProject + "/meetings", cookie, request)
+			.andExpect(status().isCreated())
+			.andReturn();
+		final JsonNode meeting = jsonMapper.readTree(created.getResponse().getContentAsString(StandardCharsets.UTF_8)).get("response");
+		final long meetingId = meeting.get("id").asLong();
+		final long itemId = meeting.get("actionItems").get(0).get("id").asLong();
+
+		final JsonNode page = readResponse(getAs(cookie, "/api/projects/{projectId}/missing-tasks", meetingProject));
+		assertThat(page.get("items").valueStream()
+			.filter(item -> "ACTION_ITEM".equals(item.get("targetType").asString()))
+			.toList()).singleElement().satisfies(item -> {
+				assertThat(item.get("targetId").asLong()).isEqualTo(itemId);
+				assertThat(item.get("meetingId").asLong()).isEqualTo(meetingId);
+				assertThat(item.get("reason").asString()).isEqualTo("ACTION_ITEM_UNREGISTERED");
+			});
 	}
 
 	@Test
