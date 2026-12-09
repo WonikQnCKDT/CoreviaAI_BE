@@ -132,4 +132,7 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
 		@Param("viewerId") Long viewerId,
 		Pageable pageable
 	);
+
+	@Query("select p.id from Project p order by p.id")
+	List<Long> findAllIds();
 }

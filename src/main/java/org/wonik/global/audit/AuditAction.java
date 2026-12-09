@@ -58,6 +58,12 @@ public enum AuditAction {
 	/** AI 지식 허브 질문 응답 요청(FR-KB-03). 질문 내용은 기록하지 않고 길이와 건수만 남긴다. 대상은 요청한 사용자. */
 	AI_KB_QA_REQUESTED,
 	AI_NOTE_SUMMARY_REQUESTED,
+	/** AI 업무 구체화 초안 요청(FR-TSK-11). 프롬프트와 초안 본문은 남기지 않고 taskId만 남긴다. */
+	AI_TASK_ELABORATION_REQUESTED,
+	/** AI 업무 구체화 초안 수락. 반영한 필드 이름만 남긴다. */
+	AI_TASK_ELABORATION_ACCEPTED,
+	/** AI 업무 구체화 초안 거절. 업무 값은 바꾸지 않는다. */
+	AI_TASK_ELABORATION_REJECTED,
 	PERSONAL_TODO_DELETED,
 	CODE_CHANGED,
 	I18N_LABEL_CREATED,
