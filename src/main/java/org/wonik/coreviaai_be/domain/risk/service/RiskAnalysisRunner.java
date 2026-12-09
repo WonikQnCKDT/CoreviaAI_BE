@@ -16,6 +16,7 @@ import org.wonik.coreviaai_be.domain.project.entity.ProjectFeatureAssignment;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectStatus;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectFeatureAssignmentRepository;
+import org.wonik.coreviaai_be.domain.notification.service.DelayRiskNotificationPublisher;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectRepository;
 import org.wonik.coreviaai_be.domain.risk.config.RiskAnalysisProperties;
 import org.wonik.coreviaai_be.domain.risk.entity.RiskAnalysisRun;
@@ -46,6 +47,7 @@ public class RiskAnalysisRunner {
 	private final ProjectRepository projectRepository;
 	private final DelayDetectionService delayDetectionService;
 	private final OverloadDetectionService overloadDetectionService;
+	private final DelayRiskNotificationPublisher delayRiskNotificationPublisher;
 	private final RiskAnalysisProperties properties;
 	private final OperationalRiskSettingsProvider operationalSettings;
 	private final Clock clock;
@@ -74,9 +76,11 @@ public class RiskAnalysisRunner {
 		try {
 			final List<Long> projectIds = targetProjectIds();
 			final List<RiskDetection> toSave = new ArrayList<>();
+			final List<DetectedRisk> delays = new ArrayList<>();
 			final OperationalRiskSettings operational = operationalSettings.current();
 			for (final Long projectId : projectIds) {
 				final List<DetectedRisk> detected = delayDetectionService.detectForProject(projectId, runDate);
+				delays.addAll(detected);
 				for (final DetectedRisk item : detected) {
 					toSave.add(RiskDetection.delay(
 						run.getId(),
@@ -105,6 +109,7 @@ public class RiskAnalysisRunner {
 			if (!toSave.isEmpty()) {
 				detectionRepository.saveAll(toSave);
 			}
+			delayRiskNotificationPublisher.publish(delays, runDate);
 			run.succeed(clock.instant());
 			log.info("Risk analysis succeeded: runDate={}, projects={}, detections={}",
 				runDate, projectIds.size(), toSave.size());
