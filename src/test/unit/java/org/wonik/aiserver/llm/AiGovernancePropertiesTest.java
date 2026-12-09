@@ -38,7 +38,7 @@ class AiGovernancePropertiesTest {
 	void externalCoversConfigurableFeaturesOnly() {
 		for (final AiFeature feature : AiFeature.values()) {
 			final boolean fixedInternal = feature == AiFeature.WORKLOG_SUMMARY || feature == AiFeature.KB_ANSWER
-				|| feature == AiFeature.NOTE_SUMMARY;
+				|| feature == AiFeature.NOTE_SUMMARY || feature == AiFeature.WEEKLY_REPORT;
 			final AiModelScope expected = fixedInternal
 				? AiModelScope.INTERNAL
 				: AiModelScope.EXTERNAL;
