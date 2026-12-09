@@ -87,6 +87,25 @@ public class WixAiLlmClient implements LlmClient {
 
 	@Override
 	public String chat(final AiFeature feature, final String systemPrompt, final String userPrompt) {
+		return complete(feature, systemPrompt, userPrompt, null);
+	}
+
+	@Override
+	public String chat(
+		final AiFeature feature,
+		final String systemPrompt,
+		final String userPrompt,
+		final Map<String, Object> jsonSchema
+	) {
+		return complete(feature, systemPrompt, userPrompt, jsonSchema);
+	}
+
+	private String complete(
+		final AiFeature feature,
+		final String systemPrompt,
+		final String userPrompt,
+		final Map<String, Object> jsonSchema
+	) {
 		if (systemPrompt == null || userPrompt == null || userPrompt.isBlank()) {
 			throw new IllegalArgumentException("지시문과 처리할 내용은 비어 있을 수 없다");
 		}
@@ -96,7 +115,7 @@ public class WixAiLlmClient implements LlmClient {
 
 		final PreparedPrompt prepared = governance.prepare(feature, properties.model(), systemPrompt, userPrompt);
 		final URI endpoint = endpoint();
-		final String body = requestBody(prepared.model(), prepared.systemPrompt(), prepared.userPrompt());
+		final String body = requestBody(prepared.model(), prepared.systemPrompt(), prepared.userPrompt(), jsonSchema);
 		final Instant deadline = clock.instant().plus(properties.overallDeadline());
 		Throwable lastFailure = null;
 
@@ -188,13 +207,28 @@ public class WixAiLlmClient implements LlmClient {
 		return builder.build();
 	}
 
-	private String requestBody(final String model, final String systemPrompt, final String userPrompt) {
+	private String requestBody(
+		final String model,
+		final String systemPrompt,
+		final String userPrompt,
+		final Map<String, Object> jsonSchema
+	) {
 		final Map<String, Object> payload = new LinkedHashMap<>();
 		payload.put("model", model);
 		payload.put("stream", false);
 		payload.put("messages", List.of(
 			Map.of("role", "system", "content", systemPrompt),
 			Map.of("role", "user", "content", userPrompt)));
+		if (jsonSchema != null) {
+			payload.put("format", jsonSchema);
+			final Map<String, Object> schemaBody = new LinkedHashMap<>();
+			schemaBody.put("name", "task_elaboration");
+			schemaBody.put("schema", jsonSchema);
+			final Map<String, Object> responseFormat = new LinkedHashMap<>();
+			responseFormat.put("type", "json_schema");
+			responseFormat.put("json_schema", schemaBody);
+			payload.put("response_format", responseFormat);
+		}
 		return jsonMapper.writeValueAsString(payload);
 	}
 
