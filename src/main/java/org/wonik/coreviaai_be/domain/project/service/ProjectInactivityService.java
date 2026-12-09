@@ -14,6 +14,7 @@ import org.wonik.coreviaai_be.domain.notification.service.NotificationService;
 import org.wonik.coreviaai_be.domain.notification.service.command.PublishNotification;
 import org.wonik.coreviaai_be.domain.project.entity.Project;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectStatus;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectRepository;
@@ -42,6 +43,7 @@ public class ProjectInactivityService {
 	private final AuditLogger auditLogger;
 	private final Clock clock;
 	private final OperationalRiskSettingsProvider operationalRiskSettings;
+	private final ProjectDataPurgeService projectDataPurgeService;
 
 	@Transactional
 	public void keepActive(final Long userId, final Long projectId) {
@@ -94,7 +96,8 @@ public class ProjectInactivityService {
 			}
 		}
 		final Instant deleteWarningCutoff = now.minus(ARCHIVE_RETENTION_DAYS - DELETE_WARNING_DAYS, ChronoUnit.DAYS);
-		for (Project project : projectRepository.findAllByArchivedAtLessThanEqualAndDeleteNotifiedAtIsNull(deleteWarningCutoff)) {
+		for (Project project : projectRepository.findAllByArchivedAtLessThanEqualAndDeleteNotifiedAtIsNull(
+			deleteWarningCutoff, ProjectStatus.COMPLETED)) {
 			memberRepository.findAllByProjectIdAndActorOrderById(project.getId(), ProjectActor.PM).stream()
 				.map(pm -> pm.getUserId()).distinct().forEach(pmUserId -> notificationService.publish(new PublishNotification(
 					pmUserId, null, NotificationType.PROJECT_INACTIVE, project.getId(),
@@ -103,11 +106,20 @@ public class ProjectInactivityService {
 			auditLogger.record(new AuditActor(null, null), AuditAction.PROJECT_DELETE_WARNING_SENT,
 				AuditTargetType.PROJECT, project.getId(), AuditChanges.create().value("notifiedAt", now));
 		}
+		for (Project project : projectRepository.findPurgeableByArchivedAt(
+			now.minus(ARCHIVE_RETENTION_DAYS, ChronoUnit.DAYS), ProjectStatus.COMPLETED)) {
+			projectDataPurgeService.purge(project.getId());
+			auditLogger.record(new AuditActor(null, null), AuditAction.PROJECT_DELETED,
+				AuditTargetType.PROJECT, project.getId(), AuditChanges.create()
+					.value("archivedAt", project.getArchivedAt()).value("deletedAt", now));
+			projectRepository.delete(project);
+		}
 	}
 
-	/** Return count only; physical purge is intentionally kept behind a dedicated retention job after dependency audit. */
+	/** Count archived projects eligible for purge, excluding completed projects. */
 	@Transactional(readOnly = true)
 	public long countReadyForDeletion() {
-		return projectRepository.findAllByArchivedAtLessThanEqual(clock.instant().minus(ARCHIVE_RETENTION_DAYS, ChronoUnit.DAYS)).size();
+		return projectRepository.findPurgeableByArchivedAt(
+			clock.instant().minus(ARCHIVE_RETENTION_DAYS, ChronoUnit.DAYS), ProjectStatus.COMPLETED).size();
 	}
 }
