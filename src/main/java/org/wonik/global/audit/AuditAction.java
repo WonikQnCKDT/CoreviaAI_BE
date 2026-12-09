@@ -96,5 +96,15 @@ public enum AuditAction {
 	PROJECT_DELETE_WARNING_SENT,
 	PROJECT_DELETED,
 	/** 전사 운영 임계값·비활동 기준 변경(FR-ADM-03). */
-	OPERATIONAL_RISK_SETTINGS_CHANGED
+	OPERATIONAL_RISK_SETTINGS_CHANGED,
+	/** 산출물 등록(FR-DOC-05). 설명 본문은 남기지 않는다. */
+	DELIVERABLE_REGISTERED,
+	/** 산출물 새 버전 추가. 이전 버전은 유지한다. */
+	DELIVERABLE_VERSION_ADDED,
+	/** 산출물 승인 요청. 의견 본문은 남기지 않는다. */
+	DELIVERABLE_APPROVAL_REQUESTED,
+	/** 산출물 승인 또는 반려. */
+	DELIVERABLE_APPROVAL_DECIDED,
+	/** 산출물 승인 요청 취소. */
+	DELIVERABLE_APPROVAL_CANCELLED
 }

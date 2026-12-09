@@ -54,6 +54,11 @@ public class DatabaseCleaner {
 		jdbcTemplate.update("DELETE FROM board_columns");
 		jdbcTemplate.update("DELETE FROM project_setting_histories");
 		jdbcTemplate.update("DELETE FROM project_member_histories");
+		// 산출물 버전은 파일을, 산출물은 단계를 참조하므로 파일·단계보다 먼저 지운다.
+		jdbcTemplate.update("DELETE FROM deliverable_approval_histories");
+		jdbcTemplate.update("DELETE FROM deliverable_approval_requests");
+		jdbcTemplate.update("DELETE FROM deliverable_versions");
+		jdbcTemplate.update("DELETE FROM deliverables");
 		// 게이트 이력은 단계를 참조하므로 단계보다 먼저 지운다.
 		jdbcTemplate.update("DELETE FROM phase_gate_histories");
 		jdbcTemplate.update("DELETE FROM project_phases");
