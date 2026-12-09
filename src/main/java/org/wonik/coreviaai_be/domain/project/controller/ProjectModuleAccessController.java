@@ -35,6 +35,14 @@ public class ProjectModuleAccessController {
 		@PathVariable @Positive final Long projectId
 	) {
 		return ApiResponse.success(moduleAccessService.view(viewer.userId(), projectId, ProjectFeature.ISSUE));
+  }
+  
+	@GetMapping("/posts")
+	public ApiResponse<List<Long>> posts(
+		@AuthenticationPrincipal final LoginUser viewer,
+		@PathVariable @Positive final Long projectId
+	) {
+		return ApiResponse.success(moduleAccessService.view(viewer.userId(), projectId, ProjectFeature.BOARD));
 	}
 
 	@GetMapping("/deliverables")
