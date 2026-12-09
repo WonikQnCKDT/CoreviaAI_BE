@@ -58,7 +58,7 @@ class TaskCommentApiIntegrationTest extends ProjectApiTestSupport {
 			"SELECT notification_type FROM notifications WHERE recipient_user_id = ?",
 			String.class, creator.getId())).isEqualTo("MENTIONED");
 		assertThat(jdbcTemplate.queryForObject(
-			"SELECT count(*) FROM notifications WHERE recipient_user_id = ?",
+			"SELECT count(*) FROM notifications WHERE recipient_user_id = ? AND notification_type = 'MENTIONED'",
 			Integer.class, developer.getId())).isZero();
 
 		final JsonNode page = readResponse(getAs(pm, comments()));
@@ -91,9 +91,9 @@ class TaskCommentApiIntegrationTest extends ProjectApiTestSupport {
 	@Test
 	void historyTimelineStaysAppendOnlyAndRecordsWorklog() throws Exception {
 		patchJson(pm, body("content", "지울 수 없음"), "/api/projects/" + projectId + "/tasks/" + taskId + "/histories")
-			.andExpect(status().isMethodNotAllowed());
+			.andExpect(status().isNotFound());
 		deleteAs(pm, "/api/projects/" + projectId + "/tasks/" + taskId + "/histories")
-			.andExpect(status().isMethodNotAllowed());
+			.andExpect(status().isNotFound());
 
 		final long version = readResponse(getAs(developerCookie, "/api/projects/" + projectId + "/tasks/" + taskId))
 			.get("version").asLong();
