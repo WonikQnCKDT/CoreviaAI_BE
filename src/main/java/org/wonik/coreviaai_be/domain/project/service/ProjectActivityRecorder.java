@@ -2,9 +2,9 @@ package org.wonik.coreviaai_be.domain.project.service;
 
 import java.time.Clock;
 
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import org.wonik.coreviaai_be.domain.project.repository.ProjectRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -12,13 +12,11 @@ import lombok.RequiredArgsConstructor;
 @Component
 @RequiredArgsConstructor
 public class ProjectActivityRecorder {
-	private final JdbcTemplate jdbc;
+	private final ProjectRepository projects;
 	private final Clock clock;
 
 	@Transactional
 	public void record(final Long projectId) {
-		final var now = clock.instant();
-		jdbc.update("UPDATE projects SET last_activity_at = GREATEST(COALESCE(last_activity_at, ?), ?), inactive_notified_at = NULL WHERE id = ? AND archived_at IS NULL",
-			now, now, projectId);
+		projects.findById(projectId).ifPresent(project -> project.recordActivity(clock.instant()));
 	}
 }
