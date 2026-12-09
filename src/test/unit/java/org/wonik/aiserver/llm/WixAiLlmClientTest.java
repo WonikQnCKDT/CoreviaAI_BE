@@ -77,6 +77,24 @@ class WixAiLlmClientTest {
 		assertThat(sent.path("messages").path(0).path("content").asString()).isEqualTo("역할 지시");
 		assertThat(sent.path("messages").path(1).path("role").asString()).isEqualTo("user");
 		assertThat(sent.path("messages").path(1).path("content").asString()).isEqualTo("처리할 내용");
+		assertThat(sent.has("format")).isFalse();
+		assertThat(sent.has("response_format")).isFalse();
+	}
+
+	@Test
+	@DisplayName("스키마를 넘기면 format과 response_format을 더하고, 이름은 task_elaboration이다")
+	void schemaAddsFormatAndResponseFormat() {
+		server.reply(200, OK_BODY);
+		final java.util.Map<String, Object> schema = java.util.Map.of("type", "object");
+
+		defaultClient(0).chat(AiFeature.TASK_ELABORATION, "역할", "내용", schema);
+
+		final JsonNode sent = jsonMapper.readTree(server.requestBodies().get(0));
+		assertThat(sent.path("format").path("type").asString()).isEqualTo("object");
+		assertThat(sent.path("response_format").path("type").asString()).isEqualTo("json_schema");
+		assertThat(sent.path("response_format").path("json_schema").path("name").asString()).isEqualTo("task_elaboration");
+		assertThat(sent.path("response_format").path("json_schema").path("schema").path("type").asString()).isEqualTo("object");
+		assertThat(sent.path("messages").path(1).path("content").asString()).isEqualTo("내용");
 	}
 
 	@Test

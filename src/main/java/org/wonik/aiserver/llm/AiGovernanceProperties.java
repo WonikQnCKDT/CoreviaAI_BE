@@ -32,7 +32,7 @@ public record AiGovernanceProperties(
 		final String raw = switch (feature) {
 			case WBS_DRAFT -> wbsDraft;
 			case MEETING_SUMMARY -> meetingSummary;
-			case WORKLOG_SUMMARY, KB_ANSWER, NOTE_SUMMARY, WEEKLY_REPORT -> "INTERNAL";
+			case WORKLOG_SUMMARY, KB_ANSWER, NOTE_SUMMARY, WEEKLY_REPORT, TASK_ELABORATION -> "INTERNAL";
 		};
 		if (raw == null || raw.isBlank()) {
 			return AiModelScope.INTERNAL;
