@@ -26,8 +26,14 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
 	List<Project> findAllByArchivedAtLessThanEqual(Instant cutoff);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
-	@Query("select p from Project p where p.archivedAt <= :cutoff and p.deleteNotifiedAt is null")
-	List<Project> findAllByArchivedAtLessThanEqualAndDeleteNotifiedAtIsNull(@Param("cutoff") Instant cutoff);
+	@Query("select p from Project p where p.archivedAt <= :cutoff and p.status <> :excludedStatus order by p.id")
+	List<Project> findPurgeableByArchivedAt(@Param("cutoff") Instant cutoff,
+		@Param("excludedStatus") ProjectStatus excludedStatus);
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select p from Project p where p.archivedAt <= :cutoff and p.deleteNotifiedAt is null and p.status <> :excludedStatus")
+	List<Project> findAllByArchivedAtLessThanEqualAndDeleteNotifiedAtIsNull(@Param("cutoff") Instant cutoff,
+		@Param("excludedStatus") ProjectStatus excludedStatus);
 
 	/** 시스템 관리자가 외부 계정 허용 범위를 구성할 때 사용할 프로젝트 식별자 목록이다. */
 	@Query("select p from Project p where (:cursorId is null or p.id < :cursorId) order by p.id desc")
