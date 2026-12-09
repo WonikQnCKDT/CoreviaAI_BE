@@ -56,6 +56,7 @@ public class ProjectFileService {
 	private final FileStorage fileStorage;
 	private final FileStorageProperties properties;
 	private final AuditLogger auditLogger;
+	private final ProjectActivityRecorder activityRecorder;
 
 	@Transactional
 	public ProjectFileResponse upload(final AuditActor actor, final Long projectId, final MultipartFile file) {
@@ -90,6 +91,7 @@ public class ProjectFileService {
 		}
 		auditLogger.record(actor, AuditAction.FILE_UPLOADED, AuditTargetType.PROJECT_FILE, saved.getId(),
 			AuditChanges.create().value("projectId", projectId).value("sizeBytes", saved.getSizeBytes()));
+		activityRecorder.record(projectId);
 		return ProjectFileResponse.from(saved);
 	}
 
@@ -125,6 +127,7 @@ public class ProjectFileService {
 		file.softDelete(Instant.now());
 		auditLogger.record(actor, AuditAction.FILE_DELETED, AuditTargetType.PROJECT_FILE, fileId,
 			AuditChanges.create().value("projectId", projectId).value("sizeBytes", file.getSizeBytes()));
+		activityRecorder.record(projectId);
 	}
 
 	private void requireAccess(final Long userId, final Long projectId) {

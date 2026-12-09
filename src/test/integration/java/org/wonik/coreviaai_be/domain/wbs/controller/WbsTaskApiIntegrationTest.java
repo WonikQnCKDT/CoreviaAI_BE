@@ -15,6 +15,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.wonik.coreviaai_be.domain.project.controller.ProjectApiTestSupport;
 import org.wonik.coreviaai_be.domain.wbs.entity.Milestone;
 import org.wonik.coreviaai_be.domain.wbs.entity.MilestoneTask;
@@ -53,6 +54,8 @@ class WbsTaskApiIntegrationTest extends ProjectApiTestSupport {
 	@Autowired
 	private WbsTaskRepository taskRepository;
 	@Autowired
+	private JdbcTemplate jdbc;
+	@Autowired
 	private WbsDependencyRepository dependencyRepository;
 	@Autowired
 	private MilestoneRepository milestoneRepository;
@@ -77,6 +80,16 @@ class WbsTaskApiIntegrationTest extends ProjectApiTestSupport {
 	}
 
 	// ---- 조회·등록 ----
+
+	@Test
+	@DisplayName("WBS 업무 등록은 프로젝트 마지막 활동 시각을 갱신한다")
+	void taskCreationRefreshesProjectActivity() throws Exception {
+		jdbc.update("UPDATE projects SET last_activity_at = TIMESTAMP WITH TIME ZONE '2000-01-01 00:00:00+00' WHERE id = ?", projectId);
+		createTask(pm, null, "활동 갱신 확인", developer.getId(), "2026-12-01", "2026-12-10");
+		final java.sql.Timestamp lastActivity = jdbc.queryForObject("SELECT last_activity_at FROM projects WHERE id = ?",
+			java.sql.Timestamp.class, projectId);
+		assertThat(lastActivity.toInstant()).isAfter(java.time.Instant.parse("2000-01-01T00:00:00Z"));
+	}
 
 	@Test
 	@DisplayName("최상위 작업은 프로젝트 단계를 지정하고 하위작업은 상위 단계 상속, 다른 프로젝트 단계는 거부한다")
