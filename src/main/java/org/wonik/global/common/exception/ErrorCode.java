@@ -198,6 +198,8 @@ public enum ErrorCode {
 	PROJECT_FILE_DELETE_FORBIDDEN(403, "파일은 올린 사람 또는 PM만 삭제할 수 있습니다"),
 	PROJECT_FILE_EMPTY(400, "빈 파일은 올릴 수 없습니다"),
 	PROJECT_FILE_TOO_LARGE(413, "파일 크기가 허용 한도를 넘었습니다"),
+	INVALID_FILE_FOLDER(400, "폴더 이름을 확인해 주세요"),
+	FILE_FOLDER_NOT_FOUND(404, "파일 폴더를 찾을 수 없습니다"),
 	JSON_PARSING_FAILURE(500, "JSON 매핑에 실패했습니다"),
 	INTERNAL_SERVER_ERROR(500, "서버에서 오류가 발생했습니다");
 
