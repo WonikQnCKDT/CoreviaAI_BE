@@ -84,4 +84,9 @@ public class ProjectFile extends BaseTimeEntity {
 	public void softDelete(final Instant now) {
 		this.deletedAt = now;
 	}
+
+	/** 같은 프로젝트 폴더로 옮긴다. null이면 폴더 밖이다. */
+	public void moveTo(final Long folderId) {
+		this.folderId = folderId;
+	}
 }

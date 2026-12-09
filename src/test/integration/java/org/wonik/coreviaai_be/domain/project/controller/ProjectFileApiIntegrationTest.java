@@ -157,6 +157,29 @@ class ProjectFileApiIntegrationTest extends ProjectApiTestSupport {
 			"select count(*) from files where project_id = ?", Integer.class, projectId)).isZero();
 	}
 
+	@Test
+	@DisplayName("폴더를 만들고 파일을 옮긴다. 다른 프로젝트 폴더와 비멤버는 거절한다")
+	void movesFileIntoProjectFolder() throws Exception {
+		final long projectId = fileProject("FILE-7");
+		final long otherId = fileProject("FILE-8");
+		final Cookie dev = loginAs(developer);
+		final long fileId = readResponse(upload(dev, projectId, "옮길.txt", "text/plain", CONTENT)).get("id").asLong();
+		final long folderId = readResponse(postJson(PROJECTS + "/" + projectId + "/files/folders", dev,
+			body("name", "설계", "parentId", null))).get("id").asLong();
+		final long otherFolderId = readResponse(postJson(PROJECTS + "/" + otherId + "/files/folders", dev,
+			body("name", "다른", "parentId", null))).get("id").asLong();
+
+		final JsonNode moved = readResponse(patchJson(dev, body("folderId", folderId),
+			PROJECTS + "/{id}/files/{fileId}/folder", projectId, fileId));
+		assertThat(moved.get("folderId").asLong()).isEqualTo(folderId);
+		expectError(patchJson(dev, body("folderId", otherFolderId),
+			PROJECTS + "/{id}/files/{fileId}/folder", projectId, fileId), ErrorCode.FILE_FOLDER_NOT_FOUND);
+		expectError(postJson(PROJECTS + "/" + projectId + "/files/folders", loginAs(outsider),
+			body("name", "외부", "parentId", null)), ErrorCode.PROJECT_FILE_FORBIDDEN);
+		expectError(postJson(PROJECTS + "/" + projectId + "/files/folders", dev, body("name", "설계/초안", "parentId", null)),
+			ErrorCode.INVALID_FILE_FOLDER);
+	}
+
 	/** 기본 생성 요청에 FILE 기능을 켠 프로젝트를 만든다(기본 기능 목록에는 FILE이 없다). */
 	private long fileProject(final String code) throws Exception {
 		final Map<String, Object> body = validCreateBody(code);
