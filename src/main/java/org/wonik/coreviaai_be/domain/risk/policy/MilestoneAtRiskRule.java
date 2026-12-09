@@ -53,7 +53,7 @@ public final class MilestoneAtRiskRule {
 		long maxOverrun = 0;
 		boolean predicted = false;
 		for (final MilestoneLinkedTask linked : linkedTasks) {
-			if (linked.status() == WbsTaskStatus.DONE) {
+			if (linked.status() == WbsTaskStatus.DONE || linked.endDate() == null) {
 				continue;
 			}
 			if (linked.endDate().isAfter(targetDate)) {

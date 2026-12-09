@@ -187,6 +187,8 @@ public enum ErrorCode {
 	AI_SOURCE_EXPORT_BLOCKED(422, "소스코드 본문은 외부 모델로 보낼 수 없습니다. 코드 블록을 빼고 다시 시도해 주세요"),
 
 	AI_GENERATION_FAILED(502, "AI 초안을 만들지 못했습니다. 잠시 후 다시 시도해 주세요"),
+	TASK_ELABORATION_NOT_FOUND(404, "AI 업무 초안을 찾을 수 없습니다"),
+	TASK_ELABORATION_NOT_DRAFT(409, "이미 처리한 AI 업무 초안입니다"),
 	EXTERNAL_SERVICE_UNAVAILABLE(503, "외부 서비스에 일시적으로 연결할 수 없습니다"),
 	AI_NOT_READY(503, "AI 기능을 준비 중입니다"),
 	AI_TIMEOUT(504, "AI 응답 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요"),
