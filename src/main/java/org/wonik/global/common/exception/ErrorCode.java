@@ -194,6 +194,8 @@ public enum ErrorCode {
 	FILE_NOT_FOUND(404, "파일을 찾을 수 없습니다"),
 	FILE_STORAGE_ERROR(500, "파일 저장소 처리 중 오류가 발생했습니다"),
 	PROJECT_FILE_NOT_FOUND(404, "프로젝트 파일을 찾을 수 없습니다"),
+	BOARD_POST_NOT_FOUND(404, "게시글을 찾을 수 없습니다"),
+	INVALID_BOARD_POST(400, "게시글 제목, 본문, 고정 여부, 첨부 파일을 확인해 주세요"),
 	PROJECT_FILE_FORBIDDEN(403, "프로젝트 멤버만 파일을 올리거나 받을 수 있습니다"),
 	PROJECT_FILE_DELETE_FORBIDDEN(403, "파일은 올린 사람 또는 PM만 삭제할 수 있습니다"),
 	PROJECT_FILE_EMPTY(400, "빈 파일은 올릴 수 없습니다"),
