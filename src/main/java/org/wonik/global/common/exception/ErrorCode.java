@@ -206,6 +206,7 @@ public enum ErrorCode {
 	TASK_ELABORATION_NOT_FOUND(404, "AI 업무 초안을 찾을 수 없습니다"),
 	TASK_ELABORATION_NOT_DRAFT(409, "이미 처리한 AI 업무 초안입니다"),
 	EXTERNAL_SERVICE_UNAVAILABLE(503, "외부 서비스에 일시적으로 연결할 수 없습니다"),
+	WEEKLY_REPORT_RANGE_INVALID(400, "주간 리포트 기간은 시작일부터 종료일까지 31일 이내여야 합니다"),
 	AI_NOT_READY(503, "AI 기능을 준비 중입니다"),
 	AI_TIMEOUT(504, "AI 응답 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요"),
 

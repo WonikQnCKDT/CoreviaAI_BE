@@ -112,5 +112,7 @@ public enum AuditAction {
 	/** 산출물 승인 또는 반려. */
 	DELIVERABLE_APPROVAL_DECIDED,
 	/** 산출물 승인 요청 취소. */
-	DELIVERABLE_APPROVAL_CANCELLED
+	DELIVERABLE_APPROVAL_CANCELLED,
+	/** AI 주간 리포트 초안 요청(FR-RPT-01). 초안 본문과 업무일지 원문은 남기지 않는다. */
+	AI_WEEKLY_REPORT_REQUESTED
 }

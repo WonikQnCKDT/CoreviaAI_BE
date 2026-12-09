@@ -18,6 +18,13 @@ public interface IssueRepository extends Repository<Issue, Long> {
 
 	@Query("""
 		select i from Issue i
+		where i.projectId = :projectId and i.status <> org.wonik.coreviaai_be.domain.issue.entity.type.IssueStatus.CLOSED
+		order by i.id desc
+		""")
+	List<Issue> findOpen(@Param("projectId") Long projectId, Pageable pageable);
+
+	@Query("""
+		select i from Issue i
 		where i.projectId = :projectId
 		  and (:status is null or i.status = :status)
 		  and (:cursorId is null or i.id < :cursorId)

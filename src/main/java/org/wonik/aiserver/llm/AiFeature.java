@@ -11,6 +11,8 @@ public enum AiFeature {
 	KB_ANSWER,
 	/** 노트 요약(개인 노트 본문, 사내 모델 고정) */
 	NOTE_SUMMARY,
+	/** 주간 리포트 초안(FR-RPT-01). 업무일지 원문이 들어가므로 사내 모델로 고정 */
+	WEEKLY_REPORT,
 	/** 업무 구체화 초안(FR-TSK-11). 업무·회의록 본문이라 사내 모델로 고정 */
 	TASK_ELABORATION
 }
