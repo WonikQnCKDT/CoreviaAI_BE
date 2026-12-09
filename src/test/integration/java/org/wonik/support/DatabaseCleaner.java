@@ -39,9 +39,13 @@ public class DatabaseCleaner {
 		jdbcTemplate.update("DELETE FROM risk_analysis_runs");
 		jdbcTemplate.update("DELETE FROM ai_drafts");
 		// 업무 이력은 운영에서 지우지 않는 기록이지만(append-only) 테스트 사이에는 비운다. task_id FK는 없고 actor_user_id만 users를 참조한다.
+		jdbcTemplate.update("DELETE FROM task_mentions");
+		jdbcTemplate.update("DELETE FROM task_comments");
 		jdbcTemplate.update("DELETE FROM task_histories");
 		jdbcTemplate.update("DELETE FROM milestone_tasks");
 		jdbcTemplate.update("DELETE FROM milestones");
+		jdbcTemplate.update("DELETE FROM issue_status_histories");
+		jdbcTemplate.update("DELETE FROM issues");
 		jdbcTemplate.update("DELETE FROM wbs_dependencies");
 		// 하위작업이 상위 작업을 참조하므로 하위작업을 먼저 지운다.
 		jdbcTemplate.update("DELETE FROM wbs_tasks WHERE parent_task_id IS NOT NULL");
@@ -64,6 +68,9 @@ public class DatabaseCleaner {
 		jdbcTemplate.update("DELETE FROM project_departments");
 		jdbcTemplate.update("DELETE FROM project_features");
 		jdbcTemplate.update("DELETE FROM project_action_permissions");
+		// 게시글 첨부는 프로젝트 파일을 참조하므로 파일보다 먼저 지운다.
+		jdbcTemplate.update("DELETE FROM board_post_attachments");
+		jdbcTemplate.update("DELETE FROM board_posts");
 		jdbcTemplate.update("DELETE FROM files");
 		jdbcTemplate.update("DELETE FROM file_folders");
 		jdbcTemplate.update("DELETE FROM notifications");

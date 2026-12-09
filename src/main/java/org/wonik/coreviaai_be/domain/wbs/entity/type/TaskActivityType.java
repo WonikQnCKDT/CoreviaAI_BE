@@ -24,5 +24,7 @@ public enum TaskActivityType {
 	/** 같은 상태의 다른 칸반 컬럼으로 이동(상태는 그대로). before·after = boardColumnId */
 	BOARD_COLUMN_CHANGED,
 	/** 진척률 변경(완료 전환 시 100 자동 반영 등, FR-TSK-04). before·after = progress */
-	PROGRESS_CHANGED
+	PROGRESS_CHANGED,
+	/** 업무일지 기록(FR-TSK-06). after = worklogTaskId, logDate. 수정·삭제하지 않는다 */
+	WORKLOG_RECORDED
 }
