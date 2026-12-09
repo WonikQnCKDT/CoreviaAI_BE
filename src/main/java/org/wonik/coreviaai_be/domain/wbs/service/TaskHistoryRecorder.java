@@ -90,7 +90,7 @@ public class TaskHistoryRecorder {
 			histories.add(history(taskId, type, values("assigneeUserId", before.assigneeUserId()),
 				values("assigneeUserId", after.assigneeUserId()), actorUserId, now));
 		}
-		if (!before.startDate().equals(after.startDate()) || !before.endDate().equals(after.endDate())) {
+		if (!Objects.equals(before.startDate(), after.startDate()) || !Objects.equals(before.endDate(), after.endDate())) {
 			histories.add(history(taskId, TaskActivityType.DATE_CHANGED, schedule(before), schedule(after),
 				actorUserId, now));
 		}
