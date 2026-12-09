@@ -4,6 +4,8 @@ package org.wonik.coreviaai_be.domain.notification.entity;
 public enum NotificationTargetType {
 	TASK,
 	PROJECT,
+	/** 회의 액션아이템. notifications.target_type에는 CHECK가 없다(V27). */
+	ACTION_ITEM,
 	/** 산출물(deliverables.id). notifications.target_type에는 DB CHECK가 없다. */
 	DELIVERABLE
 }

@@ -7,6 +7,8 @@ import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.wonik.coreviaai_be.domain.wbs.entity.BoardColumn;
+import org.wonik.coreviaai_be.domain.wbs.entity.TaskAttributes;
+import org.wonik.coreviaai_be.domain.wbs.entity.TaskDetails;
 import org.wonik.coreviaai_be.domain.wbs.entity.TaskHistory;
 import org.wonik.coreviaai_be.domain.wbs.entity.TaskSnapshot;
 import org.wonik.coreviaai_be.domain.wbs.entity.WbsTask;
@@ -130,6 +132,40 @@ public class TaskDetailService {
         deriveParentProgress(actor.userId(), task);
         return detailOf(task);
     }
+
+	/**
+	 * AI 구체화 수락(FR-TSK-11). null이 아닌 설명·완료 조건만 바꾸고 나머지 필드는 그대로 둔다.
+	 * 권한은 호출한 업무 구체화 서비스가 {@code ProjectActionGate.actorsOf}로 먼저 확인한다.
+	 */
+	@Transactional
+	public void applyAcceptedElaboration(
+		final AuditActor actor,
+		final Long projectId,
+		final Long taskId,
+		final String description,
+		final String completionCriteria
+	) {
+		if (description == null && completionCriteria == null) {
+			return;
+		}
+		final WbsTask task = getTask(projectId, taskId);
+		final TaskSnapshot before = TaskSnapshot.of(task);
+		if (description != null) {
+			task.changeDetails(new TaskDetails(
+				task.getName(),
+				description,
+				task.getAssigneeUserId(),
+				task.getStartDate(),
+				task.getEndDate(),
+				task.getEstimatedEffort()
+			));
+		}
+		if (completionCriteria != null) {
+			task.changeAttributes(new TaskAttributes(task.getTaskType(), task.getPriority(), completionCriteria));
+		}
+		taskRepository.flush();
+		historyRecorder.changed(actor.userId(), before, TaskSnapshot.of(task));
+	}
 
 	/** 업무 변경 이력(커서, id 오름차순 = 시간순). 지운 업무의 이력은 남아 있지만 업무가 없으므로 404다. */
 	@Transactional(readOnly = true)

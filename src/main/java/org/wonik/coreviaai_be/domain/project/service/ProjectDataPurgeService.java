@@ -60,6 +60,8 @@ public class ProjectDataPurgeService {
 		jdbc.update("delete from issue_status_histories where issue_id in (select id from issues where project_id = ?)", projectId);
 		jdbc.update("delete from issues where project_id = ?", projectId);
 		jdbc.update("delete from wbs_dependencies where project_id = ?", projectId);
+		jdbc.update("delete from task_elaboration_drafts where project_id = ?", projectId);
+		jdbc.update("delete from missing_task_findings where project_id = ?", projectId);
 		jdbc.update("delete from task_mentions where comment_id in (select id from task_comments where task_id in (" + taskIds + "))", projectId);
 		jdbc.update("delete from task_comments where task_id in (" + taskIds + ")", projectId);
 		jdbc.update("delete from task_histories where task_id in (" + taskIds + ")", projectId);
