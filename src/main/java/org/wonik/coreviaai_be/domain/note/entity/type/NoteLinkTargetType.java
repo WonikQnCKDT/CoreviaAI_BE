@@ -4,5 +4,8 @@ package org.wonik.coreviaai_be.domain.note.entity.type;
 public enum NoteLinkTargetType {
 	TASK,
 	PERSONAL_EVENT,
-	MILESTONE
+	MILESTONE,
+	MEETING,
+	BOARD_POST,
+	KNOWLEDGE
 }

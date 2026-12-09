@@ -47,7 +47,7 @@ public class ProjectAccessPolicy {
 
 	/** PM 중 한 명만 다룰 수 있는 프로젝트(멤버 초대·역할 변경·제외). */
 	public Project getManagedProject(final Long userId, final Long projectId) {
-		return requirePm(userId, getVisibleProject(userId, projectId));
+		return requireWritable(requirePm(userId, getVisibleProject(userId, projectId)));
 	}
 
 	/**
@@ -57,7 +57,15 @@ public class ProjectAccessPolicy {
 	public Project getManagedProjectForUpdate(final Long userId, final Long projectId) {
 		final Project project = projectRepository.findByIdForUpdate(projectId)
 			.orElseThrow(() -> new CustomException(ErrorCode.PROJECT_NOT_FOUND));
-		return requirePm(userId, requireVisible(userId, project));
+		return requireWritable(requirePm(userId, requireVisible(userId, project)));
+	}
+
+	/** All PM-managed writes are denied while a project is archived; restore has its own explicit path. */
+	public Project requireWritable(final Project project) {
+		if (project.getArchivedAt() != null) {
+			throw new CustomException(ErrorCode.PROJECT_ARCHIVED_READ_ONLY);
+		}
+		return project;
 	}
 
 	public boolean isPm(final Long userId, final Long projectId) {

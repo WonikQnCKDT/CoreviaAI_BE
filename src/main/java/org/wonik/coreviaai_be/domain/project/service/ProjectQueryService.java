@@ -73,16 +73,17 @@ public class ProjectQueryService {
 		final CursorPageRequest page,
 		final ProjectStatus status,
 		final Long departmentId,
-		final Long pmUserId
+		final Long pmUserId,
+		final boolean archived
 	) {
 		final User viewer = accessPolicy.getViewer(viewerId);
 		final List<Project> fetched = viewer.isExternal()
-			? projectRepository.findPageForExternal(page.cursorId(), status, departmentId, pmUserId, viewerId, page.fetchPageable())
+			? projectRepository.findPageForExternal(page.cursorId(), status, departmentId, pmUserId, viewerId, archived, page.fetchPageable())
 			: viewer.getSystemRole() == SystemRole.EXECUTIVE
-			? findPageForExecutive(viewer, page, status, departmentId, pmUserId)
+			? findPageForExecutive(viewer, page, status, departmentId, pmUserId, archived)
 			: projectRepository.findPageForUser(
 				page.cursorId(), status, departmentId, pmUserId,
-				viewer.getId(), viewer.getDepartmentId(), page.fetchPageable());
+				viewer.getId(), viewer.getDepartmentId(), archived, page.fetchPageable());
 		final CursorPage<Project> projects = CursorPage.of(fetched, page.size(), Project::getId);
 		final Set<Long> projectIds = projects.items().stream().map(Project::getId).collect(Collectors.toSet());
 		if (projectIds.isEmpty()) {
@@ -172,15 +173,16 @@ public class ProjectQueryService {
 		final CursorPageRequest page,
 		final ProjectStatus status,
 		final Long departmentId,
-		final Long pmUserId
+		final Long pmUserId,
+		final boolean archived
 	) {
 		final Set<Long> scope = visibilityPolicy.executiveScope(viewer.getDepartmentId());
 		if (scope.isEmpty()) {
 			return projectRepository.findPageForUser(
-				page.cursorId(), status, departmentId, pmUserId, viewer.getId(), null, page.fetchPageable());
+				page.cursorId(), status, departmentId, pmUserId, viewer.getId(), null, archived, page.fetchPageable());
 		}
 		return projectRepository.findPageForExecutive(
-			page.cursorId(), status, departmentId, pmUserId, scope, page.fetchPageable());
+			page.cursorId(), status, departmentId, pmUserId, scope, archived, page.fetchPageable());
 	}
 
 	private static Set<Long> flatten(final Map<Long, List<Long>> idsByProject) {

@@ -17,6 +17,7 @@ import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectFeatureAssignmentRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberRepository;
+import org.wonik.coreviaai_be.domain.project.service.ProjectActivityRecorder;
 import org.wonik.coreviaai_be.domain.worklog.entity.Worklog;
 import org.wonik.coreviaai_be.domain.worklog.repository.WorklogRepository;
 import org.wonik.global.common.exception.CustomException;
@@ -32,7 +33,7 @@ class WorklogServiceTest {
 
 	private static WorklogService newService(final WorklogRepository repository, final EntityManager em) {
 		return new WorklogService(repository, em, mock(ProjectAccessPolicy.class),
-			mock(ProjectMemberRepository.class), mock(ProjectFeatureAssignmentRepository.class));
+			mock(ProjectMemberRepository.class), mock(ProjectFeatureAssignmentRepository.class), mock(ProjectActivityRecorder.class));
 	}
 
 	@Test
@@ -71,7 +72,7 @@ class WorklogServiceTest {
 		final ProjectMemberRepository members = mock(ProjectMemberRepository.class);
 		final ProjectFeatureAssignmentRepository features = mock(ProjectFeatureAssignmentRepository.class);
 		final EntityManager entityManager = mock(EntityManager.class);
-		final WorklogService service = new WorklogService(repository, entityManager, projects, members, features);
+		final WorklogService service = new WorklogService(repository, entityManager, projects, members, features, mock(ProjectActivityRecorder.class));
 		when(entityManager.find(User.class, 7L, LockModeType.PESSIMISTIC_WRITE)).thenReturn(mock(User.class));
 
 		when(members.existsByProjectIdAndUserId(3L, 7L)).thenReturn(false);
@@ -94,7 +95,7 @@ class WorklogServiceTest {
 		final ProjectMemberRepository members = mock(ProjectMemberRepository.class);
 		final ProjectFeatureAssignmentRepository features = mock(ProjectFeatureAssignmentRepository.class);
 		final EntityManager entityManager = mock(EntityManager.class);
-		final WorklogService service = new WorklogService(repository, entityManager, projects, members, features);
+		final WorklogService service = new WorklogService(repository, entityManager, projects, members, features, mock(ProjectActivityRecorder.class));
 		when(entityManager.find(User.class, 7L, LockModeType.PESSIMISTIC_WRITE)).thenReturn(mock(User.class));
 		when(repository.save(any(Worklog.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
