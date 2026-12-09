@@ -130,9 +130,11 @@ public class TaskDependencyService {
 		final WbsTask successor,
 		final LocalDate today
 	) {
-		final boolean delayed = predecessor.getStatus() != WbsTaskStatus.DONE
-			&& predecessor.getEndDate().isBefore(today);
-		final long delayDays = delayed ? ChronoUnit.DAYS.between(predecessor.getEndDate(), today) : 0;
+		final LocalDate endDate = predecessor.getEndDate();
+		final boolean delayed = endDate != null
+			&& predecessor.getStatus() != WbsTaskStatus.DONE
+			&& endDate.isBefore(today);
+		final long delayDays = delayed ? ChronoUnit.DAYS.between(endDate, today) : 0;
 		return new TaskPredecessor(predecessor.getId(), predecessor.getParentTaskId(), predecessor.getName(),
 			predecessor.getStatus(), predecessor.getEndDate(), delayed, delayDays,
 			delayed && successor.getStatus() != WbsTaskStatus.DONE);
