@@ -18,8 +18,8 @@ import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 이슈·게시판·노트의 조회 입구(FR-PRJ-06). 기능을 끄면 API 접근을 막는다.
- * 산출물은 DeliverableController가 맡는다.
+ * 노트의 조회 입구(FR-PRJ-06). 이슈는 IssueController, 게시판은 BoardPostController,
+ * 산출물은 DeliverableController가 담당한다. 기능을 끄면 API 접근을 막는다.
  */
 @RestController
 @RequestMapping("/api/projects/{projectId}")
@@ -28,22 +28,6 @@ public class ProjectModuleAccessController {
 
 	private final ProjectModuleAccessService moduleAccessService;
 	private final NoteShareRepository noteShareRepository;
-
-	@GetMapping("/issues")
-	public ApiResponse<List<Long>> issues(
-		@AuthenticationPrincipal final LoginUser viewer,
-		@PathVariable @Positive final Long projectId
-	) {
-		return ApiResponse.success(moduleAccessService.view(viewer.userId(), projectId, ProjectFeature.ISSUE));
-	}
-
-	@GetMapping("/posts")
-	public ApiResponse<List<Long>> posts(
-		@AuthenticationPrincipal final LoginUser viewer,
-		@PathVariable @Positive final Long projectId
-	) {
-		return ApiResponse.success(moduleAccessService.view(viewer.userId(), projectId, ProjectFeature.BOARD));
-	}
 
 	@GetMapping("/notes")
 	public ApiResponse<List<Long>> notes(

@@ -9,13 +9,17 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import org.wonik.coreviaai_be.domain.project.dto.request.CreateFileFolderRequest;
+import org.wonik.coreviaai_be.domain.project.dto.response.FileFolderResponse;
 import org.wonik.coreviaai_be.domain.project.dto.response.ProjectFileResponse;
+import org.wonik.coreviaai_be.domain.project.entity.FileFolder;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectFile;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectActionGate;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectFeatureAssignmentRepository;
+import org.wonik.coreviaai_be.domain.project.repository.FileFolderRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectFileRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberRepository;
 import org.wonik.global.audit.AuditActor;
@@ -53,6 +57,7 @@ public class ProjectFileService {
 	private final ProjectMemberRepository memberRepository;
 	private final ProjectFeatureAssignmentRepository featureRepository;
 	private final ProjectFileRepository fileRepository;
+	private final FileFolderRepository folderRepository;
 	private final FileStorage fileStorage;
 	private final FileStorageProperties properties;
 	private final AuditLogger auditLogger;
@@ -128,6 +133,49 @@ public class ProjectFileService {
 		auditLogger.record(actor, AuditAction.FILE_DELETED, AuditTargetType.PROJECT_FILE, fileId,
 			AuditChanges.create().value("projectId", projectId).value("sizeBytes", file.getSizeBytes()));
 		activityRecorder.record(projectId);
+	}
+
+	@Transactional
+	public FileFolderResponse createFolder(final AuditActor actor, final Long projectId, final CreateFileFolderRequest request) {
+		requireAccess(actor.userId(), projectId);
+		projectActionGate.require(actor.userId(), projectId, ProjectAction.FILE_UPLOAD);
+		final String name = folderName(request.name());
+		final Long parentId = request.parentId();
+		if (parentId != null) {
+			folderRepository.findByIdAndProjectId(parentId, projectId)
+				.orElseThrow(() -> new CustomException(ErrorCode.FILE_FOLDER_NOT_FOUND));
+		}
+		final FileFolder saved = folderRepository.save(FileFolder.of(projectId, parentId, name));
+		activityRecorder.record(projectId);
+		return FileFolderResponse.from(saved);
+	}
+
+	@Transactional(readOnly = true)
+	public java.util.List<FileFolderResponse> findFolders(final Long viewerId, final Long projectId) {
+		requireAccess(viewerId, projectId);
+		return folderRepository.findAllByProjectIdOrderByIdAsc(projectId).stream().map(FileFolderResponse::from).toList();
+	}
+
+	@Transactional
+	public ProjectFileResponse move(final AuditActor actor, final Long projectId, final Long fileId, final Long folderId) {
+		requireAccess(actor.userId(), projectId);
+		projectActionGate.require(actor.userId(), projectId, ProjectAction.FILE_UPLOAD);
+		final ProjectFile file = findFile(projectId, fileId);
+		if (folderId != null) {
+			folderRepository.findByIdAndProjectId(folderId, projectId)
+				.orElseThrow(() -> new CustomException(ErrorCode.FILE_FOLDER_NOT_FOUND));
+		}
+		file.moveTo(folderId);
+		activityRecorder.record(projectId);
+		return ProjectFileResponse.from(file);
+	}
+
+	private static String folderName(final String raw) {
+		final String name = raw == null ? "" : raw.strip();
+		if (name.isEmpty() || name.length() > 100 || name.indexOf('/') >= 0 || name.indexOf('\\') >= 0) {
+			throw new CustomException(ErrorCode.INVALID_FILE_FOLDER);
+		}
+		return name;
 	}
 
 	private void requireAccess(final Long userId, final Long projectId) {
