@@ -118,4 +118,10 @@ public class RiskDetection {
 		return new RiskDetection(
 			runId, projectId, RiskDetectionType.DELAY, reasonCode, targetType, targetId, metricValue, details);
 	}
+
+	public static RiskDetection bottleneck(final Long runId, final Long projectId, final Long userId,
+		final BigDecimal wipCount, final String details) {
+		return new RiskDetection(runId, projectId, RiskDetectionType.BOTTLENECK, RiskReasonCode.STATUS_STAY,
+			RiskTargetType.USER, userId, wipCount, details);
+	}
 }

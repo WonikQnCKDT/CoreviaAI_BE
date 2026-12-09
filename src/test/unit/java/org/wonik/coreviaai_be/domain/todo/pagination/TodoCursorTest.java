@@ -7,7 +7,7 @@ import org.wonik.coreviaai_be.domain.todo.service.result.TodoItem;
 import org.wonik.global.common.exception.CustomException;
 class TodoCursorTest {
 	private static final LocalDate TODAY=LocalDate.of(2026,11,21);
-	private final TodoItem item=new TodoItem(2L,"TASK","Plan",TODAY,false,null,1L,"TODO",0,false);
+	private final TodoItem item=new TodoItem(2L,"TASK","Plan",TODAY,false,null,1L,"TODO",0,false,null);
 	@Test void roundTripWithScope() {
 		final String value=TodoCursor.encode(1L,false,3,TODAY,item);
 		assertThat(TodoCursor.decode(value,1L,false,3)).isEqualTo(new TodoCursor(TODAY,0,TODAY,1,2L));
@@ -23,8 +23,14 @@ class TodoCursorTest {
 		assertThat(TodoCursor.decode(" ",1L,false,3)).isNull();
 	}
 	@Test void missingDateUsesLastSortKey() {
-		final TodoItem noDate=new TodoItem(1L,"PERSONAL","Plan",null,false,null,null,null,4,false);
+		final TodoItem noDate=new TodoItem(1L,"PERSONAL","Plan",null,false,null,null,null,4,false,null);
 		final TodoCursor decoded=TodoCursor.decode(TodoCursor.encode(1L,false,3,TODAY,noDate),1L,false,3);
 		assertThat(decoded.dueSort()).isEqualTo(TodoCursor.NO_DUE_DATE);
+	}
+	@Test void deliverableApprovalKeepsSourceOrder() {
+		final TodoItem approval=new TodoItem(9L,"DELIVERABLE_APPROVAL","Spec",null,false,null,3L,null,4,false,8L);
+		final TodoCursor decoded=TodoCursor.decode(TodoCursor.encode(1L,false,3,TODAY,approval),1L,false,3);
+		assertThat(decoded.sourceOrder()).isEqualTo(2);
+		assertThat(decoded.id()).isEqualTo(9L);
 	}
 }

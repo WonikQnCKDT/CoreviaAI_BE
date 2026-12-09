@@ -1,5 +1,6 @@
 package org.wonik.coreviaai_be.domain.project.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -13,6 +14,9 @@ public interface ProjectFileRepository extends JpaRepository<ProjectFile, Long> 
 
 	/** 삭제되지 않은 파일만 찾는다. */
 	Optional<ProjectFile> findByIdAndProjectIdAndDeletedAtIsNull(Long id, Long projectId);
+
+	/** 같은 프로젝트의 삭제되지 않은 파일만 고른다. 다른 프로젝트·삭제 파일은 빠진다. */
+	List<ProjectFile> findAllByIdInAndProjectIdAndDeletedAtIsNull(Collection<Long> ids, Long projectId);
 
 	/** 삭제되지 않은 프로젝트 파일 목록(최신순, 커서 방식). */
 	@Query("""
