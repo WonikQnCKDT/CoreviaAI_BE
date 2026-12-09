@@ -43,11 +43,12 @@ class ProjectModuleAccessApiIntegrationTest extends ProjectApiTestSupport {
 		getAs(pm, PROJECTS + "/{id}/posts", enabledId)
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.response.items.length()").value(0));
-		for (final String path : List.of("deliverables", "notes")) {
-			getAs(pm, PROJECTS + "/{id}/" + path, enabledId)
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.response.length()").value(0));
-		}
+		getAs(pm, PROJECTS + "/{id}/deliverables", enabledId)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.response.items.length()").value(0));
+		getAs(pm, PROJECTS + "/{id}/notes", enabledId)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.response.length()").value(0));
 	}
 
 	@Test
