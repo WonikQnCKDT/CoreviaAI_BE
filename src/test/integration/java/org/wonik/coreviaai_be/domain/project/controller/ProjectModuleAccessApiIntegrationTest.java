@@ -37,11 +37,14 @@ class ProjectModuleAccessApiIntegrationTest extends ProjectApiTestSupport {
 		final Map<String, Object> on = validCreateBody("MOD-ON");
 		on.put("features", List.of("ISSUE", "BOARD", "DELIVERABLE", "NOTE"));
 		final long enabledId = createProject(on);
-		for (final String path : List.of("issues", "posts", "deliverables", "notes")) {
+		for (final String path : List.of("issues", "posts", "notes")) {
 			getAs(pm, PROJECTS + "/{id}/" + path, enabledId)
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.response.length()").value(0));
 		}
+		getAs(pm, PROJECTS + "/{id}/deliverables", enabledId)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.response.items.length()").value(0));
 	}
 
 	@Test

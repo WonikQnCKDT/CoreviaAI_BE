@@ -26,6 +26,11 @@ public class ProjectDataPurgeService {
 		// Operational notification history is retained for FR-ADM-04; sever only its project FK.
 		jdbc.update("update notifications set project_id = null where project_id = ?", projectId);
 
+		jdbc.update("delete from deliverable_approval_histories where request_id in (select id from deliverable_approval_requests where project_id = ?)", projectId);
+		jdbc.update("delete from deliverable_approval_requests where project_id = ?", projectId);
+		jdbc.update("delete from deliverable_versions where deliverable_id in (select id from deliverables where project_id = ?)", projectId);
+		jdbc.update("delete from deliverables where project_id = ?", projectId);
+
 		jdbc.update("delete from files where project_id = ? or folder_id in (select id from file_folders where project_id = ?)", projectId, projectId);
 		deleteFolderLeaves("file_folders", projectId);
 
