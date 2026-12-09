@@ -10,5 +10,7 @@ public enum AiFeature {
 	/** 지식 허브 질문 응답(FR-KB-03). 사내 문서를 다루므로 사내 모델로 고정 */
 	KB_ANSWER,
 	/** 노트 요약(개인 노트 본문, 사내 모델 고정) */
-	NOTE_SUMMARY
+	NOTE_SUMMARY,
+	/** 주간 리포트 초안(FR-RPT-01). 업무일지 원문이 들어가므로 사내 모델로 고정 */
+	WEEKLY_REPORT
 }
