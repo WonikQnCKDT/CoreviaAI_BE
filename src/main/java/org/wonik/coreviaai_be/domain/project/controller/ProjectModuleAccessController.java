@@ -28,14 +28,6 @@ public class ProjectModuleAccessController {
 	private final ProjectModuleAccessService moduleAccessService;
 	private final NoteShareRepository noteShareRepository;
 
-	@GetMapping("/issues")
-	public ApiResponse<List<Long>> issues(
-		@AuthenticationPrincipal final LoginUser viewer,
-		@PathVariable @Positive final Long projectId
-	) {
-		return ApiResponse.success(moduleAccessService.view(viewer.userId(), projectId, ProjectFeature.ISSUE));
-	}
-
 	@GetMapping("/posts")
 	public ApiResponse<List<Long>> posts(
 		@AuthenticationPrincipal final LoginUser viewer,
