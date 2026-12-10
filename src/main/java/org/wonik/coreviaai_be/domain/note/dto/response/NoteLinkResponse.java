@@ -5,15 +5,19 @@ import java.time.Instant;
 import org.wonik.coreviaai_be.domain.note.entity.NoteLink;
 import org.wonik.coreviaai_be.domain.note.entity.type.NoteLinkTargetType;
 
-/** 연결 응답. 대상의 제목 등은 내려주지 않아 연결 상태 외의 정보가 새지 않는다. */
+/** 연결 응답. 지식 허브 출처는 가져온 시점의 제목·버전 스냅샷을 함께 보낸다. */
 public record NoteLinkResponse(
 	Long id,
 	NoteLinkTargetType targetType,
 	Long targetId,
-	Instant createdAt
+	Instant createdAt,
+	String sourceTitle,
+	Long sourceVersionId,
+	Integer sourceVersionNo
 ) {
 
 	public static NoteLinkResponse from(final NoteLink link) {
-		return new NoteLinkResponse(link.getId(), link.getTargetType(), link.getTargetId(), link.getCreatedAt());
+		return new NoteLinkResponse(link.getId(), link.getTargetType(), link.getTargetId(), link.getCreatedAt(),
+			link.getSourceTitle(), link.getSourceVersionId(), link.getSourceVersionNo());
 	}
 }

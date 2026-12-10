@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -14,15 +15,31 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.wonik.coreviaai_be.domain.project.controller.ProjectApiTestSupport;
 import org.wonik.global.common.exception.ErrorCode;
+import org.wonik.coreviaai_be.domain.note.entity.Note;
+import org.wonik.coreviaai_be.domain.note.entity.NoteVersion;
+import org.wonik.coreviaai_be.domain.note.repository.NoteRepository;
+import org.wonik.coreviaai_be.domain.note.repository.NoteVersionRepository;
+import org.wonik.coreviaai_be.domain.knowledge.entity.KnowledgeHubRegistration;
+import org.wonik.coreviaai_be.domain.knowledge.repository.KnowledgeHubRegistrationRepository;
 
 import jakarta.servlet.http.Cookie;
 import tools.jackson.databind.JsonNode;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /** FR-PSN-07 선택 텍스트를 개인 노트와 원본 링크로 저장한다. */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class SelectionNoteApiIntegrationTest extends ProjectApiTestSupport {
+
+	@Autowired
+	private NoteRepository noteRepository;
+
+	@Autowired
+	private NoteVersionRepository noteVersionRepository;
+
+	@Autowired
+	private KnowledgeHubRegistrationRepository registrationRepository;
 
 	@Test
 	void savesVisibleTaskTextIntoTheInboxAndHidesInvisibleSources() throws Exception {
@@ -54,6 +71,52 @@ class SelectionNoteApiIntegrationTest extends ProjectApiTestSupport {
 		expectError(postJson("/api/me/notes/selections", pm, body(
 			"sourceType", "BOARD_POST", "sourceId", 1, "projectId", projectId, "selectedText", "게시글")),
 			ErrorCode.FEATURE_DISABLED);
+	}
+
+	@Test
+	void copiesReadableCompanyDocumentsAsEditableNotesWithSourceSnapshot() throws Exception {
+		final long sourceId = noteRepository.save(Note.company(creator.getId(), "보안 가이드", "# 접근 권한\n\n내용을 확인합니다.")).getId();
+		final Cookie user = loginAs(developer);
+		final JsonNode saved = created(postJson("/api/me/notes/selections", user, body(
+			"sourceType", "KNOWLEDGE", "sourceId", sourceId, "wholeDocument", true,
+			"selectedText", null, "folderId", null)));
+		final long noteId = saved.get("noteId").asLong();
+		assertThat(jdbcTemplate.queryForObject("select content from notes where id = ?", String.class, noteId))
+			.isEqualTo("# 접근 권한\n\n내용을 확인합니다.");
+		assertThat(jdbcTemplate.queryForObject("select source_title from note_links where note_id = ?", String.class, noteId))
+			.isEqualTo("보안 가이드");
+		assertThat(jdbcTemplate.queryForObject("select source_version_id from note_links where note_id = ?", Long.class, noteId))
+			.isNull();
+
+		expectError(postJson("/api/me/notes/selections", user, body(
+			"sourceType", "KNOWLEDGE", "sourceId", Long.MAX_VALUE, "wholeDocument", true,
+			"selectedText", null, "folderId", null)), ErrorCode.NOTE_NOT_FOUND);
+	}
+
+	@Test
+	void copiesOnlyTheCurrentlyApprovedKnowledgeVersionAndKeepsItsAttribution() throws Exception {
+		final Note source = noteRepository.save(Note.of(creator.getId(), null, "작성 중 제목", "초안"));
+		final NoteVersion approved = noteVersionRepository.save(NoteVersion.of(source.getId(), 3, "승인 문서", "# 승인된 본문"));
+		final KnowledgeHubRegistration registration = registrationRepository.save(
+			KnowledgeHubRegistration.request(source.getId(), creator.getId()));
+		registration.approve(approved.getId(), creator.getId(), Instant.now());
+		registrationRepository.save(registration);
+
+		final Cookie user = loginAs(developer);
+		final JsonNode saved = created(postJson("/api/me/notes/selections", user, body(
+			"sourceType", "KNOWLEDGE", "sourceId", source.getId(), "sourceVersionId", approved.getId(),
+			"wholeDocument", true, "folderId", null)));
+		final long noteId = saved.get("noteId").asLong();
+		assertThat(jdbcTemplate.queryForObject("select content from notes where id = ?", String.class, noteId))
+			.isEqualTo("# 승인된 본문");
+		assertThat(jdbcTemplate.queryForObject("select source_title from note_links where note_id = ?", String.class, noteId))
+			.isEqualTo("승인 문서");
+		assertThat(jdbcTemplate.queryForObject("select source_version_no from note_links where note_id = ?", Integer.class, noteId))
+			.isEqualTo(3);
+
+		expectError(postJson("/api/me/notes/selections", user, body(
+			"sourceType", "KNOWLEDGE", "sourceId", source.getId(), "sourceVersionId", Long.MAX_VALUE,
+			"wholeDocument", true, "folderId", null)), ErrorCode.NOTE_NOT_FOUND);
 	}
 
 	private JsonNode created(final ResultActions actions) throws Exception {
