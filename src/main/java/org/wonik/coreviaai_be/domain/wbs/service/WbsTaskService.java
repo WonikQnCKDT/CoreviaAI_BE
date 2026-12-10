@@ -12,6 +12,7 @@ import org.wonik.coreviaai_be.domain.notification.entity.NotificationType;
 import org.wonik.coreviaai_be.domain.notification.service.NotificationService;
 import org.wonik.coreviaai_be.domain.notification.service.command.PublishNotification;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectPhaseRepository;
+import org.wonik.coreviaai_be.domain.project.service.ProjectActivityRecorder;
 import org.wonik.coreviaai_be.domain.wbs.entity.TaskDetails;
 import org.wonik.coreviaai_be.domain.wbs.entity.TaskSnapshot;
 import org.wonik.coreviaai_be.domain.wbs.entity.WbsTask;
@@ -74,6 +75,7 @@ public class WbsTaskService {
 	private final TaskHistoryRecorder historyRecorder;
 	private final AuditLogger auditLogger;
 	private final NotificationService notificationService;
+	private final ProjectActivityRecorder activityRecorder;
 
 	@Transactional(readOnly = true)
 	public List<WbsTreeNode> findTree(final Long userId, final Long projectId) {
@@ -122,6 +124,7 @@ public class WbsTaskService {
 		if (parent != null) {
 			deriveParentAggregates(actor.userId(), parent);
 		}
+		activityRecorder.record(projectId);
 		return changed(task.getId(), projectId);
 	}
 
@@ -172,6 +175,7 @@ public class WbsTaskService {
 		if (task.isSubtask()) {
 			deriveParentAggregates(actor.userId(), getTask(projectId, task.getParentTaskId()));
 		}
+		activityRecorder.record(projectId);
 		return changed(taskId, projectId);
 	}
 
@@ -232,6 +236,7 @@ public class WbsTaskService {
 		// 엔티티 변경을 모두 내보낸 뒤에 순서만 일괄 갱신한다(일괄 갱신은 영속성 컨텍스트를 비운다).
 		renumber(destination);
 		renumber(source);
+		activityRecorder.record(projectId);
 		return changed(taskId, projectId);
 	}
 
@@ -265,6 +270,7 @@ public class WbsTaskService {
 				.value("projectId", projectId)
 				.value("parentTaskId", parentId)
 				.value("name", task.getName()));
+		activityRecorder.record(projectId);
 		return changed(taskId, projectId);
 	}
 

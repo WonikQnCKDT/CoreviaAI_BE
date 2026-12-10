@@ -15,9 +15,11 @@ import org.wonik.coreviaai_be.domain.project.entity.Project;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectFeatureAssignmentRepository;
+import org.wonik.coreviaai_be.domain.project.service.ProjectActivityRecorder;
 import org.wonik.coreviaai_be.domain.wbs.policy.WbsTaskAccessPolicy;
 import org.wonik.coreviaai_be.domain.wbs.repository.WbsTaskRepository;
 import org.wonik.coreviaai_be.domain.wbs.service.TaskDetailService;
+import org.wonik.coreviaai_be.domain.wbs.service.TaskHistoryRecorder;
 import org.wonik.coreviaai_be.domain.worklog.entity.Worklog;
 import org.wonik.coreviaai_be.domain.worklog.repository.WorklogRepository;
 import org.wonik.coreviaai_be.domain.worklog.repository.WorklogTaskRepository;
@@ -39,8 +41,8 @@ class WorklogTaskServiceTest {
 
 	private WorklogTaskService service() {
 		return new WorklogTaskService(mock(WorklogTaskRepository.class), logs, mock(WbsTaskRepository.class),
-			mock(WbsTaskAccessPolicy.class), projects, mock(TaskDetailService.class), features,
-			mock(EntityManager.class));
+			mock(WbsTaskAccessPolicy.class), projects, mock(TaskDetailService.class), mock(TaskHistoryRecorder.class), features,
+			mock(EntityManager.class), mock(ProjectActivityRecorder.class));
 	}
 
 	@Test

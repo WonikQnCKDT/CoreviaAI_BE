@@ -47,6 +47,9 @@ public class DelayDetectionService {
 		final List<DetectedRisk> detections = new ArrayList<>();
 
 		for (final WbsTask task : tasks) {
+			if (task.getEndDate() == null) {
+				continue;
+			}
 			OverdueRule.evaluate(projectId, task.getId(), task.getStatus(), task.getEndDate(), today)
 				.ifPresent(detections::add);
 			ProgressBehindRule.evaluate(
@@ -67,7 +70,7 @@ public class DelayDetectionService {
 		for (final WbsDependency dependency : dependencies) {
 			final WbsTask successor = taskById.get(dependency.getSuccessorTaskId());
 			final WbsTask predecessor = taskById.get(dependency.getPredecessorTaskId());
-			if (successor == null || predecessor == null) {
+			if (successor == null || predecessor == null || predecessor.getEndDate() == null) {
 				continue;
 			}
 			PredecessorDelayRule.evaluate(

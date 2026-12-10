@@ -75,7 +75,10 @@ public class WbsItemWriter {
 		final List<DraftTaskCommand> commands
 	) {
 		int sortOrder = taskRepository.findLastTopLevelSortOrder(projectId);
-		final Long defaultPhaseId = phaseRepository.findAllByProjectIdOrderByPhaseOrder(projectId).get(0).getId();
+		final Long defaultPhaseId = phaseRepository.findAllByProjectIdOrderByPhaseOrder(projectId).stream()
+			.findFirst()
+			.map(phase -> phase.getId())
+			.orElse(null);
 
 		final Map<String, WbsTask> tasks = new LinkedHashMap<>();
 		for (final DraftTaskCommand command : commands) {

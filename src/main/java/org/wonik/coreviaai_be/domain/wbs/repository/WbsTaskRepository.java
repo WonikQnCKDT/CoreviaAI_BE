@@ -102,6 +102,21 @@ public interface WbsTaskRepository extends JpaRepository<WbsTask, Long> {
 		""")
 	List<WbsTask> findDueOn(@Param("endDate") LocalDate endDate, @Param("done") WbsTaskStatus done);
 
+	/** 프로젝트 캘린더 기간과 겹칠 수 있는 작업. 시각 경계는 서비스에서 다시 자른다. */
+	@Query("""
+		select t from WbsTask t
+		where t.projectId = :projectId
+		  and t.startDate is not null and t.endDate is not null
+		  and t.startDate < :rangeEnd
+		  and t.endDate >= :rangeStart
+		order by t.startDate asc, t.id asc
+		""")
+	List<WbsTask> findInDateWindow(
+		@Param("projectId") Long projectId,
+		@Param("rangeStart") LocalDate rangeStart,
+		@Param("rangeEnd") LocalDate rangeEnd
+	);
+
 	/** 컬럼이 비어 있는(board_column_id NULL) 그 상태의 카드 수. 이런 카드는 같은 상태의 첫 컬럼에 보인다(BoardLayout). */
 	long countByProjectIdAndBoardColumnIdIsNullAndStatus(Long projectId, WbsTaskStatus status);
 
@@ -112,4 +127,11 @@ public interface WbsTaskRepository extends JpaRepository<WbsTask, Long> {
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query("update WbsTask t set t.sortOrder = :sortOrder where t.id = :id")
 	int updateSortOrder(@Param("id") Long id, @Param("sortOrder") int sortOrder);
+
+	/**
+	 * 프로젝트 삭제 가드(FR-PRJ-18): 하위작업이 없고 지정 상태가 아닌 작업 수. 상위 작업 상태는 하위작업에서 파생되므로 제외한다.
+	 */
+	@Query("select count(t) from WbsTask t where t.projectId = :projectId and t.status <> :status "
+		+ "and not exists (select c.id from WbsTask c where c.parentTaskId = t.id)")
+	long countOpenLeafTasks(@Param("projectId") Long projectId, @Param("status") WbsTaskStatus status);
 }

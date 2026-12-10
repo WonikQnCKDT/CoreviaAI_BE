@@ -85,7 +85,8 @@ public class WbsTask extends BaseTimeEntity {
 	@Column(name = "start_date", nullable = false)
 	private LocalDate startDate;
 
-	@Column(name = "end_date", nullable = false)
+	/** 마감일. 없으면 null(FR-TSK-11 담당·기한 미지정). 등록 API는 여전히 종료일을 요구한다. */
+	@Column(name = "end_date")
 	private LocalDate endDate;
 
 	@Column(name = "estimated_effort", precision = 6, scale = 1)
@@ -211,7 +212,7 @@ public class WbsTask extends BaseTimeEntity {
 	}
 
 	public boolean hasSameSchedule(final LocalDate start, final LocalDate end) {
-		return startDate.equals(start) && endDate.equals(end);
+		return Objects.equals(startDate, start) && Objects.equals(endDate, end);
 	}
 
 	/** 기본 필드 수정(FR-WBS-01). 권한·기간·담당자 검증은 서비스가 먼저 한다. 상태·진척률·출처는 바꾸지 않는다. */
@@ -319,7 +320,7 @@ public class WbsTask extends BaseTimeEntity {
 			if (subtask.startDate.isBefore(start)) {
 				start = subtask.startDate;
 			}
-			if (subtask.endDate.isAfter(end)) {
+			if (subtask.endDate != null && (end == null || subtask.endDate.isAfter(end))) {
 				end = subtask.endDate;
 			}
 		}

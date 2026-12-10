@@ -462,17 +462,33 @@ class WbsAiDraftApiIntegrationTest extends ProjectApiTestSupport {
 	}
 
 	@Test
-	@DisplayName("단계 없음 프로젝트는 404 PHASES_NOT_AVAILABLE이고 AI를 부르지 않는다")
-	void projectWithoutPhases() throws Exception {
+	@DisplayName("단계 없는 WBS 활성 프로젝트에서도 AI 초안을 생성하고 단계 미지정 작업을 반영한다")
+	void projectWithoutPhasesCanGenerateAndApply() throws Exception {
 		final Map<String, Object> none = new HashMap<>(validCreateBody("NON-2026"));
 		none.put("template", "EMPTY");
 		none.put("methodology", "NONE");
 		none.put("features", List.of("WBS", "KANBAN"));
 		none.remove("gateApproverActor");
 		projectId = createProject(none);
+		final ProposedTask proposed = new ProposedTask("T-001", "요구사항 정리", "요구사항을 정리한다",
+			new BigDecimal("1.0"), null, null, LocalDate.parse("2026-12-01"), LocalDate.parse("2026-12-02"),
+			List.of(), List.of(), "초안 작업");
+		when(aiClient.generate(any())).thenReturn(new WbsDraftProposal(
+			List.of(new ProposedStage(null, null, List.of(proposed))), List.of(), new DraftFeasibility("FEASIBLE", null),
+			List.of(), List.of(), List.of(), List.of()));
 
-		expectError(generate(pm, validGenerateBody()), ErrorCode.PHASES_NOT_AVAILABLE);
-		verify(aiClient, never()).generate(any());
+		final JsonNode draft = readResponse(generate(pm, validGenerateBody()));
+		assertThat(draft.get("stages").get(0).get("phaseId").isNull()).isTrue();
+		assertThat(draft.get("stages").get(0).get("phaseName").isNull()).isTrue();
+
+		final Map<String, Object> applyBody = body(
+			"draftToken", draft.get("draftToken").asString(),
+			"tasks", List.of(applyTask("T-001", "2026-12-01", "2026-12-02", null, List.of(), List.of())),
+			"milestones", List.of(),
+			"rejectedCount", 0
+		);
+		apply(pm, applyBody).andExpect(status().isOk());
+		assertThat(taskRepository.findAll()).singleElement().satisfies(task -> assertThat(task.getPhaseId()).isNull());
 	}
 
 	@Test

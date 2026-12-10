@@ -33,7 +33,7 @@ class WbsPromptBuilderTest {
 		String first = builder.systemPrompt();
 
 		assertThat(builder.systemPrompt()).isEqualTo(first);
-		assertThat(first).contains("JSON 객체 하나만 출력한다", "phaseId는 existingStages에 있는 값만", "tempId",
+		assertThat(first).contains("JSON 객체 하나만 출력한다", "phaseId는 그 안의 값만", "phaseId가 null인 stages 항목 하나", "tempId",
 			"INSUFFICIENT_INFO");
 	}
 

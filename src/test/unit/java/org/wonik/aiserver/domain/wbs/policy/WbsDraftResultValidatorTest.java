@@ -96,6 +96,21 @@ class WbsDraftResultValidatorTest {
 			List.of(), List.of(), List.of()));
 	}
 
+	@Test
+	@DisplayName("단계 없는 프로젝트는 phaseId null인 초안을 허용하고 다른 단계 ID는 거부한다")
+	void unphasedProjectAllowsNullPhaseOnly() {
+		AiWbsGenerateRequest noPhases = new AiWbsGenerateRequest(7L, "이름", "목적", null, null,
+			List.of(), List.of(), List.of(), null);
+		AiWbsDraftResult unphased = new AiWbsDraftResult(7L,
+			List.of(new AiWbsDraftStage(null, List.of(task("T-001", "2026-12-01", "2026-12-02")))),
+			List.of(), null, List.of(), List.of(), List.of(), List.of());
+
+		assertAccepted(noPhases, unphased);
+		assertRejected(noPhases, new AiWbsDraftResult(7L,
+			List.of(new AiWbsDraftStage(1L, List.of(task("T-001", "2026-12-01", "2026-12-02")))),
+			List.of(), null, List.of(), List.of(), List.of(), List.of()));
+	}
+
 	// ---------- tempId ----------
 
 	@Test

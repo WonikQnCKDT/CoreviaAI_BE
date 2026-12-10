@@ -1,5 +1,7 @@
 package org.wonik.coreviaai_be.domain.wbs.repository;
 
+import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 
 import org.springframework.data.domain.Pageable;
@@ -32,4 +34,19 @@ public interface TaskHistoryRepository extends Repository<TaskHistory, Long> {
 
 	/** 테스트·운영 확인용: 업무의 전체 이력(시간순). */
 	List<TaskHistory> findAllByTaskIdOrderByIdAsc(Long taskId);
+
+	/** 업무별 가장 최근 변경 시각. 기록이 없는 업무는 빠진다. */
+	@Query("""
+		select h.taskId as taskId, max(h.occurredAt) as occurredAt
+		from TaskHistory h
+		where h.taskId in :taskIds
+		group by h.taskId
+		""")
+	List<TaskActivityAt> latestActivity(@Param("taskIds") Collection<Long> taskIds);
+
+	interface TaskActivityAt {
+		Long getTaskId();
+
+		Instant getOccurredAt();
+	}
 }

@@ -477,6 +477,7 @@ class ProjectCreateApiIntegrationTest extends ProjectApiTestSupport {
 			.andExpect(jsonPath("$.response.departmentTypes[1].enabled").value(false))
 			.andExpect(jsonPath("$.response.departmentTypes[1].actors[*].enabled").value(everyItem(is(false))))
 			.andExpect(jsonPath("$.response.features[?(@.value == 'DELIVERABLE')].requiresPhases").value(true))
+			.andExpect(jsonPath("$.response.features[?(@.value == 'CALENDAR')].enabled").value(true))
 			.andExpect(jsonPath("$.response.features[?(@.value == 'GIT')].enabled").value(false));
 	}
 

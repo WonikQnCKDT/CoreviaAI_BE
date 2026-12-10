@@ -40,6 +40,7 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>STATUS_CHANGED: status, boardColumnId (칸반 카드 이동으로 상태가 바뀜)</li>
  *   <li>BOARD_COLUMN_CHANGED: boardColumnId (같은 상태의 다른 컬럼으로 이동)</li>
  *   <li>PROGRESS_CHANGED: progress (완료 전환 시 100 자동 반영 등)</li>
+ *   <li>WORKLOG_RECORDED: after = worklogTaskId, logDate (업무일지 기록)</li>
  *   <li>DELETED: before = CREATED와 같은 필드 + description, completionCriteria, status</li>
  * </ul>
  */
@@ -63,6 +64,18 @@ public class TaskHistoryRecorder {
 		historyRepository.saveAll(histories);
 	}
 
+	/** 업무일지 한 건이 업무에 기록될 때 수행 이력을 한 행 남긴다. 본문은 넣지 않는다. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void worklogRecorded(
+		final Long actorUserId,
+		final Long taskId,
+		final Long worklogTaskId,
+		final LocalDate logDate
+	) {
+		historyRepository.save(TaskHistory.of(taskId, TaskActivityType.WORKLOG_RECORDED, null,
+			json(values("worklogTaskId", worklogTaskId, "logDate", date(logDate))), actorUserId, clock.instant()));
+	}
+
 	/** 바꾸기 전·후 값을 비교해 바뀐 종류마다 한 행씩 남긴다. */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void changed(final Long actorUserId, final TaskSnapshot before, final TaskSnapshot after) {
@@ -77,7 +90,7 @@ public class TaskHistoryRecorder {
 			histories.add(history(taskId, type, values("assigneeUserId", before.assigneeUserId()),
 				values("assigneeUserId", after.assigneeUserId()), actorUserId, now));
 		}
-		if (!before.startDate().equals(after.startDate()) || !before.endDate().equals(after.endDate())) {
+		if (!Objects.equals(before.startDate(), after.startDate()) || !Objects.equals(before.endDate(), after.endDate())) {
 			histories.add(history(taskId, TaskActivityType.DATE_CHANGED, schedule(before), schedule(after),
 				actorUserId, now));
 		}
@@ -177,6 +190,18 @@ public class TaskHistoryRecorder {
 	private static Map<String, Object> values(final String key, final Object value) {
 		final Map<String, Object> values = new LinkedHashMap<>();
 		values.put(key, value);
+		return values;
+	}
+
+	private static Map<String, Object> values(
+		final String firstKey,
+		final Object firstValue,
+		final String secondKey,
+		final Object secondValue
+	) {
+		final Map<String, Object> values = new LinkedHashMap<>();
+		values.put(firstKey, firstValue);
+		values.put(secondKey, secondValue);
 		return values;
 	}
 

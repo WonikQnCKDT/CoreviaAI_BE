@@ -45,9 +45,16 @@ public class ProjectAccessPolicy {
 		return requireVisible(viewerId, project);
 	}
 
+	/** PM 삭제(FR-PRJ-18)는 보관 중 프로젝트도 허용하므로 읽기 전용 판정을 거치지 않는다. 행을 잠근다. */
+	public Project getPmProjectForDeletion(final Long userId, final Long projectId) {
+		final Project project = projectRepository.findByIdForUpdate(projectId)
+			.orElseThrow(() -> new CustomException(ErrorCode.PROJECT_NOT_FOUND));
+		return requirePm(userId, requireVisible(userId, project));
+	}
+
 	/** PM 중 한 명만 다룰 수 있는 프로젝트(멤버 초대·역할 변경·제외). */
 	public Project getManagedProject(final Long userId, final Long projectId) {
-		return requirePm(userId, getVisibleProject(userId, projectId));
+		return requireWritable(requirePm(userId, getVisibleProject(userId, projectId)));
 	}
 
 	/**
@@ -57,7 +64,15 @@ public class ProjectAccessPolicy {
 	public Project getManagedProjectForUpdate(final Long userId, final Long projectId) {
 		final Project project = projectRepository.findByIdForUpdate(projectId)
 			.orElseThrow(() -> new CustomException(ErrorCode.PROJECT_NOT_FOUND));
-		return requirePm(userId, requireVisible(userId, project));
+		return requireWritable(requirePm(userId, requireVisible(userId, project)));
+	}
+
+	/** All PM-managed writes are denied while a project is archived; restore has its own explicit path. */
+	public Project requireWritable(final Project project) {
+		if (project.getArchivedAt() != null) {
+			throw new CustomException(ErrorCode.PROJECT_ARCHIVED_READ_ONLY);
+		}
+		return project;
 	}
 
 	public boolean isPm(final Long userId, final Long projectId) {
@@ -65,7 +80,7 @@ public class ProjectAccessPolicy {
 	}
 
 	private Project requireVisible(final Long viewerId, final Project project) {
-		if (!canView(getViewer(viewerId), project)) {
+		if (project.getDeletedAt() != null || !canView(getViewer(viewerId), project)) {
 			throw new CustomException(ErrorCode.PROJECT_NOT_FOUND);
 		}
 		return project;

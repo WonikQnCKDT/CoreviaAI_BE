@@ -22,12 +22,13 @@ class ProjectTypeRulesTest {
 	}
 
 	@Test
-	@DisplayName("기능 모듈: 산출물·게이트는 단계가 있을 때만, Git 연동은 선택할 수 없다")
+	@DisplayName("기능 모듈: 산출물·게이트는 단계가 있을 때만, 캘린더는 선택 가능하고 Git 연동은 선택할 수 없다")
 	void featureSelectable() {
 		assertThat(ProjectFeature.DELIVERABLE.selectableFor(true)).isTrue();
 		assertThat(ProjectFeature.DELIVERABLE.selectableFor(false)).isFalse();
 		assertThat(ProjectFeature.GIT.selectableFor(true)).isFalse();
-		assertThat(ProjectFeature.CALENDAR.selectableFor(true)).isFalse();
+		assertThat(ProjectFeature.CALENDAR.selectableFor(true)).isTrue();
+		assertThat(ProjectFeature.CALENDAR.selectableFor(false)).isTrue();
 		assertThat(ProjectFeature.NOTE.selectableFor(false)).isTrue();
 		assertThat(ProjectFeature.KANBAN.selectableFor(false)).isTrue();
 	}

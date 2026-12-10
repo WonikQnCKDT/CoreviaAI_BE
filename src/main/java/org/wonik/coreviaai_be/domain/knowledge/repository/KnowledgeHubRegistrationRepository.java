@@ -15,6 +15,8 @@ public interface KnowledgeHubRegistrationRepository extends JpaRepository<Knowle
 
 	Optional<KnowledgeHubRegistration> findByNoteId(Long noteId);
 
+	Optional<KnowledgeHubRegistration> findByNoteIdAndStatus(Long noteId, KnowledgeRegistrationStatus status);
+
 	List<KnowledgeHubRegistration> findAllByOrderByIdDesc();
 
 	List<KnowledgeHubRegistration> findAllByStatusOrderByIdDesc(KnowledgeRegistrationStatus status);

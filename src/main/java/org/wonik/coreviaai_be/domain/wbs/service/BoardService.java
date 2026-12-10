@@ -14,6 +14,7 @@ import org.wonik.coreviaai_be.domain.notification.entity.NotificationType;
 import org.wonik.coreviaai_be.domain.notification.service.NotificationService;
 import org.wonik.coreviaai_be.domain.notification.service.command.PublishNotification;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectPhaseRepository;
+import org.wonik.coreviaai_be.domain.project.service.ProjectActivityRecorder;
 import org.wonik.coreviaai_be.domain.wbs.entity.BoardColumn;
 import org.wonik.coreviaai_be.domain.wbs.entity.BoardLayout;
 import org.wonik.coreviaai_be.domain.wbs.entity.TaskSnapshot;
@@ -56,6 +57,7 @@ public class BoardService {
 	private final UserNameReader userNameReader;
 	private final Clock clock;
 	private final NotificationService notificationService;
+	private final ProjectActivityRecorder activityRecorder;
 
 	/**
 	 * 컬럼(표시 순서)과 컬럼별 카드. assigneeUserId를 주면 그 담당자의 카드만 보이고, 컬럼 카드 수·WIP 초과는 필터와 관계없이 전체 기준이다.
@@ -134,6 +136,7 @@ public class BoardService {
 				taskRepository.flush();
 				historyRecorder.changed(actor.userId(), parentBefore, TaskSnapshot.of(parent));
 			}
+			activityRecorder.record(projectId);
 		}
 
 		final String parentTaskName = task.getParentTaskId() == null ? null

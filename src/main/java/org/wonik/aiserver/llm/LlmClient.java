@@ -1,5 +1,7 @@
 package org.wonik.aiserver.llm;
 
+import java.util.Map;
+
 /**
  * LLM에 지시문을 보내고 답을 받는 약속.
  * 기능(WBS, 업무일지 등)은 이 약속만 알고, 실제 통신 방식은 모른다.
@@ -23,5 +25,13 @@ public interface LlmClient {
 	 */
 	default String chat(AiFeature feature, String systemPrompt, String userPrompt) {
 		return chat(systemPrompt, userPrompt);
+	}
+
+	/**
+	 * JSON 스키마를 함께 보낸다. 기본 구현은 스키마를 무시하고 {@link #chat(AiFeature, String, String)}만 호출한다.
+	 * 스키마가 없을 때의 요청 본문은 바꾸지 않는다.
+	 */
+	default String chat(AiFeature feature, String systemPrompt, String userPrompt, Map<String, Object> jsonSchema) {
+		return chat(feature, systemPrompt, userPrompt);
 	}
 }

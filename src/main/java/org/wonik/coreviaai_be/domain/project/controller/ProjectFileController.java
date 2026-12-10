@@ -9,13 +9,18 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import org.wonik.coreviaai_be.domain.project.dto.request.CreateFileFolderRequest;
+import org.wonik.coreviaai_be.domain.project.dto.request.MoveProjectFileRequest;
+import org.wonik.coreviaai_be.domain.project.dto.response.FileFolderResponse;
 import org.wonik.coreviaai_be.domain.project.dto.response.ProjectFileResponse;
 import org.wonik.coreviaai_be.domain.project.service.ProjectFileService;
 import org.wonik.global.audit.AuditActor;
@@ -23,6 +28,7 @@ import org.wonik.global.common.pagination.CursorPage;
 import org.wonik.global.common.pagination.CursorPageRequest;
 import org.wonik.global.common.response.ApiResponse;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Positive;
@@ -72,6 +78,33 @@ public class ProjectFileController {
 				ContentDisposition.attachment().filename(file.originalName(), StandardCharsets.UTF_8).build().toString())
 			.header("X-Content-Type-Options", "nosniff")
 			.body(new InputStreamResource(file.content()));
+	}
+
+	@GetMapping("/folders")
+	public ApiResponse<java.util.List<FileFolderResponse>> folders(
+		final AuditActor actor,
+		@PathVariable @Positive final Long projectId
+	) {
+		return ApiResponse.success(fileService.findFolders(actor.userId(), projectId));
+	}
+
+	@PostMapping("/folders")
+	public ApiResponse<FileFolderResponse> createFolder(
+		final AuditActor actor,
+		@PathVariable @Positive final Long projectId,
+		@Valid @RequestBody final CreateFileFolderRequest request
+	) {
+		return ApiResponse.success(fileService.createFolder(actor, projectId, request));
+	}
+
+	@PatchMapping("/{fileId}/folder")
+	public ApiResponse<ProjectFileResponse> move(
+		final AuditActor actor,
+		@PathVariable @Positive final Long projectId,
+		@PathVariable @Positive final Long fileId,
+		@RequestBody final MoveProjectFileRequest request
+	) {
+		return ApiResponse.success(fileService.move(actor, projectId, fileId, request.folderId()));
 	}
 
 	@DeleteMapping("/{fileId}")

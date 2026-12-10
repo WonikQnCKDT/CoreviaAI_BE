@@ -27,6 +27,7 @@ import org.wonik.coreviaai_be.domain.wbs.service.command.DraftTeamMember;
 import org.wonik.coreviaai_be.domain.wbs.service.command.GenerateWbsDraftCommand;
 import org.wonik.coreviaai_be.domain.wbs.service.command.WbsDraftContext;
 import org.wonik.coreviaai_be.domain.wbs.service.result.WbsDraftProposal;
+import org.wonik.coreviaai_be.domain.wbs.service.result.ProposedTask;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
 
@@ -94,6 +95,26 @@ class WbsDraftAiClientTest {
 			.satisfies(milestone -> assertThat(milestone.relatedTaskIds()).containsExactly("T-001"));
 		assertThat(proposal.feasibility().status()).isEqualTo("FEASIBLE");
 		assertThat(proposal.warnings()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("단계가 없는 프로젝트의 AI 작업은 단계 미지정 제안으로 변환한다")
+	void unphasedProposal() {
+		final AiWbsDraftTask task = new AiWbsDraftTask("T-001", "요구사항 정리", null, BigDecimal.ONE, null, null,
+			LocalDate.parse("2026-12-01"), LocalDate.parse("2026-12-05"), List.of(), List.of(), "이유");
+		final WbsDraftAiClient client = new WbsDraftAiClient(request -> new AiWbsDraftResult(1L,
+			List.of(new AiWbsDraftStage(null, List.of(task))), List.of(), null, null, null, null, null));
+
+		final WbsDraftContext context = new WbsDraftContext(1L, "구매 시스템", null, null, Methodology.NONE,
+			List.of(), List.of(), List.of(), new GenerateWbsDraftCommand(null, "발주 등록", List.of(), null));
+
+		final WbsDraftProposal proposal = client.generate(context);
+
+		assertThat(proposal.stages()).singleElement().satisfies(stage -> {
+			assertThat(stage.phaseId()).isNull();
+			assertThat(stage.phaseName()).isNull();
+			assertThat(stage.tasks()).singleElement().extracting(ProposedTask::name).isEqualTo("요구사항 정리");
+		});
 	}
 
 	@Test

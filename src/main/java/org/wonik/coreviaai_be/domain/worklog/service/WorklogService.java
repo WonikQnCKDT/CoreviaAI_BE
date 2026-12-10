@@ -9,6 +9,7 @@ import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectFeatureAssignmentRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberRepository;
+import org.wonik.coreviaai_be.domain.project.service.ProjectActivityRecorder;
 import org.wonik.coreviaai_be.domain.worklog.entity.Worklog;
 import org.wonik.coreviaai_be.domain.worklog.repository.WorklogRepository;
 import org.wonik.coreviaai_be.domain.worklog.service.result.WorklogResult;
@@ -32,6 +33,7 @@ public class WorklogService {
 	private final ProjectAccessPolicy projectAccess;
 	private final ProjectMemberRepository memberRepository;
 	private final ProjectFeatureAssignmentRepository featureRepository;
+	private final ProjectActivityRecorder activityRecorder;
 
 	public List<WorklogResult> findRange(final Long userId, final LocalDate from, final LocalDate to) {
 		QueryRangePolicy.requireDateRange(from, to);
@@ -62,6 +64,7 @@ public class WorklogService {
 		}
 		if (projectId != null) {
 			requireProjectNoteWriter(userId, projectId);
+			activityRecorder.record(projectId);
 		}
 		final Worklog log = repository.findByUserIdAndLogDate(userId, logDate)
 			.map(existing -> {
