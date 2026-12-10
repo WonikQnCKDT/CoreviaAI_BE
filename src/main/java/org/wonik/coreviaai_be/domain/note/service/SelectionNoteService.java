@@ -88,24 +88,33 @@ public class SelectionNoteService {
 	}
 
 	private KnowledgeSource knowledgeSource(final Long userId, final SaveSelectionRequest request) {
-		if (request.sourceVersionId() != null) {
-			final KnowledgeHubRegistration registration = registrationRepository
-				.findByNoteIdAndStatus(request.sourceId(), KnowledgeRegistrationStatus.APPROVED)
-				.filter(item -> request.sourceVersionId().equals(item.getApprovedVersionId()))
-				.orElseThrow(() -> new CustomException(ErrorCode.NOTE_NOT_FOUND));
-			final NoteVersion version = noteVersionRepository.findById(request.sourceVersionId())
-				.filter(item -> item.getNoteId().equals(registration.getNoteId()))
-				.orElseThrow(() -> new CustomException(ErrorCode.NOTE_NOT_FOUND));
-			return new KnowledgeSource(version.getTitle(), version.getContent(), version.getId(), version.getVersionNo());
-		}
 		final Note source = noteRepository.findById(request.sourceId())
-			.filter(item -> item.getOwnerType() == NoteOwnerType.COMPANY)
 			.orElseThrow(() -> new CustomException(ErrorCode.NOTE_NOT_FOUND));
-		requireReadableNote(userId, source.getId());
-		return new KnowledgeSource(source.getTitle(), source.getContent(), null, null);
+		if (source.getOwnerType() == NoteOwnerType.COMPANY) {
+			requireReadableNote(userId, source.getId());
+			final NoteVersion latest = noteVersionRepository.findTopByNoteIdOrderByVersionNoDesc(source.getId())
+				.orElse(null);
+			if (request.sourceVersionId() != null && (latest == null || !request.sourceVersionId().equals(latest.getId()))) {
+				throw new CustomException(ErrorCode.NOTE_NOT_FOUND);
+			}
+			return latest == null ? new KnowledgeSource(source.getTitle(), source.getContent(), null, null)
+				: KnowledgeSource.from(latest);
+		}
+		final KnowledgeHubRegistration registration = registrationRepository
+			.findByNoteIdAndStatus(source.getId(), KnowledgeRegistrationStatus.APPROVED)
+			.filter(item -> item.getApprovedVersionId() != null && item.getApprovedVersionId().equals(request.sourceVersionId()))
+			.orElseThrow(() -> new CustomException(ErrorCode.NOTE_NOT_FOUND));
+		return noteVersionRepository.findById(registration.getApprovedVersionId())
+			.filter(item -> item.getNoteId().equals(source.getId()))
+			.map(KnowledgeSource::from)
+			.orElseThrow(() -> new CustomException(ErrorCode.NOTE_NOT_FOUND));
 	}
 
-	private record KnowledgeSource(String title, String content, Long versionId, Integer versionNo) { }
+	private record KnowledgeSource(String title, String content, Long versionId, Integer versionNo) {
+		private static KnowledgeSource from(final NoteVersion version) {
+			return new KnowledgeSource(version.getTitle(), version.getContent(), version.getId(), version.getVersionNo());
+		}
+	}
 
 	private String requireVisible(final Long userId, final SaveSelectionRequest request) {
 		final NoteLinkTargetType type = request.sourceType();

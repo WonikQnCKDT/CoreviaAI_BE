@@ -19,11 +19,13 @@ public class KnowledgeHubAdminPolicy {
 	private final UserAdditionalRoleRepository additionalRoleRepository;
 
 	public void requireKnowledgeHubAdmin(final Long userId) {
-		final User user = userRepository.findById(userId)
-			.orElseThrow(() -> new CustomException(ErrorCode.KNOWLEDGE_HUB_ADMIN_REQUIRED));
-		if (!user.isActive()
-			|| !additionalRoleRepository.existsByUserIdAndRole(userId, AdditionalRole.KNOWLEDGE_HUB_ADMIN)) {
+		if (!isKnowledgeHubAdmin(userId)) {
 			throw new CustomException(ErrorCode.KNOWLEDGE_HUB_ADMIN_REQUIRED);
 		}
+	}
+
+	public boolean isKnowledgeHubAdmin(final Long userId) {
+		return userRepository.findById(userId).filter(User::isActive).isPresent()
+			&& additionalRoleRepository.existsByUserIdAndRole(userId, AdditionalRole.KNOWLEDGE_HUB_ADMIN);
 	}
 }
