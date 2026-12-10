@@ -17,11 +17,11 @@ import org.springframework.web.bind.annotation.RestController;
 import org.wonik.coreviaai_be.domain.knowledge.dto.request.CompanyNoteRequest;
 import org.wonik.coreviaai_be.domain.knowledge.dto.request.RejectKnowledgeRegistrationRequest;
 import org.wonik.coreviaai_be.domain.knowledge.dto.response.KnowledgeHubRegistrationResponse;
+import org.wonik.coreviaai_be.domain.knowledge.dto.response.CompanyNoteResponse;
 import org.wonik.coreviaai_be.domain.knowledge.dto.response.KnowledgeHubReviewNoteResponse;
 import org.wonik.coreviaai_be.domain.knowledge.entity.type.KnowledgeRegistrationStatus;
 import org.wonik.coreviaai_be.domain.knowledge.service.KnowledgeHubCompanyNoteService;
 import org.wonik.coreviaai_be.domain.knowledge.service.KnowledgeHubRegistrationService;
-import org.wonik.coreviaai_be.domain.note.dto.response.NoteResponse;
 import org.wonik.global.common.response.ApiResponse;
 import org.wonik.global.jwt.LoginUser;
 
@@ -80,23 +80,25 @@ public class KnowledgeHubController {
 	}
 
 	@GetMapping("/company-notes")
-	public ApiResponse<List<NoteResponse>> listCompanyNotes(@AuthenticationPrincipal final LoginUser viewer) {
-		return ApiResponse.success(companyNoteService.list().stream().map(NoteResponse::from).toList());
+	public ApiResponse<List<CompanyNoteResponse>> listCompanyNotes(@AuthenticationPrincipal final LoginUser viewer) {
+		final boolean readOnly = companyNoteService.isReadOnlyFor(viewer.userId());
+		return ApiResponse.success(companyNoteService.list().stream()
+			.map(note -> CompanyNoteResponse.from(note, readOnly)).toList());
 	}
 
 	@PostMapping("/company-notes")
 	@ResponseStatus(HttpStatus.CREATED)
-	public ApiResponse<NoteResponse> createCompanyNote(@AuthenticationPrincipal final LoginUser admin,
+	public ApiResponse<CompanyNoteResponse> createCompanyNote(@AuthenticationPrincipal final LoginUser admin,
 		@Valid @RequestBody final CompanyNoteRequest request) {
-		return ApiResponse.success(NoteResponse.from(
-			companyNoteService.create(admin.userId(), request.title(), request.content())));
+		return ApiResponse.success(CompanyNoteResponse.from(
+			companyNoteService.create(admin.userId(), request.title(), request.content()), false));
 	}
 
 	@PatchMapping("/company-notes/{noteId}")
-	public ApiResponse<NoteResponse> updateCompanyNote(@AuthenticationPrincipal final LoginUser admin,
+	public ApiResponse<CompanyNoteResponse> updateCompanyNote(@AuthenticationPrincipal final LoginUser admin,
 		@PathVariable @Positive final Long noteId, @Valid @RequestBody final CompanyNoteRequest request) {
-		return ApiResponse.success(NoteResponse.from(
-			companyNoteService.update(admin.userId(), noteId, request.title(), request.content())));
+		return ApiResponse.success(CompanyNoteResponse.from(
+			companyNoteService.update(admin.userId(), noteId, request.title(), request.content()), false));
 	}
 
 	@DeleteMapping("/company-notes/{noteId}")

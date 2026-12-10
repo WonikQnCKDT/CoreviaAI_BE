@@ -76,17 +76,32 @@ class SelectionNoteApiIntegrationTest extends ProjectApiTestSupport {
 	@Test
 	void copiesReadableCompanyDocumentsAsEditableNotesWithSourceSnapshot() throws Exception {
 		final long sourceId = noteRepository.save(Note.company(creator.getId(), "보안 가이드", "# 접근 권한\n\n내용을 확인합니다.")).getId();
+		final NoteVersion initial = noteVersionRepository.save(
+			NoteVersion.of(sourceId, 1, "보안 가이드", "# 접근 권한\n\n내용을 확인합니다."));
 		final Cookie user = loginAs(developer);
 		final JsonNode saved = created(postJson("/api/me/notes/selections", user, body(
 			"sourceType", "KNOWLEDGE", "sourceId", sourceId, "wholeDocument", true,
-			"selectedText", null, "folderId", null)));
+			"sourceVersionId", initial.getId(), "selectedText", null, "folderId", null)));
 		final long noteId = saved.get("noteId").asLong();
 		assertThat(jdbcTemplate.queryForObject("select content from notes where id = ?", String.class, noteId))
 			.isEqualTo("# 접근 권한\n\n내용을 확인합니다.");
 		assertThat(jdbcTemplate.queryForObject("select source_title from note_links where note_id = ?", String.class, noteId))
 			.isEqualTo("보안 가이드");
 		assertThat(jdbcTemplate.queryForObject("select source_version_id from note_links where note_id = ?", Long.class, noteId))
-			.isNull();
+			.isEqualTo(initial.getId());
+
+		noteVersionRepository.save(NoteVersion.of(sourceId, 2, "개정 보안 가이드", "# 새 접근 권한"));
+		expectError(postJson("/api/me/notes/selections", user, body(
+			"sourceType", "KNOWLEDGE", "sourceId", sourceId, "sourceVersionId", initial.getId(), "wholeDocument", true)),
+			ErrorCode.NOTE_NOT_FOUND);
+		assertThat(jdbcTemplate.queryForObject("select source_version_no from note_links where note_id = ?", Integer.class, noteId))
+			.isEqualTo(1);
+		final long newCopyId = created(postJson("/api/me/notes/selections", user, body(
+			"sourceType", "KNOWLEDGE", "sourceId", sourceId, "wholeDocument", true))).get("noteId").asLong();
+		assertThat(jdbcTemplate.queryForObject("select content from notes where id = ?", String.class, newCopyId))
+			.isEqualTo("# 새 접근 권한");
+		assertThat(jdbcTemplate.queryForObject("select source_version_no from note_links where note_id = ?", Integer.class, newCopyId))
+			.isEqualTo(2);
 
 		expectError(postJson("/api/me/notes/selections", user, body(
 			"sourceType", "KNOWLEDGE", "sourceId", Long.MAX_VALUE, "wholeDocument", true,

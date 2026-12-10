@@ -156,15 +156,28 @@ class KnowledgeHubRegistrationApiIntegrationTest extends ProjectApiTestSupport {
 		final JsonNode created = createdResponse(postJson(COMPANY_NOTES, adminCookie(),
 			body("title", "전사 공지", "content", "본문")));
 		final long companyNoteId = created.get("id").asLong();
+		assertThat(created.get("versionNo").asInt()).isEqualTo(1);
+		assertThat(created.get("readOnly").asBoolean()).isFalse();
+		final JsonNode updated = readResponse(patchJson(adminCookie(), body("content", "# 개정"),
+			COMPANY_NOTES + "/{id}", companyNoteId));
+		assertThat(updated.get("versionNo").asInt()).isEqualTo(2);
+		assertThat(updated.get("versionId").asLong()).isNotEqualTo(created.get("versionId").asLong());
 
 		final JsonNode listed = readResponse(getAs(loginAs(developer), COMPANY_NOTES));
 		boolean visible = false;
 		for (final JsonNode item : listed) {
-			visible |= item.get("id").asLong() == companyNoteId;
+			if (item.get("id").asLong() == companyNoteId) {
+				assertThat(item.get("versionId").asLong()).isEqualTo(updated.get("versionId").asLong());
+				assertThat(item.get("content").asString()).isEqualTo("# 개정");
+				assertThat(item.get("readOnly").asBoolean()).isTrue();
+				visible = true;
+			}
 		}
 		assertThat(visible).isTrue();
 
 		expectError(postJson(COMPANY_NOTES, loginAs(developer), body("title", "x", "content", "x")),
+			ErrorCode.KNOWLEDGE_HUB_ADMIN_REQUIRED);
+		expectError(patchJson(loginAs(developer), body("content", "x"), COMPANY_NOTES + "/{id}", companyNoteId),
 			ErrorCode.KNOWLEDGE_HUB_ADMIN_REQUIRED);
 
 		final JsonNode personal = readResponse(getAs(adminCookie(), NOTES));
