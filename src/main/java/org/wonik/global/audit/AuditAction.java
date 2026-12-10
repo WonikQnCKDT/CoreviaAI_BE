@@ -101,6 +101,7 @@ public enum AuditAction {
 	PROJECT_RESTORED,
 	PROJECT_DELETE_WARNING_SENT,
 	PROJECT_DELETED,
+	PROJECT_SOFT_DELETED,
 	/** 전사 운영 임계값·비활동 기준 변경(FR-ADM-03). */
 	OPERATIONAL_RISK_SETTINGS_CHANGED,
 	/** 산출물 등록(FR-DOC-05). 설명 본문은 남기지 않는다. */

@@ -24,6 +24,7 @@ import org.wonik.coreviaai_be.domain.project.dto.response.ProjectPhaseResponse;
 import org.wonik.coreviaai_be.domain.project.dto.response.ProjectSummaryResponse;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectStatus;
 import org.wonik.coreviaai_be.domain.project.service.ProjectCreationService;
+import org.wonik.coreviaai_be.domain.project.service.ProjectDeletionService;
 import org.wonik.coreviaai_be.domain.project.service.ProjectPhaseService;
 import org.wonik.coreviaai_be.domain.project.service.ProjectQueryService;
 import org.wonik.coreviaai_be.domain.project.service.ProjectTemplateService;
@@ -55,6 +56,7 @@ public class ProjectController {
 	private final ProjectQueryService projectQueryService;
 	private final ProjectPhaseService projectPhaseService;
 	private final ProjectTemplateService projectTemplateService;
+	private final ProjectDeletionService projectDeletionService;
 	private final OperationalRiskSettingsProvider operationalRiskSettings;
 
 	@GetMapping
@@ -73,6 +75,16 @@ public class ProjectController {
 			projectQueryService.findPage(loginUser.userId(), page, status, departmentId, pmUserId, archived)
 				.map(ProjectSummaryResponse::from)
 		);
+	}
+
+	/** PM이 프로젝트를 삭제한다(FR-PRJ-18, 소프트 삭제). 완료되지 않은 업무가 있으면 409. */
+	@DeleteMapping("/{projectId}")
+	public ApiResponse<Void> delete(
+		@AuthenticationPrincipal final LoginUser loginUser,
+		@PathVariable @Positive final Long projectId
+	) {
+		projectDeletionService.delete(loginUser.userId(), projectId);
+		return ApiResponse.success(null);
 	}
 
 	@GetMapping("/{projectId}")
