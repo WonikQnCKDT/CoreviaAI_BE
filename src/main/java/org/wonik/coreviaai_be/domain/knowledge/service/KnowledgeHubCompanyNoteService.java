@@ -10,6 +10,7 @@ import org.wonik.coreviaai_be.domain.note.entity.NoteVersion;
 import org.wonik.coreviaai_be.domain.note.entity.type.NoteOwnerType;
 import org.wonik.coreviaai_be.domain.note.repository.NoteRepository;
 import org.wonik.coreviaai_be.domain.note.repository.NoteVersionRepository;
+import org.wonik.coreviaai_be.domain.note.service.result.VersionedNote;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
 
@@ -30,21 +31,26 @@ public class KnowledgeHubCompanyNoteService {
 	private final KnowledgeHubAdminPolicy adminPolicy;
 
 	@Transactional(readOnly = true)
-	public List<Note> list() {
-		return noteRepository.findAllByOwnerTypeOrderByIdDesc(NoteOwnerType.COMPANY);
+	public List<VersionedNote> list() {
+		return noteRepository.findPublishedNotes(NoteOwnerType.COMPANY);
+	}
+
+	@Transactional(readOnly = true)
+	public boolean isReadOnlyFor(final Long userId) {
+		return !adminPolicy.isKnowledgeHubAdmin(userId);
 	}
 
 	@Transactional
-	public Note create(final Long adminId, final String title, final String content) {
+	public VersionedNote create(final Long adminId, final String title, final String content) {
 		adminPolicy.requireKnowledgeHubAdmin(adminId);
 		final String normalizedTitle = normalizeTitle(title);
 		final Note note = noteRepository.save(Note.company(adminId, normalizedTitle, content));
-		noteVersionRepository.save(NoteVersion.of(note.getId(), 1, normalizedTitle, content));
-		return note;
+		final NoteVersion version = noteVersionRepository.save(NoteVersion.of(note.getId(), 1, normalizedTitle, content));
+		return VersionedNote.of(note, version);
 	}
 
 	@Transactional
-	public Note update(final Long adminId, final Long noteId, final String title, final String content) {
+	public VersionedNote update(final Long adminId, final Long noteId, final String title, final String content) {
 		adminPolicy.requireKnowledgeHubAdmin(adminId);
 		final Note note = findCompanyNote(noteId);
 		if (title != null) {
@@ -53,9 +59,9 @@ public class KnowledgeHubCompanyNoteService {
 		if (content != null) {
 			note.changeContent(content);
 		}
-		noteVersionRepository.save(NoteVersion.of(note.getId(), nextVersionNo(note.getId()), note.getTitle(),
-			note.getContent()));
-		return note;
+		final NoteVersion version = noteVersionRepository.save(
+			NoteVersion.of(note.getId(), nextVersionNo(note.getId()), note.getTitle(), note.getContent()));
+		return VersionedNote.of(note, version);
 	}
 
 	@Transactional
@@ -67,8 +73,7 @@ public class KnowledgeHubCompanyNoteService {
 	}
 
 	private Note findCompanyNote(final Long noteId) {
-		return noteRepository.findById(noteId)
-			.filter(note -> !note.isPersonal())
+		return noteRepository.findByIdAndOwnerTypeForUpdate(noteId, NoteOwnerType.COMPANY)
 			.orElseThrow(() -> new CustomException(ErrorCode.KNOWLEDGE_COMPANY_NOTE_NOT_FOUND));
 	}
 
