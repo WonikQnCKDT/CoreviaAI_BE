@@ -5,17 +5,32 @@ import java.util.Optional;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.wonik.coreviaai_be.domain.note.entity.Note;
 import org.wonik.coreviaai_be.domain.note.entity.type.NoteOwnerType;
 import org.wonik.coreviaai_be.domain.note.entity.type.NoteTag;
+import org.wonik.coreviaai_be.domain.note.service.result.VersionedNote;
+
+import jakarta.persistence.LockModeType;
 
 public interface NoteRepository extends JpaRepository<Note, Long> {
 
 	Optional<Note> findByIdAndUserId(Long id, Long userId);
 
-	List<Note> findAllByOwnerTypeOrderByIdDesc(NoteOwnerType ownerType);
+	@Query("""
+		select new org.wonik.coreviaai_be.domain.note.service.result.VersionedNote(n, v.id, v.versionNo)
+		from Note n left join NoteVersion v on v.noteId = n.id and v.versionNo = (
+			select max(previous.versionNo) from NoteVersion previous where previous.noteId = n.id
+		)
+		where n.ownerType = :ownerType order by n.id desc
+		""")
+	List<VersionedNote> findPublishedNotes(@Param("ownerType") NoteOwnerType ownerType);
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select n from Note n where n.id = :id and n.ownerType = :ownerType")
+	Optional<Note> findByIdAndOwnerTypeForUpdate(@Param("id") Long id, @Param("ownerType") NoteOwnerType ownerType);
 
 	long countByUserIdAndFolderId(Long userId, Long folderId);
 	@Query("""
