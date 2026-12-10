@@ -6,11 +6,15 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.wonik.coreviaai_be.domain.meeting.repository.MeetingRepository;
+import org.wonik.coreviaai_be.domain.knowledge.entity.KnowledgeHubRegistration;
+import org.wonik.coreviaai_be.domain.knowledge.entity.type.KnowledgeRegistrationStatus;
+import org.wonik.coreviaai_be.domain.knowledge.repository.KnowledgeHubRegistrationRepository;
 import org.wonik.coreviaai_be.domain.note.dto.request.SaveSelectionRequest;
 import org.wonik.coreviaai_be.domain.note.dto.response.SavedSelectionResponse;
 import org.wonik.coreviaai_be.domain.note.entity.Note;
 import org.wonik.coreviaai_be.domain.note.entity.NoteFolder;
 import org.wonik.coreviaai_be.domain.note.entity.NoteLink;
+import org.wonik.coreviaai_be.domain.note.entity.NoteVersion;
 import org.wonik.coreviaai_be.domain.note.entity.type.NoteLinkTargetType;
 import org.wonik.coreviaai_be.domain.note.entity.type.NoteOwnerType;
 import org.wonik.coreviaai_be.domain.note.entity.type.NoteShareType;
@@ -18,6 +22,7 @@ import org.wonik.coreviaai_be.domain.note.policy.SelectionText;
 import org.wonik.coreviaai_be.domain.note.repository.NoteFolderRepository;
 import org.wonik.coreviaai_be.domain.note.repository.NoteLinkRepository;
 import org.wonik.coreviaai_be.domain.note.repository.NoteRepository;
+import org.wonik.coreviaai_be.domain.note.repository.NoteVersionRepository;
 import org.wonik.coreviaai_be.domain.note.repository.NoteShareRepository;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
@@ -45,6 +50,8 @@ public class SelectionNoteService {
 	private final WbsTaskRepository taskRepository;
 	private final MeetingRepository meetingRepository;
 	private final NoteRepository noteRepository;
+	private final NoteVersionRepository noteVersionRepository;
+	private final KnowledgeHubRegistrationRepository registrationRepository;
 	private final NoteFolderRepository folderRepository;
 	private final NoteLinkRepository linkRepository;
 	private final NoteShareRepository shareRepository;
@@ -53,6 +60,12 @@ public class SelectionNoteService {
 
 	@Transactional
 	public SavedSelectionResponse save(final Long userId, final SaveSelectionRequest request) {
+		if (request.sourceType() == NoteLinkTargetType.KNOWLEDGE) {
+			return saveKnowledge(userId, request);
+		}
+		if (Boolean.TRUE.equals(request.wholeDocument())) {
+			throw new CustomException(ErrorCode.INVALID_SELECTION);
+		}
 		final String text = SelectionText.normalize(request.selectedText());
 		final String path = requireVisible(userId, request);
 		final NoteFolder folder = folder(userId, request.folderId());
@@ -61,6 +74,38 @@ public class SelectionNoteService {
 		linkRepository.save(NoteLink.of(note.getId(), request.sourceType(), request.sourceId(), clock.instant()));
 		return new SavedSelectionResponse(note.getId(), folder.getId());
 	}
+
+	private SavedSelectionResponse saveKnowledge(final Long userId, final SaveSelectionRequest request) {
+		final KnowledgeSource source = knowledgeSource(userId, request);
+		final String content = Boolean.TRUE.equals(request.wholeDocument())
+			? SelectionText.document(source.content())
+			: SelectionText.normalize(request.selectedText());
+		final NoteFolder folder = folder(userId, request.folderId());
+		final Note note = noteRepository.save(Note.of(userId, folder.getId(), SelectionText.titleOf(content), content));
+		linkRepository.save(NoteLink.knowledgeSource(note.getId(), request.sourceId(), source.title(),
+			source.versionId(), source.versionNo(), clock.instant()));
+		return new SavedSelectionResponse(note.getId(), folder.getId());
+	}
+
+	private KnowledgeSource knowledgeSource(final Long userId, final SaveSelectionRequest request) {
+		if (request.sourceVersionId() != null) {
+			final KnowledgeHubRegistration registration = registrationRepository
+				.findByNoteIdAndStatus(request.sourceId(), KnowledgeRegistrationStatus.APPROVED)
+				.filter(item -> request.sourceVersionId().equals(item.getApprovedVersionId()))
+				.orElseThrow(() -> new CustomException(ErrorCode.NOTE_NOT_FOUND));
+			final NoteVersion version = noteVersionRepository.findById(request.sourceVersionId())
+				.filter(item -> item.getNoteId().equals(registration.getNoteId()))
+				.orElseThrow(() -> new CustomException(ErrorCode.NOTE_NOT_FOUND));
+			return new KnowledgeSource(version.getTitle(), version.getContent(), version.getId(), version.getVersionNo());
+		}
+		final Note source = noteRepository.findById(request.sourceId())
+			.filter(item -> item.getOwnerType() == NoteOwnerType.COMPANY)
+			.orElseThrow(() -> new CustomException(ErrorCode.NOTE_NOT_FOUND));
+		requireReadableNote(userId, source.getId());
+		return new KnowledgeSource(source.getTitle(), source.getContent(), null, null);
+	}
+
+	private record KnowledgeSource(String title, String content, Long versionId, Integer versionNo) { }
 
 	private String requireVisible(final Long userId, final SaveSelectionRequest request) {
 		final NoteLinkTargetType type = request.sourceType();
@@ -97,8 +142,7 @@ public class SelectionNoteService {
 				yield "/projects/" + projectId + "/posts/" + request.sourceId();
 			}
 			case KNOWLEDGE -> {
-				requireReadableNote(userId, request.sourceId());
-				yield "/knowledge/notes/" + request.sourceId();
+				throw new CustomException(ErrorCode.INVALID_SELECTION);
 			}
 			default -> throw new CustomException(ErrorCode.INVALID_SELECTION);
 		};

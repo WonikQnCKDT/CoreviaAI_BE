@@ -276,6 +276,9 @@ public class NoteService {
 
 	/** 대상이 없거나 볼 수 없으면 같은 404로 응답해 존재 여부를 드러내지 않는다. */
 	private void requireLinkableTarget(final Long userId, final NoteLinkTargetType targetType, final Long targetId) {
+		if (targetType == NoteLinkTargetType.KNOWLEDGE) {
+			throw new CustomException(ErrorCode.NOTE_LINK_TARGET_NOT_FOUND);
+		}
 		if (targetType == NoteLinkTargetType.PERSONAL_EVENT) {
 			personalEventRepository.findByIdAndUserId(targetId, userId)
 				.orElseThrow(() -> new CustomException(ErrorCode.NOTE_LINK_TARGET_NOT_FOUND));
