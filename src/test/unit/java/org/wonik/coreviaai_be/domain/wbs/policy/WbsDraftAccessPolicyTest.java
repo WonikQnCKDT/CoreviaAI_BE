@@ -21,7 +21,6 @@ import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectActionGate;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectFeatureAssignmentRepository;
-import org.wonik.coreviaai_be.domain.project.repository.ProjectPhaseRepository;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
 
@@ -37,17 +36,14 @@ class WbsDraftAccessPolicyTest {
 	private ProjectActionGate projectActionGate;
 	@Mock
 	private ProjectFeatureAssignmentRepository featureRepository;
-	@Mock
-	private ProjectPhaseRepository phaseRepository;
 	@InjectMocks
 	private WbsDraftAccessPolicy policy;
 
 	@Test
-	@DisplayName("PM이고 WBS_EDIT 행위 권한이 있으며 단계와 WBS 기능이 있으면 프로젝트를 돌려준다")
+	@DisplayName("PM이고 WBS_EDIT 행위 권한과 WBS 기능이 있으면 단계 없이도 프로젝트를 돌려준다")
 	void allowsPmWhenGateAndRulesPass() {
 		final Project project = mock(Project.class);
 		when(accessPolicy.getManagedProject(PM, PROJECT)).thenReturn(project);
-		when(phaseRepository.countByProjectId(PROJECT)).thenReturn(3L);
 		when(featureRepository.existsByProjectIdAndFeature(PROJECT, ProjectFeature.WBS)).thenReturn(true);
 
 		assertThat(policy.getDraftableProject(PM, PROJECT)).isSameAs(project);
@@ -77,19 +73,5 @@ class WbsDraftAccessPolicyTest {
 			.isInstanceOf(CustomException.class)
 			.extracting(e -> ((CustomException) e).getErrorCode())
 			.isEqualTo(ErrorCode.FEATURE_DISABLED);
-		verify(phaseRepository, never()).countByProjectId(anyLong());
-	}
-
-	@Test
-	@DisplayName("단계가 없으면 PHASES_NOT_AVAILABLE을 돌려준다")
-	void noPhasesIsRejected() {
-		final Project project = mock(Project.class);
-		when(accessPolicy.getManagedProject(PM, PROJECT)).thenReturn(project);
-		when(phaseRepository.countByProjectId(PROJECT)).thenReturn(0L);
-
-		assertThatThrownBy(() -> policy.getDraftableProject(PM, PROJECT))
-			.isInstanceOf(CustomException.class)
-			.extracting(e -> ((CustomException) e).getErrorCode())
-			.isEqualTo(ErrorCode.PHASES_NOT_AVAILABLE);
 	}
 }
