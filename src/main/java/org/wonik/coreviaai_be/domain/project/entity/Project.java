@@ -92,6 +92,9 @@ public class Project extends BaseTimeEntity {
 	@Column(name = "delete_notified_at")
 	private Instant deleteNotifiedAt;
 
+	@Column(name = "deleted_at")
+	private Instant deletedAt;
+
 	@Version
 	@Column(name = "version", nullable = false)
 	private long version;
@@ -171,6 +174,13 @@ public class Project extends BaseTimeEntity {
 		deleteNotifiedAt = null;
 		lastActivityAt = at;
 		inactiveNotifiedAt = null;
+	}
+
+	/** PM이 삭제한 프로젝트 표시(FR-PRJ-18 소프트 삭제). 목록·상세 조회에서 숨긴다. */
+	public void markDeleted(final Instant at) {
+		if (deletedAt == null) {
+			deletedAt = at;
+		}
 	}
 
 	public void markDeleteNotified(final Instant at) {
