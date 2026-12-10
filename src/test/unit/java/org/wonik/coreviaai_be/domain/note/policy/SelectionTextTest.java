@@ -24,4 +24,15 @@ class SelectionTextTest {
 		assertThatThrownBy(() -> SelectionText.normalize("가".repeat(SelectionText.MAX_LENGTH + 1)))
 			.isInstanceOf(CustomException.class);
 	}
+
+	@Test
+	void acceptsDocumentContentUpToTheNoteLimitAndRejectsInvalidContent() {
+		final String document = "문서".repeat(SelectionText.DOCUMENT_MAX_LENGTH / 2);
+		assertThat(SelectionText.document(document)).isEqualTo(document);
+		assertThatThrownBy(() -> SelectionText.document(" "))
+			.isInstanceOfSatisfying(CustomException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_SELECTION));
+		assertThatThrownBy(() -> SelectionText.document(document + "초과"))
+			.isInstanceOf(CustomException.class);
+	}
 }
