@@ -40,19 +40,37 @@ public class NoteLink {
 	@Column(name = "target_id", nullable = false, updatable = false)
 	private Long targetId;
 
+	@Column(name = "source_title", length = 200, updatable = false)
+	private String sourceTitle;
+
+	@Column(name = "source_version_id", updatable = false)
+	private Long sourceVersionId;
+
+	@Column(name = "source_version_no", updatable = false)
+	private Integer sourceVersionNo;
+
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
 	private NoteLink(final Long noteId, final NoteLinkTargetType targetType, final Long targetId,
-		final Instant createdAt) {
+		final String sourceTitle, final Long sourceVersionId, final Integer sourceVersionNo, final Instant createdAt) {
 		this.noteId = noteId;
 		this.targetType = targetType;
 		this.targetId = targetId;
+		this.sourceTitle = sourceTitle;
+		this.sourceVersionId = sourceVersionId;
+		this.sourceVersionNo = sourceVersionNo;
 		this.createdAt = createdAt;
 	}
 
 	public static NoteLink of(final Long noteId, final NoteLinkTargetType targetType, final Long targetId,
 		final Instant createdAt) {
-		return new NoteLink(noteId, targetType, targetId, createdAt);
+		return new NoteLink(noteId, targetType, targetId, null, null, null, createdAt);
+	}
+
+	public static NoteLink knowledgeSource(final Long noteId, final Long sourceId, final String sourceTitle,
+		final Long sourceVersionId, final Integer sourceVersionNo, final Instant createdAt) {
+		return new NoteLink(noteId, NoteLinkTargetType.KNOWLEDGE, sourceId, sourceTitle, sourceVersionId,
+			sourceVersionNo, createdAt);
 	}
 }
