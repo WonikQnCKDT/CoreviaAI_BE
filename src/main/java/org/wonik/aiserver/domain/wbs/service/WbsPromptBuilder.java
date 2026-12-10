@@ -35,7 +35,7 @@ public class WbsPromptBuilder {
 		- userInstruction: PM이 추가로 요청한 내용 (null일 수 있다)
 
 		[작업 순서]
-		1. 요구사항을 existingStages의 단계별 작업으로 나눈다. 작업마다 필요하면 하위작업을 만든다.
+		1. existingStages가 있으면 해당 단계별 작업으로 나누고, 없으면 단계 미지정 작업 한 묶음으로 나눈다. 작업마다 필요하면 하위작업을 만든다.
 		2. 작업마다 예상 공수와 날짜를 정하고, 먼저 끝나야 하는 작업을 dependencies에 적는다.
 		3. 중요한 시점을 마일스톤으로 만든다.
 		4. 일정이 현실적인지 feasibility로 판단하고, 경고·제안·가정·확인 질문을 적는다.
@@ -46,7 +46,7 @@ public class WbsPromptBuilder {
 		아래 구조의 JSON 객체 하나만 출력한다. 설명, 마크다운, 코드블록은 쓰지 않는다.
 		{
 		  "stages": [
-		    { "phaseId": <existingStages의 phaseId>, "tasks": [
+		    { "phaseId": <existingStages의 phaseId 또는 null>, "tasks": [
 		      { "tempId": "T-001", "name": "", "description": "", "estimatedPersonDays": 0.0,
 		        "suggestedAssigneeId": <userId 또는 null>, "suggestedRole": <role 또는 null>,
 		        "startDate": "YYYY-MM-DD", "endDate": "YYYY-MM-DD", "dependencies": ["T-000 형식의 선행 작업 tempId"],
@@ -60,7 +60,8 @@ public class WbsPromptBuilder {
 		}
 
 		[규칙]
-		- phaseId는 existingStages에 있는 값만 쓴다. 새 단계를 만들지 않는다. 작업이 없는 단계는 stages에서 빼도 된다.
+		- existingStages가 있으면 phaseId는 그 안의 값만 쓴다. 새 단계를 만들지 않는다. 작업이 없는 단계는 stages에서 빼도 된다.
+		- existingStages가 비어 있으면 phaseId가 null인 stages 항목 하나에 모든 작업을 넣는다. 프로젝트 단계는 만들지 않는다.
 		- tempId는 작업 T-001, 하위작업 ST-001, 마일스톤 M-001 형식이며 전체에서 중복이 없어야 한다.
 		- dependencies에는 선행 작업의 tempId만 넣는다. 하위작업, 자기 자신, 순환 관계는 넣지 않는다.
 		- existingTasks에 이미 있는 작업과 같은 작업은 다시 제안하지 않는다.
@@ -77,7 +78,7 @@ public class WbsPromptBuilder {
 		1. tempId에 중복이 없는가?
 		2. dependencies의 모든 값이 이 응답에 있는 작업의 tempId인가? 순환은 없는가?
 		3. 모든 날짜가 startDate ≤ endDate이고, 프로젝트 기간이 있으면 그 안에 있는가?
-		4. phaseId와 suggestedAssigneeId가 입력에 있는 값인가?
+		4. existingStages가 있으면 phaseId가 입력에 있는 값이고, 없으면 phaseId가 null인가? suggestedAssigneeId는 입력에 있는 값인가?
 		5. existingTasks와 겹치는 작업은 없는가?
 
 		[예시] 아래는 형식을 보여 주는 용도다. 이름·날짜·값을 베끼지 말고 실제 입력으로 채워라.

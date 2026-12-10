@@ -43,6 +43,7 @@ import org.wonik.coreviaai_be.domain.meeting.service.result.MeetingDecisionResul
 import org.wonik.coreviaai_be.domain.meeting.service.result.MeetingDetailResult;
 import org.wonik.coreviaai_be.domain.meeting.service.result.MeetingSummaryResult;
 import org.wonik.coreviaai_be.domain.project.entity.Project;
+import org.wonik.coreviaai_be.domain.project.service.ProjectActivityRecorder;
 import org.wonik.coreviaai_be.domain.risk.config.RiskAnalysisProperties;
 import org.wonik.coreviaai_be.domain.risk.entity.type.RiskTargetType;
 import org.wonik.coreviaai_be.domain.risk.service.OverloadDetectionService;
@@ -75,6 +76,7 @@ import jakarta.persistence.PessimisticLockException;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class MeetingService {
+	private final ProjectActivityRecorder activityRecorder;
 
 	public static final int MAX_ATTENDEES = 100;
 	public static final int MAX_DECISIONS = 100;
@@ -163,6 +165,7 @@ public class MeetingService {
 		meetingRepository.saveAndFlush(meeting);
 		requestRepository.saveAndFlush(MeetingCreateRequest.create(projectId, authorUserId, requestId.toString(),
 			hash, meeting.getId()));
+		activityRecorder.record(projectId);
 		return detail(meeting);
 	}
 
@@ -190,6 +193,7 @@ public class MeetingService {
 		meeting.changeDetails(prepared.title(), command.heldAt(), command.content());
 		apply(meeting, prepared);
 		meetingRepository.flush();
+		activityRecorder.record(projectId);
 		return detail(meeting);
 	}
 
@@ -203,6 +207,7 @@ public class MeetingService {
 		requestRepository.flush();
 		meetingRepository.delete(meeting);
 		meetingRepository.flush();
+		activityRecorder.record(projectId);
 		auditLogger.record(actor, AuditAction.MEETING_DELETED, AuditTargetType.MEETING, meetingId,
 			AuditChanges.create().value("projectId", projectId).value("title", meeting.getTitle()));
 	}

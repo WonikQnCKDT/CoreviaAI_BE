@@ -58,6 +58,12 @@ public enum AuditAction {
 	/** AI 지식 허브 질문 응답 요청(FR-KB-03). 질문 내용은 기록하지 않고 길이와 건수만 남긴다. 대상은 요청한 사용자. */
 	AI_KB_QA_REQUESTED,
 	AI_NOTE_SUMMARY_REQUESTED,
+	/** AI 업무 구체화 초안 요청(FR-TSK-11). 프롬프트와 초안 본문은 남기지 않고 taskId만 남긴다. */
+	AI_TASK_ELABORATION_REQUESTED,
+	/** AI 업무 구체화 초안 수락. 반영한 필드 이름만 남긴다. */
+	AI_TASK_ELABORATION_ACCEPTED,
+	/** AI 업무 구체화 초안 거절. 업무 값은 바꾸지 않는다. */
+	AI_TASK_ELABORATION_REJECTED,
 	PERSONAL_TODO_DELETED,
 	CODE_CHANGED,
 	I18N_LABEL_CREATED,
@@ -89,5 +95,25 @@ public enum AuditAction {
 	/** 개인 노트 공유 추가(FR-PSN-05). 대상 종류와 대상 ID를 남긴다. */
 	NOTE_SHARE_ADDED,
 	/** 개인 노트 공유 해제(FR-PSN-05). */
-	NOTE_SHARE_REMOVED
+	NOTE_SHARE_REMOVED,
+	PROJECT_INACTIVITY_WARNING_SENT,
+	PROJECT_ARCHIVED,
+	PROJECT_RESTORED,
+	PROJECT_DELETE_WARNING_SENT,
+	PROJECT_DELETED,
+	PROJECT_SOFT_DELETED,
+	/** 전사 운영 임계값·비활동 기준 변경(FR-ADM-03). */
+	OPERATIONAL_RISK_SETTINGS_CHANGED,
+	/** 산출물 등록(FR-DOC-05). 설명 본문은 남기지 않는다. */
+	DELIVERABLE_REGISTERED,
+	/** 산출물 새 버전 추가. 이전 버전은 유지한다. */
+	DELIVERABLE_VERSION_ADDED,
+	/** 산출물 승인 요청. 의견 본문은 남기지 않는다. */
+	DELIVERABLE_APPROVAL_REQUESTED,
+	/** 산출물 승인 또는 반려. */
+	DELIVERABLE_APPROVAL_DECIDED,
+	/** 산출물 승인 요청 취소. */
+	DELIVERABLE_APPROVAL_CANCELLED,
+	/** AI 주간 리포트 초안 요청(FR-RPT-01). 초안 본문과 업무일지 원문은 남기지 않는다. */
+	AI_WEEKLY_REPORT_REQUESTED
 }

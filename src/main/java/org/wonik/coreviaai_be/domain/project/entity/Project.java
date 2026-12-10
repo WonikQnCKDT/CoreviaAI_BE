@@ -1,6 +1,7 @@
 package org.wonik.coreviaai_be.domain.project.entity;
 
 import java.time.LocalDate;
+import java.time.Instant;
 
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -79,6 +80,21 @@ public class Project extends BaseTimeEntity {
 	@Column(name = "created_by", nullable = false)
 	private Long createdBy;
 
+	@Column(name = "last_activity_at")
+	private Instant lastActivityAt;
+
+	@Column(name = "inactive_notified_at")
+	private Instant inactiveNotifiedAt;
+
+	@Column(name = "archived_at")
+	private Instant archivedAt;
+
+	@Column(name = "delete_notified_at")
+	private Instant deleteNotifiedAt;
+
+	@Column(name = "deleted_at")
+	private Instant deletedAt;
+
 	@Version
 	@Column(name = "version", nullable = false)
 	private long version;
@@ -130,5 +146,46 @@ public class Project extends BaseTimeEntity {
 
 	public void changeMethodology(final Methodology methodology) {
 		this.methodology = methodology;
+	}
+
+	public void recordActivity(final Instant at) {
+		if (archivedAt == null && at != null) {
+			if (lastActivityAt == null || at.isAfter(lastActivityAt)) {
+				lastActivityAt = at;
+			}
+			inactiveNotifiedAt = null;
+		}
+	}
+
+	public void markInactiveNotified(final Instant at) {
+		if (archivedAt == null && inactiveNotifiedAt == null) {
+			inactiveNotifiedAt = at;
+		}
+	}
+
+	public void archive(final Instant at) {
+		if (archivedAt == null) {
+			archivedAt = at;
+		}
+	}
+
+	public void restore(final Instant at) {
+		archivedAt = null;
+		deleteNotifiedAt = null;
+		lastActivityAt = at;
+		inactiveNotifiedAt = null;
+	}
+
+	/** PM이 삭제한 프로젝트 표시(FR-PRJ-18 소프트 삭제). 목록·상세 조회에서 숨긴다. */
+	public void markDeleted(final Instant at) {
+		if (deletedAt == null) {
+			deletedAt = at;
+		}
+	}
+
+	public void markDeleteNotified(final Instant at) {
+		if (archivedAt != null && deleteNotifiedAt == null) {
+			deleteNotifiedAt = at;
+		}
 	}
 }

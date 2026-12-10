@@ -13,6 +13,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.context.ActiveProfiles;
+import org.wonik.coreviaai_be.domain.notification.entity.NotificationType;
+import org.wonik.coreviaai_be.domain.notification.repository.NotificationRepository;
 import org.wonik.coreviaai_be.domain.project.entity.Project;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectFeatureAssignment;
 import org.wonik.coreviaai_be.domain.project.entity.type.DepartmentType;
@@ -69,6 +71,8 @@ class RiskAnalysisIntegrationTest extends ApiIntegrationTestSupport {
 	private MilestoneRepository milestoneRepository;
 	@Autowired
 	private MilestoneTaskRepository milestoneTaskRepository;
+	@Autowired
+	private NotificationRepository notificationRepository;
 
 	@Test
 	@DisplayName("마감 경과·진척 지연·선행 전파·마일스톤 위험을 한 실행에 저장하고 재실행은 건너뛴다")
@@ -136,5 +140,35 @@ class RiskAnalysisIntegrationTest extends ApiIntegrationTestSupport {
 
 		assertThat(runner.runDaily()).isEqualTo(-1);
 		assertThat(detectionRepository.findAllByRunIdOrderByIdAsc(run.getId())).hasSize(detections.size());
+	}
+
+	@Test
+	@DisplayName("지연된 작업의 담당자에게 하루 한 번만 위험 상승 알림을 보낸다")
+	void notifiesAssigneeOnceForAnOverdueTask() {
+		clock.setInstant(AS_OF);
+		final User assignee = saveUser("risk-owner", USER_PASSWORD, SystemRole.USER, null);
+		final Project project = projectRepository.save(Project.create(
+			"RISK02", "알림 프로젝트", LocalDate.of(2026, 11, 1), LocalDate.of(2026, 12, 31),
+			ProjectVisibility.COMPANY, "IT_PROJECT", Methodology.WATERFALL,
+			DepartmentType.SW, assignee.getId()));
+		featureAssignmentRepository.save(ProjectFeatureAssignment.of(project.getId(), ProjectFeature.WBS));
+		taskRepository.save(WbsTask.task(
+			project.getId(), 0,
+			new TaskDetails("마감경과", null, assignee.getId(), LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 20), null),
+			WbsItemSource.MANUAL, assignee.getId()));
+
+		assertThat(runner.runDaily()).isPositive();
+		assertThat(notificationRepository.findAll())
+			.filteredOn(notification -> notification.getNotificationType() == NotificationType.RISK_UP)
+			.singleElement()
+			.satisfies(notification -> {
+				assertThat(notification.getRecipientUserId()).isEqualTo(assignee.getId());
+				assertThat(notification.getProjectId()).isEqualTo(project.getId());
+			});
+
+		assertThat(runner.runDaily()).isEqualTo(-1);
+		assertThat(notificationRepository.findAll())
+			.filteredOn(notification -> notification.getNotificationType() == NotificationType.RISK_UP)
+			.hasSize(1);
 	}
 }
