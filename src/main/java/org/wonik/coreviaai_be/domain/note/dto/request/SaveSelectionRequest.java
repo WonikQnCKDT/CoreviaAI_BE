@@ -8,7 +8,9 @@ public record SaveSelectionRequest(
 	@NotNull NoteLinkTargetType sourceType,
 	@NotNull Long sourceId,
 	Long projectId,
-	@NotNull String selectedText,
-	Long folderId
+	String selectedText,
+	Long folderId,
+	Long sourceVersionId,
+	Boolean wholeDocument
 ) {
 }
