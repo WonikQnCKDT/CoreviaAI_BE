@@ -7,6 +7,7 @@ import org.wonik.global.common.exception.ErrorCode;
 public final class SelectionText {
 
 	public static final int MAX_LENGTH = 4000;
+	public static final int DOCUMENT_MAX_LENGTH = 50_000;
 
 	private SelectionText() {
 	}
@@ -23,5 +24,12 @@ public final class SelectionText {
 		final String line = text.lines().findFirst().orElse("선택 내용").strip();
 		final String title = line.isEmpty() ? "선택 내용" : line;
 		return title.length() > 200 ? title.substring(0, 200) : title;
+	}
+
+	public static String document(final String raw) {
+		if (raw == null || raw.isBlank() || raw.length() > DOCUMENT_MAX_LENGTH) {
+			throw new CustomException(ErrorCode.INVALID_SELECTION);
+		}
+		return raw;
 	}
 }
