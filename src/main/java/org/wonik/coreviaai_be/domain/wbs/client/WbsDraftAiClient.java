@@ -86,6 +86,9 @@ public class WbsDraftAiClient {
 	}
 
 	private static ProposedStage toStage(final AiWbsDraftStage stage, final List<DraftProjectPhase> phases) {
+		if (phases.isEmpty() && stage.phaseId() == null) {
+			return new ProposedStage(null, null, map(stage.tasks(), WbsDraftAiClient::toTask));
+		}
 		final DraftProjectPhase phase = phases.stream()
 			.filter(candidate -> candidate.phaseId().equals(stage.phaseId()))
 			.findFirst()

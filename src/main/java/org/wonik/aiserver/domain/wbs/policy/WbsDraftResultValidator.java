@@ -58,6 +58,7 @@ public class WbsDraftResultValidator {
 		}
 
 		Set<Long> phaseIds = phaseIds(request);
+		boolean hasPhases = !phaseIds.isEmpty();
 		AiWbsProjectContext context = request.projectContext();
 		LocalDate periodStart = context == null ? null : context.startDate();
 		LocalDate periodEnd = context == null ? null : context.endDate();
@@ -65,7 +66,9 @@ public class WbsDraftResultValidator {
 		Set<String> usedIds = new HashSet<>();
 		Map<String, AiWbsDraftTask> tasksById = new LinkedHashMap<>();
 		for (AiWbsDraftStage stage : result.stages()) {
-			if (stage == null || stage.phaseId() == null || !phaseIds.contains(stage.phaseId())) {
+			if (stage == null || (hasPhases
+				? stage.phaseId() == null || !phaseIds.contains(stage.phaseId())
+				: stage.phaseId() != null)) {
 				throw reject("요청에 없는 단계");
 			}
 			for (AiWbsDraftTask task : orEmpty(stage.tasks())) {
