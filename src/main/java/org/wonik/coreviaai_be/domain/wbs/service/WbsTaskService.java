@@ -86,13 +86,34 @@ public class WbsTaskService {
 	/** 같은 부모의 맨 뒤에 붙인다. 출처는 MANUAL, 상태는 TODO. */
 	@Transactional
 	public WbsTaskChange create(final AuditActor actor, final Long projectId, final CreateWbsTaskCommand command) {
-		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.WBS_EDIT);
+		return create(actor, projectId, command, false);
+	}
+
+	/** 프로젝트 캘린더에 등록하는 업무. WBS 비활성 프로젝트에서는 단계 없이 생성한다. */
+	@Transactional
+	public WbsTaskChange createFromCalendar(final AuditActor actor, final Long projectId,
+		final CreateWbsTaskCommand command) {
+		return create(actor, projectId, command, true);
+	}
+
+	private WbsTaskChange create(final AuditActor actor, final Long projectId, final CreateWbsTaskCommand command,
+		final boolean fromCalendar) {
+		final WbsEditor editor = fromCalendar
+			? accessPolicy.getCalendarTaskEditor(actor.userId(), projectId)
+			: accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.WBS_EDIT);
+		if (fromCalendar && (command.parentTaskId() != null || command.phaseId() != null)) {
+			throw new CustomException(ErrorCode.INVALID_WBS_PHASE);
+		}
 		final TaskDetails details = command.details();
 		WbsTask parent = null;
 		final Long phaseId;
 		if (command.parentTaskId() == null) {
-			editor.requirePm();
-			phaseId = requireTopLevelPhase(projectId, command.phaseId());
+			if (!fromCalendar) {
+				editor.requirePm();
+				phaseId = requireTopLevelPhase(projectId, command.phaseId());
+			} else {
+				phaseId = null;
+			}
 		} else {
 			parent = getTask(projectId, command.parentTaskId());
 			editor.requireCanAddSubtaskUnder(parent);
