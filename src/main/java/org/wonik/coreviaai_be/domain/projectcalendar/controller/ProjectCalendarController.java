@@ -14,6 +14,10 @@ import org.springframework.web.bind.annotation.RestController;
 import org.wonik.coreviaai_be.domain.projectcalendar.dto.request.ProjectCalendarEventRequest;
 import org.wonik.coreviaai_be.domain.projectcalendar.dto.response.ProjectCalendarItemResponse;
 import org.wonik.coreviaai_be.domain.projectcalendar.service.ProjectCalendarService;
+import org.wonik.coreviaai_be.domain.wbs.dto.request.CreateWbsTaskRequest;
+import org.wonik.coreviaai_be.domain.wbs.dto.response.WbsTaskChangeResponse;
+import org.wonik.coreviaai_be.domain.wbs.service.WbsTaskService;
+import org.wonik.global.audit.AuditActor;
 import org.wonik.global.common.response.ApiResponse;
 import org.wonik.global.jwt.LoginUser;
 
@@ -28,6 +32,7 @@ import lombok.RequiredArgsConstructor;
 public class ProjectCalendarController {
 
 	private final ProjectCalendarService calendarService;
+	private final WbsTaskService taskService;
 
 	@GetMapping
 	public ApiResponse<List<ProjectCalendarItemResponse>> find(
@@ -53,5 +58,16 @@ public class ProjectCalendarController {
 			request.startAt(),
 			request.endAt(),
 			request.allDayOrFalse())));
+	}
+
+	/** 캘린더에서 등록하는 단계 없는 업무. WBS API는 WBS 기능이 켜져 있어야 한다. */
+	@PostMapping("/tasks")
+	public ApiResponse<WbsTaskChangeResponse> createTask(
+		final AuditActor actor,
+		@PathVariable @Positive final Long projectId,
+		@Valid @RequestBody final CreateWbsTaskRequest request
+	) {
+		return ApiResponse.success(WbsTaskChangeResponse.from(
+			taskService.createFromCalendar(actor, projectId, request.toCommand())));
 	}
 }
