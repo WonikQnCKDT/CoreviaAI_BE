@@ -359,6 +359,38 @@ class WixAiLlmClientTest {
 		assertThat(jsonMapper.readTree(sent).path("model").asString()).isEqualTo("model-a");
 	}
 
+	@Test
+	@DisplayName("KB 질의응답은 지정한 질의응답 모델로 보낸다")
+	void kbAnswerUsesFeatureModel() {
+		server.reply(200, OK_BODY);
+		final WixAiLlmClient client = featureModelClient(new AiFeatureModelProperties("model-haiku"));
+
+		client.chat(AiFeature.KB_ANSWER, "역할", "질문");
+
+		assertThat(jsonMapper.readTree(server.requestBodies().get(0)).path("model").asString()).isEqualTo("model-haiku");
+	}
+
+	@Test
+	@DisplayName("초안 생성은 질의응답 모델을 지정해도 기본 모델로 보낸다")
+	void draftKeepsDefaultModel() {
+		server.reply(200, OK_BODY);
+		final WixAiLlmClient client = featureModelClient(new AiFeatureModelProperties("model-haiku"));
+
+		client.chat(AiFeature.WBS_DRAFT, "역할", "요구사항");
+
+		assertThat(jsonMapper.readTree(server.requestBodies().get(0)).path("model").asString()).isEqualTo("model-a");
+	}
+
+	private WixAiLlmClient featureModelClient(final AiFeatureModelProperties featureModels) {
+		final AiLlmProperties properties = props(server.baseUrl(), API_KEY, 0, Duration.ofSeconds(2), Duration.ofSeconds(10));
+		final HttpClient httpClient = HttpClient.newBuilder()
+			.connectTimeout(properties.connectTimeout())
+			.version(HttpClient.Version.HTTP_1_1)
+			.build();
+		return new WixAiLlmClient(properties, jsonMapper, clock, httpClient, sleeper, () -> 0L,
+			new PromptGovernance(AiGovernanceProperties.internalOnly()), featureModels);
+	}
+
 	private WixAiLlmClient governedClient(final AiGovernanceProperties governance) {
 		final AiLlmProperties properties = props(server.baseUrl(), API_KEY, 0, Duration.ofSeconds(2), Duration.ofSeconds(10));
 		final HttpClient httpClient = HttpClient.newBuilder()

@@ -78,8 +78,9 @@ docker compose up -d redis
 | `REDIS_HOST` / `REDIS_PORT` | 선택(기본 localhost/6379) | Redis 주소. compose에서는 자동 설정 | |
 | `BE_PORT` | 선택(기본 8001) | compose가 호스트에 여는 포트 | |
 | `INITIAL_ADMIN_LOGIN_ID` / `_PASSWORD` / `_NAME` | 최초 1회 | 시스템 관리자가 없을 때 첫 관리자 생성. 생성 후 비워 둔다 | 비밀번호는 영문·숫자·특수문자 포함 8자 이상 |
-| `AI_LLM_BASE_URL` | AI 초안 사용 시 필수 | LLM 서버 주소. OpenAI 호환 `POST {주소}/chat/completions`의 앞부분이며 `/chat/completions`는 붙이지 않는다. 비어 있으면 AI 초안은 503 `AI_NOT_READY` | `https://api.bizrouter.ai/v1` |
-| `AI_LLM_MODEL` | AI 초안 사용 시 필수 | 요청에 보낼 모델 코드. 현재 키로 쓸 수 있는 모델은 `openai/gpt-6.2-sol`, `anthropic/claude-haiku-5.5` 두 개다 | |
+| `AI_LLM_BASE_URL` | AI 기능 사용 시 필수 | LLM 서버 주소. OpenAI 호환 `POST {주소}/chat/completions`의 앞부분이며 `/chat/completions`는 붙이지 않는다. 비어 있으면 AI 기능은 503 `AI_NOT_READY` | `https://api.bizrouter.ai/v1` |
+| `AI_LLM_MODEL` | AI 기능 사용 시 필수 | 기본 모델 코드. 초안 생성(WBS·회의록·업무일지 등)에 쓴다. 현재 키로 쓸 수 있는 모델은 `openai/gpt-6.2-sol`, `anthropic/claude-haiku-5.5` 두 개다 | `openai/gpt-6.2-sol` |
+| `AI_LLM_MODEL_KB` | 선택 | KB 질의응답(FR-KB-03) 모델 코드. 같은 주소·키로 호출한다. 비우면 `AI_LLM_MODEL`을 쓴다(NFR-09, MVP는 설정으로 고정) | `anthropic/claude-haiku-5.5` |
 | `AI_LLM_API_KEY` | 서버가 요구할 때 | LLM API 키. 있으면 `Authorization: Bearer`로 보낸다. 코드·로그·문서·테스트에 남기지 않는다 | |
 
 - 로컬은 `.env`(커밋 금지, `.gitignore` 등록)로 주입한다. 저장소에는 값이 없는 `.env.example`만 둔다.
@@ -411,7 +412,7 @@ org.wonik
 
 ### AI KB 질문 응답 규칙 (FR-KB-03, SCRUM-143)
 
-- 흐름: FE → `coreviaai_be`(`KbQaController` → `KbQaService`) → `aiserver` 계약 `KbAnswerGenerator`(같은 프로세스 호출). 근거 문서 찾기·권한·감사 로그는 업무 모듈이, LLM 호출은 aiserver(`LlmKbAnswerGenerator`)만 한다. LLM 연결 정보(`AI_LLM_BASE_URL`·`AI_LLM_MODEL`)가 없으면 503 `AI_NOT_READY`를 돌려준다.
+- 흐름: FE → `coreviaai_be`(`KbQaController` → `KbQaService`) → `aiserver` 계약 `KbAnswerGenerator`(같은 프로세스 호출). 근거 문서 찾기·권한·감사 로그는 업무 모듈이, LLM 호출은 aiserver(`LlmKbAnswerGenerator`)만 한다. LLM 연결 정보(`AI_LLM_BASE_URL`·`AI_LLM_MODEL`)가 없으면 503 `AI_NOT_READY`를 돌려준다. 모델은 `AI_LLM_MODEL_KB`(비우면 `AI_LLM_MODEL`)를 쓴다.
 - 범위(이번 구현): **지식 허브의 승인된 버전만** 근거로 쓴다. 승인 전·해제된 버전과 이미지·첨부 본문은 쓰지 않는다. 지식사전·게시글·허브에 등록하지 않은 회의록은 BE에 해당 기능이 없거나 허브에 없어 포함하지 않았고, 포함 범위는 팀(PM) 확인 대기다.
 - 권한: `KnowledgeHubBrowseService`가 질문자의 열람 권한과 '승인된 버전만 공개' 규칙으로 문서를 걸러 준다. AI에는 그렇게 걸러진 문서만 보낸다(권한 판단을 AI에 맡기지 않는다).
 - 근거 찾기: 질문에서 핵심 단어를 최대 5개 뽑고(`KbKeywordExtractor`: 질문 말·한 글자 단어·끝의 조사 제거), 단어마다 허브를 검색해(단어당 10건) 여러 단어에 걸린 문서를 앞에 둔다(걸린 수가 같으면 최근 등록 문서). 근거 문서는 최대 5건이다. 현재 검색은 입력한 글자가 그대로 들어 있는지만 보는 방식이라 말투가 다르면 못 찾을 수 있다.
