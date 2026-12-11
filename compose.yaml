@@ -46,6 +46,8 @@ services:
       AI_LLM_API_KEY: ${AI_LLM_API_KEY:-}
       FILE_STORAGE_ROOT: ${FILE_STORAGE_ROOT:-/app/storage}
       FILE_ENCRYPTION_KEY: ${FILE_ENCRYPTION_KEY:?FILE_ENCRYPTION_KEY is required}
+    volumes:
+      - file_storage:/app/storage
     depends_on:
       redis:
         condition: service_healthy
@@ -58,6 +60,7 @@ services:
 
 volumes:
   redis_data:
+  file_storage:
 networks:
   corevia-net:
     external: true
