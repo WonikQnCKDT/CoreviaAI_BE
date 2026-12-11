@@ -16,6 +16,8 @@ public interface NoteFolderRepository extends JpaRepository<NoteFolder, Long> {
 
 	List<NoteFolder> findAllByProjectIdOrderBySortOrderAscIdAsc(Long projectId);
 
+	long countByProjectIdAndParentId(Long projectId, Long parentId);
+
 	boolean existsByProjectIdAndParentIdIsNullAndDefaultFolderTrue(Long projectId);
 
 	Optional<NoteFolder> findFirstByUserIdAndProjectIdIsNullAndDefaultFolderTrue(Long userId);

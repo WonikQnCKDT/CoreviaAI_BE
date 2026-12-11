@@ -18,6 +18,7 @@ public enum ErrorCode {
 	NOTE_FOLDER_NAME_REQUIRED(400, "폴더 이름을 입력해 주세요"),
 	NOTE_FOLDER_DEFAULT_DELETE_FORBIDDEN(409, "기본 폴더(수신함)는 삭제할 수 없습니다"),
 	NOTE_FOLDER_NOT_EMPTY(409, "하위 폴더나 노트가 있는 폴더는 삭제할 수 없습니다. 먼저 옮기거나 삭제해 주세요"),
+	PROJECT_NOTE_ROOT_FOLDER_DELETE_FORBIDDEN(409, "프로젝트 기본 폴더는 삭제할 수 없습니다"),
 	NOTE_LINK_TARGET_NOT_FOUND(404, "연결할 업무·일정·마일스톤을 찾을 수 없습니다"),
 	NOTE_LINK_NOT_FOUND(404, "연결을 찾을 수 없습니다"),
 	NOTE_LINK_DUPLICATED(409, "이미 연결된 항목입니다"),
