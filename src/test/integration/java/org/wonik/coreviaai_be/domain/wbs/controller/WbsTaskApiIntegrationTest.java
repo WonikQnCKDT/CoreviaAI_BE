@@ -92,6 +92,18 @@ class WbsTaskApiIntegrationTest extends ProjectApiTestSupport {
 	}
 
 	@Test
+	@DisplayName("WBS 트리는 작업별 선행 작업 ID를 포함한다")
+	void treeIncludesPredecessorTaskIds() throws Exception {
+		final long predecessor = createTask(pm, null, "선행 작업", developer.getId(), "2026-12-01", "2026-12-05");
+		final long successor = createTask(pm, null, "후행 작업", developer.getId(), "2026-12-06", "2026-12-10");
+		dependencyRepository.saveAndFlush(WbsDependency.finishToStart(projectId, predecessor, successor, creator.getId()));
+
+		final JsonNode tasks = tree(pm);
+		assertThat(tasks.get(0).get("predecessorTaskIds").size()).isZero();
+		assertThat(tasks.get(1).get("predecessorTaskIds").get(0).asLong()).isEqualTo(predecessor);
+	}
+
+	@Test
 	@DisplayName("최상위 작업은 프로젝트 단계를 지정하고 하위작업은 상위 단계 상속, 다른 프로젝트 단계는 거부한다")
 	void assignProjectPhase() throws Exception {
 		final long phaseId = phasesOf(pm, projectId).get(1).get("id").asLong();
