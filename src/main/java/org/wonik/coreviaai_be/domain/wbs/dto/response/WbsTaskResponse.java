@@ -35,6 +35,7 @@ public record WbsTaskResponse(
 	String status,
 	String source,
 	long version,
+	List<Long> predecessorTaskIds,
 	List<WbsTaskResponse> subtasks
 ) {
 
@@ -46,7 +47,7 @@ public record WbsTaskResponse(
 		return new WbsTaskResponse(task.getId(), task.getPhaseId(), task.getParentTaskId(), task.getSortOrder(), task.getName(),
 			task.getDescription(), assignee, task.getStartDate(), task.getEndDate(), node.scheduleDerived(),
 			task.getEstimatedEffort(), task.getTaskType().name(), task.getPriority().name(), task.getProgress(), task.getStatus().name(), task.getSource().name(),
-			task.getVersion(), listOf(node.subtasks()));
+			task.getVersion(), node.predecessorTaskIds(), listOf(node.subtasks()));
 	}
 
 	public static List<WbsTaskResponse> listOf(final List<WbsTreeNode> nodes) {
