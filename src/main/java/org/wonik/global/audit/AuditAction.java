@@ -96,6 +96,10 @@ public enum AuditAction {
 	NOTE_SHARE_ADDED,
 	/** 개인 노트 공유 해제(FR-PSN-05). */
 	NOTE_SHARE_REMOVED,
+	/** 프로젝트 노트 폴더 이름 변경(FR-PSN-05). */
+	PROJECT_NOTE_FOLDER_RENAMED,
+	/** 프로젝트 노트 폴더 삭제(FR-PSN-05, 데이터 삭제 감사). */
+	PROJECT_NOTE_FOLDER_DELETED,
 	PROJECT_INACTIVITY_WARNING_SENT,
 	PROJECT_ARCHIVED,
 	PROJECT_RESTORED,

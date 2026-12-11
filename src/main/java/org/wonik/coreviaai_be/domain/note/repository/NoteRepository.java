@@ -33,6 +33,8 @@ public interface NoteRepository extends JpaRepository<Note, Long> {
 	Optional<Note> findByIdAndOwnerTypeForUpdate(@Param("id") Long id, @Param("ownerType") NoteOwnerType ownerType);
 
 	long countByUserIdAndFolderId(Long userId, Long folderId);
+
+	long countByFolderId(Long folderId);
 	@Query("""
 		select n from Note n
 		where n.id in (
