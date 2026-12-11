@@ -10,7 +10,9 @@ RUN sed -i 's/\r$//' gradlew \
 FROM eclipse-temurin:17-jre-jammy
 
 RUN groupadd --system app \
-    && useradd --system --gid app --home-dir /app app
+    && useradd --system --gid app --home-dir /app app \
+    && mkdir -p /app/storage \
+    && chown app:app /app/storage
 
 WORKDIR /app
 COPY --from=builder --chown=app:app /workspace/build/libs/*-SNAPSHOT.jar app.jar
