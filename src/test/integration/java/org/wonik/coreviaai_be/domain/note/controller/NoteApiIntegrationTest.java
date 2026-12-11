@@ -21,6 +21,7 @@ import org.wonik.coreviaai_be.domain.note.repository.NoteFolderRepository;
 import org.wonik.coreviaai_be.domain.project.controller.ProjectApiTestSupport;
 import org.wonik.coreviaai_be.domain.schedule.entity.PersonalEvent;
 import org.wonik.coreviaai_be.domain.schedule.repository.PersonalEventRepository;
+import org.wonik.global.audit.AuditAction;
 import org.wonik.global.common.exception.ErrorCode;
 
 import jakarta.servlet.http.Cookie;
@@ -76,6 +77,45 @@ class NoteApiIntegrationTest extends ProjectApiTestSupport {
 		// 기존 GET /api/projects/{id}/notes는 노트 ID 호환 응답을 유지한다.
 		assertThat(readResponse(getAs(developerCookie, "/api/projects/{id}/notes", projectId))
 			.valueStream().map(JsonNode::asLong).toList()).contains(noteId);
+	}
+
+	@Test
+	@DisplayName("프로젝트 노트 폴더 이름을 바꾸고, 루트·내용 있는 폴더 삭제를 막으며 빈 하위 폴더만 삭제한다")
+	void projectNoteFolderRenameAndDeleteGuards() throws Exception {
+		final Map<String, Object> createBody = new HashMap<>(validCreateBody("NOTE-FOLDER-CRUD"));
+		createBody.put("features", List.of("WBS", "KANBAN", "DELIVERABLE", "NOTE"));
+		final long projectId = createProject(createBody);
+		final Cookie pmCookie = loginAs(creator);
+		final JsonNode folders = readResponse(getAs(pmCookie, PROJECT_NOTE_FOLDERS, projectId));
+		final long rootId = folders.valueStream().filter(folder -> folder.get("parentId").isNull())
+			.findFirst().orElseThrow().get("id").asLong();
+		final long meetingFolderId = folders.valueStream()
+			.filter(folder -> "회의록".equals(folder.get("name").asString()))
+			.findFirst().orElseThrow().get("id").asLong();
+		final long emptyFolderId = folders.valueStream()
+			.filter(folder -> "주간보고서".equals(folder.get("name").asString()))
+			.findFirst().orElseThrow().get("id").asLong();
+
+		final JsonNode renamed = readResponse(patchJson(pmCookie, body("name", "프로젝트 회의록"),
+			PROJECT_NOTE_FOLDERS + "/{folderId}", projectId, meetingFolderId));
+		assertThat(renamed.get("name").asString()).isEqualTo("프로젝트 회의록");
+		assertThat(auditLogs(AuditAction.PROJECT_NOTE_FOLDER_RENAMED)).hasSize(1);
+		expectError(patchJson(loginAs(outsider), body("name", "권한 없는 변경"),
+			PROJECT_NOTE_FOLDERS + "/{folderId}", projectId, meetingFolderId), ErrorCode.PROJECT_ACTION_FORBIDDEN);
+
+		postJson("/api/projects/" + projectId + "/project-notes", pmCookie,
+			body("folderId", meetingFolderId, "title", "폴더 안 노트", "content", "본문"))
+			.andExpect(status().isCreated());
+		expectError(deleteAs(pmCookie, PROJECT_NOTE_FOLDERS + "/{folderId}", projectId, rootId),
+			ErrorCode.PROJECT_NOTE_ROOT_FOLDER_DELETE_FORBIDDEN);
+		expectError(deleteAs(pmCookie, PROJECT_NOTE_FOLDERS + "/{folderId}", projectId, meetingFolderId),
+			ErrorCode.NOTE_FOLDER_NOT_EMPTY);
+
+		deleteAs(pmCookie, PROJECT_NOTE_FOLDERS + "/{folderId}", projectId, emptyFolderId)
+			.andExpect(status().isNoContent());
+		expectError(patchJson(pmCookie, body("name", "다른 프로젝트 폴더"),
+			PROJECT_NOTE_FOLDERS + "/{folderId}", projectId, emptyFolderId), ErrorCode.NOTE_FOLDER_NOT_FOUND);
+		assertThat(auditLogs(AuditAction.PROJECT_NOTE_FOLDER_DELETED)).hasSize(1);
 	}
 
 	@Test
