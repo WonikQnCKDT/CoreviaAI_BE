@@ -17,7 +17,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
 /**
- * V76 재계산 큐 SQL을 실제 PostgreSQL에서 검증한다.
+ * V77 재계산 큐 SQL을 실제 PostgreSQL에서 검증한다.
  * 큐는 ON CONFLICT와 FOR UPDATE SKIP LOCKED를 쓰므로 H2로는 검증할 수 없다.
  * 접속 정보가 없으면 건너뛴다. 실행하려면 RISK_RECALC_TEST_JDBC_URL, RISK_RECALC_TEST_USER,
  * RISK_RECALC_TEST_PASSWORD를 설정한다. 테스트 DB의 테이블을 매번 지우고 다시 만든다.
@@ -63,7 +63,7 @@ class RiskRecalcQueueSqlIntegrationTest {
 			st.execute("INSERT INTO projects (id) VALUES (1), (2), (3)");
 		}
 		try (Connection c = open()) {
-			new ResourceDatabasePopulator(new ClassPathResource("db/migration/V76__create_risk_recalc_and_snapshot.sql"))
+			new ResourceDatabasePopulator(new ClassPathResource("db/migration/V77__create_risk_recalc_and_snapshot.sql"))
 				.populate(c);
 		}
 	}
