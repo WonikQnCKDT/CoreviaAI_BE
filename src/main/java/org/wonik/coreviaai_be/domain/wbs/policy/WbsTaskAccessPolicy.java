@@ -17,8 +17,9 @@ import org.wonik.coreviaai_be.domain.project.repository.ProjectFeatureAssignment
 import org.wonik.coreviaai_be.domain.project.repository.ProjectRepository;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
-
 import lombok.RequiredArgsConstructor;
+
+import static org.wonik.coreviaai_be.domain.project.entity.type.ProjectPermissionScope.ALL;
 
 /**
  * 계층형 WBS(FR-WBS-01) 접근 판정. 판정 순서는 04. WBS·일정 API 공통 규칙을 따른다.
@@ -79,5 +80,19 @@ public class WbsTaskAccessPolicy {
 			.orElseThrow(() -> new CustomException(ErrorCode.PROJECT_NOT_FOUND));
 		final Set<ProjectActor> actors = Set.copyOf(projectActionGate.actorsOf(userId, projectId));
 		return new WbsEditor(locked, userId, actors, scope);
+	}
+
+	/** 캘린더 업무 등록은 캘린더 이벤트와 같은 프로젝트 편집 권한 및 CALENDAR 기능으로 판정한다. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public WbsEditor getCalendarTaskEditor(final Long userId, final Long projectId) {
+		final Project project = accessPolicy.getVisibleProject(userId, projectId);
+		if (!featureRepository.existsByProjectIdAndFeature(projectId, ProjectFeature.CALENDAR)) {
+			throw new CustomException(ErrorCode.FEATURE_DISABLED);
+		}
+		accessPolicy.requireWritable(project);
+		final Project locked = projectRepository.findByIdForUpdate(projectId)
+			.orElseThrow(() -> new CustomException(ErrorCode.PROJECT_NOT_FOUND));
+		final Set<ProjectActor> actors = Set.copyOf(projectActionGate.actorsOf(userId, projectId));
+		return new WbsEditor(locked, userId, actors, ALL);
 	}
 }
