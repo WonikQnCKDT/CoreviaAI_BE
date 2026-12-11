@@ -37,6 +37,11 @@ import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
 import org.wonik.global.common.pagination.CursorPage;
 import org.wonik.global.common.pagination.CursorPageRequest;
+import org.wonik.global.audit.AuditAction;
+import org.wonik.global.audit.AuditActor;
+import org.wonik.global.audit.AuditChanges;
+import org.wonik.global.audit.AuditLogger;
+import org.wonik.global.audit.AuditTargetType;
 
 import lombok.RequiredArgsConstructor;
 
@@ -67,6 +72,7 @@ public class NoteService {
 	private final NoteAccessPolicy noteAccessPolicy;
 	private final Clock clock;
 	private final ProjectActivityRecorder activityRecorder;
+	private final AuditLogger auditLogger;
 
 	/** 프로젝트 폴더는 해당 프로젝트가 노트 기능을 켜고 현재 사용자가 볼 수 있을 때만 반환한다. */
 	@Transactional
@@ -77,6 +83,42 @@ public class NoteService {
 		}
 		projectNoteFolderInitializer.initialize(project);
 		return folderRepository.findAllByProjectIdOrderBySortOrderAscIdAsc(projectId);
+	}
+
+	/** 프로젝트 구성원 중 NOTE_EDIT 권한이 있는 사용자만 프로젝트 폴더를 변경한다. */
+	@Transactional
+	public NoteFolder renameProjectFolder(final AuditActor actor, final Long projectId, final Long folderId,
+		final String name) {
+		requireProjectNoteFolderEditor(actor.userId(), projectId);
+		final NoteFolder folder = requireProjectFolder(projectId, folderId);
+		final String normalizedName = normalizeFolderName(name);
+		final String previousName = folder.getName();
+		if (previousName.equals(normalizedName)) {
+			return folder;
+		}
+		folder.rename(normalizedName);
+		auditLogger.record(actor, AuditAction.PROJECT_NOTE_FOLDER_RENAMED, AuditTargetType.NOTE_FOLDER, folderId,
+			AuditChanges.create().value("projectId", projectId).change("name", previousName, normalizedName));
+		activityRecorder.record(projectId);
+		return folder;
+	}
+
+	/** 프로젝트 루트는 보호하고, 내용이 없는 하위 폴더만 삭제한다. */
+	@Transactional
+	public void deleteProjectFolder(final AuditActor actor, final Long projectId, final Long folderId) {
+		requireProjectNoteFolderEditor(actor.userId(), projectId);
+		final NoteFolder folder = requireProjectFolder(projectId, folderId);
+		if (folder.getParentId() == null) {
+			throw new CustomException(ErrorCode.PROJECT_NOTE_ROOT_FOLDER_DELETE_FORBIDDEN);
+		}
+		if (folderRepository.countByProjectIdAndParentId(projectId, folderId) > 0
+			|| noteRepository.countByFolderId(folderId) > 0) {
+			throw new CustomException(ErrorCode.NOTE_FOLDER_NOT_EMPTY);
+		}
+		folderRepository.delete(folder);
+		activityRecorder.record(projectId);
+		auditLogger.record(actor, AuditAction.PROJECT_NOTE_FOLDER_DELETED, AuditTargetType.NOTE_FOLDER, folderId,
+			AuditChanges.create().value("projectId", projectId).value("name", folder.getName()));
 	}
 
 	/** 프로젝트 기본 폴더에 생성해 개인 노트 폴더와 분리한다. */
@@ -324,6 +366,19 @@ public class NoteService {
 
 	private NoteFolder requireFolder(final Long userId, final Long folderId) {
 		return folderRepository.findByIdAndUserIdAndProjectIdIsNull(folderId, userId)
+			.orElseThrow(() -> new CustomException(ErrorCode.NOTE_FOLDER_NOT_FOUND));
+	}
+
+	private void requireProjectNoteFolderEditor(final Long userId, final Long projectId) {
+		accessPolicy.getVisibleProject(userId, projectId);
+		if (!projectFeatureAssignmentRepository.existsByProjectIdAndFeature(projectId, ProjectFeature.NOTE)) {
+			throw new CustomException(ErrorCode.PROJECT_NOT_FOUND);
+		}
+		projectActionGate.require(userId, projectId, ProjectAction.NOTE_EDIT);
+	}
+
+	private NoteFolder requireProjectFolder(final Long projectId, final Long folderId) {
+		return folderRepository.findByIdAndProjectId(folderId, projectId)
 			.orElseThrow(() -> new CustomException(ErrorCode.NOTE_FOLDER_NOT_FOUND));
 	}
 

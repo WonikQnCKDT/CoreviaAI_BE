@@ -28,6 +28,8 @@ public enum AuditTargetType {
 	BOARD_COLUMN,
 	/** 개인 노트(notes.id) */
 	NOTE,
+	/** 개인 또는 프로젝트 노트 폴더(note_folders.id). */
+	NOTE_FOLDER,
 	/** 전사 운영 임계값 설정 singleton. */
 	OPERATIONAL_SETTINGS
 }
