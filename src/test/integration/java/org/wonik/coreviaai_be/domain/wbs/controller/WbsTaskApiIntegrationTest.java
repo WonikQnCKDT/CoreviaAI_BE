@@ -99,7 +99,7 @@ class WbsTaskApiIntegrationTest extends ProjectApiTestSupport {
 		dependencyRepository.saveAndFlush(WbsDependency.finishToStart(projectId, predecessor, successor, creator.getId()));
 
 		final JsonNode tasks = tree(pm);
-		assertThat(tasks.get(0).get("predecessorTaskIds")).isEmpty();
+		assertThat(tasks.get(0).get("predecessorTaskIds").size()).isZero();
 		assertThat(tasks.get(1).get("predecessorTaskIds").get(0).asLong()).isEqualTo(predecessor);
 	}
 
