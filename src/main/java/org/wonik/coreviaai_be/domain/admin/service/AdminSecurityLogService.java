@@ -44,8 +44,10 @@ public class AdminSecurityLogService {
 			 union all
 			 select 'NOTIFICATION' source, id, created_at occurred_at, recipient_user_id user_id,
 			 notification_type event_type, channel summary, null ip_address from notifications
-			) events where (? is null or occurred_at >= ?) and (? is null or occurred_at < ?)
-			and (? is null or user_id = ?) and (? is null or event_type = ?)
+			) events where (cast(? as timestamp with time zone) is null or occurred_at >= cast(? as timestamp with time zone))
+			and (cast(? as timestamp with time zone) is null or occurred_at < cast(? as timestamp with time zone))
+			and (cast(? as bigint) is null or user_id = cast(? as bigint))
+			and (cast(? as varchar) is null or event_type = cast(? as varchar))
 			""" + cursorFilter + " order by occurred_at desc, source asc, id desc limit ?";
 		final List<Object> parameters = new ArrayList<>(Arrays.asList(
 			from, from, to, to, userId, userId, type, type));
