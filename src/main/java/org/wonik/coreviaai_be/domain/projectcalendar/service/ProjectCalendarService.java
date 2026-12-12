@@ -8,9 +8,10 @@ import java.util.List;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.wonik.coreviaai_be.domain.project.entity.Project;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
+import org.wonik.coreviaai_be.domain.project.policy.ProjectActionGate;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectFeatureAssignmentRepository;
 import org.wonik.coreviaai_be.domain.projectcalendar.entity.ProjectCalendarEvent;
 import org.wonik.coreviaai_be.domain.projectcalendar.repository.ProjectCalendarEventRepository;
@@ -37,6 +38,7 @@ public class ProjectCalendarService {
 	static final String TASK = "TASK";
 
 	private final ProjectAccessPolicy accessPolicy;
+	private final ProjectActionGate actionGate;
 	private final ProjectFeatureAssignmentRepository featureRepository;
 	private final ProjectCalendarEventRepository eventRepository;
 	private final WbsTaskRepository taskRepository;
@@ -75,8 +77,8 @@ public class ProjectCalendarService {
 		final Instant endAt,
 		final boolean allDay
 	) {
-		final Project project = accessPolicy.getVisibleProject(userId, projectId);
-		accessPolicy.requireWritable(project);
+		accessPolicy.getVisibleProject(userId, projectId);
+		actionGate.require(userId, projectId, ProjectAction.CALENDAR_EDIT);
 		requireFeature(projectId);
 		SchedulePolicy.validatePeriod(startAt, endAt);
 		final ProjectCalendarEvent saved = eventRepository.save(

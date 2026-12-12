@@ -28,14 +28,14 @@ class ProjectActionPermissionApiIntegrationTest extends ProjectApiTestSupport {
 	private static final String MATRIX = PROJECTS + "/{id}/action-permissions";
 
 	@Test
-	@DisplayName("새 프로젝트는 기본 IT 매트릭스 96행(액터 6 × 행위 16)을 가진다")
+	@DisplayName("새 프로젝트는 기본 IT 매트릭스 102행(액터 6 × 행위 17)을 가진다")
 	void newProjectHasDefaultMatrix() throws Exception {
 		final Cookie pm = loginAs(creator);
 		final long projectId = createProject(validCreateBody("PERM-1"));
 
 		final JsonNode matrix = readResponse(getAs(pm, MATRIX, projectId));
 
-		assertThat(matrix).hasSize(96);
+		assertThat(matrix).hasSize(102);
 		assertThat(scopeOf(matrix, "PM", "PERMISSION_MANAGE")).isEqualTo("ALL");
 		assertThat(scopeOf(matrix, "DEVELOPER", "PERMISSION_MANAGE")).isEqualTo("NONE");
 		assertThat(scopeOf(matrix, "DEVELOPER", "TASK_EDIT")).isEqualTo("OWN");
