@@ -59,7 +59,7 @@ public final class ProjectActionDefaults {
 	/** 현업 담당자·개발자·QA 순서로 정한 값(3.3 행 기준). */
 	private static ProjectPermissionScope softwareScopeOf(final ProjectActor actor, final ProjectAction action) {
 		return switch (action) {
-			case WBS_EDIT, TASK_EDIT, KANBAN_MOVE, DELIVERABLE_SUBMIT -> pick(actor, NONE, OWN, OWN);
+			case WBS_EDIT, TASK_EDIT, CALENDAR_EDIT, KANBAN_MOVE, DELIVERABLE_SUBMIT -> pick(actor, NONE, OWN, OWN);
 			case MILESTONE_EDIT -> NONE;
 			case COMMENT_WRITE, FILE_UPLOAD -> ALL;
 			case MEETING_EDIT, BOARD_POST, ISSUE_EDIT, NOTE_EDIT -> OWN;
