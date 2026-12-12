@@ -171,4 +171,17 @@ class ProjectCalendarApiIntegrationTest extends ProjectApiTestSupport {
 	private static Map<String, Object> event(final String title, final String startAt, final String endAt) {
 		return body("title", title, "startAt", startAt, "endAt", endAt, "allDay", false);
 	}
+
+	@Test
+	void calendarWriteFollowsActionPermissionLikeWbs() throws Exception {
+		// 기본값(WBS_EDIT과 같음): 현업 담당자 NONE이라 등록 불가, 개발자 OWN이라 등록 가능
+		expectError(postJson(events(), loginAs(businessOwner), event("현업", "2026-12-02T01:00:00Z", "2026-12-02T02:00:00Z")),
+			ErrorCode.PROJECT_ACTION_FORBIDDEN);
+		// PM이 개발자의 캘린더 편집을 NONE으로 바꾸면 같은 규칙으로 막힌다
+		jdbc.update("update project_action_permissions set scope = 'NONE' where project_id = ? and actor = 'DEVELOPER' and action_key = 'CALENDAR_EDIT'", projectId);
+		expectError(postJson(events(), loginAs(developer), event("개발자", "2026-12-02T01:00:00Z", "2026-12-02T02:00:00Z")),
+			ErrorCode.PROJECT_ACTION_FORBIDDEN);
+		// PM은 항상 가능
+		readResponse(postJson(events(), pm, event("PM 일정", "2026-12-02T01:00:00Z", "2026-12-02T02:00:00Z")));
+	}
 }

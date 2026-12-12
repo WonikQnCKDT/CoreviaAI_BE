@@ -20,6 +20,7 @@ public enum ProjectAction {
 	WBS_EDIT(ProjectFeature.WBS, true, false),
 	MILESTONE_EDIT(ProjectFeature.WBS, true, false),
 	TASK_EDIT(ProjectFeature.WBS, true, false),
+	CALENDAR_EDIT(ProjectFeature.CALENDAR, true, false),
 	ISSUE_WORKFLOW(ProjectFeature.ISSUE, true, false),
 	KANBAN_MOVE(ProjectFeature.KANBAN, false, false),
 	COMMENT_WRITE(ProjectFeature.KANBAN, false, false),
