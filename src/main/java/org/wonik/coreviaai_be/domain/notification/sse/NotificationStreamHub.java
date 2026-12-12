@@ -26,7 +26,10 @@ public class NotificationStreamHub {
 		final SseEmitter emitter = new SseEmitter(TIMEOUT_MILLIS);
 		emitters.computeIfAbsent(userId, ignored -> new CopyOnWriteArrayList<>()).add(emitter);
 		emitter.onCompletion(() -> remove(userId, emitter));
-		emitter.onTimeout(() -> remove(userId, emitter));
+		emitter.onTimeout(() -> {
+			remove(userId, emitter);
+			emitter.complete();
+		});
 		emitter.onError(error -> remove(userId, emitter));
 		try {
 			emitter.send(SseEmitter.event().name("ready").data("ok"));
