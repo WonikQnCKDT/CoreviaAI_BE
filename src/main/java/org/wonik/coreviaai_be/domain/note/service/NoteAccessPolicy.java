@@ -82,7 +82,8 @@ public class NoteAccessPolicy {
 		return userRepository.findById(userId).map(User::isActive).orElse(false);
 	}
 
-	private boolean canViewProject(final User viewer, final Project project) {
+	/** 사용자가 프로젝트를 볼 수 있는지(경영진은 소속 범위 기준). 노트 공유 대상 이름 노출 판정에도 쓴다. */
+	public boolean canViewProject(final User viewer, final Project project) {
 		if (viewer.getSystemRole() == SystemRole.EXECUTIVE) {
 			return projectVisibilityPolicy.canExecutiveView(
 				projectVisibilityPolicy.executiveScope(viewer.getDepartmentId()), project);

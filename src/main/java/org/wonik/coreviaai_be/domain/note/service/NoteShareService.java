@@ -75,7 +75,7 @@ public class NoteShareService {
 		}
 		auditLogger.record(actor, AuditAction.NOTE_SHARE_ADDED, AuditTargetType.NOTE, noteId,
 			AuditChanges.create().value("shareType", shareType.name()).value("targetId", targetId));
-		return new NoteShareView(share, targetNames(List.of(share)).get(share.getId()));
+		return new NoteShareView(share, targetNames(ownerId, List.of(share)).get(share.getId()));
 	}
 
 	/** 공유 목록. 소유자만 볼 수 있다. */
@@ -83,7 +83,7 @@ public class NoteShareService {
 	public List<NoteShareView> listShares(final Long ownerId, final Long noteId) {
 		requireOwnedNote(ownerId, noteId);
 		final List<NoteShare> shares = shareRepository.findAllByNoteIdOrderByIdAsc(noteId);
-		final Map<Long, String> names = targetNames(shares);
+		final Map<Long, String> names = targetNames(ownerId, shares);
 		return shares.stream()
 			.map(share -> new NoteShareView(share, names.get(share.getId())))
 			.toList();
@@ -146,8 +146,12 @@ public class NoteShareService {
 		}
 	}
 
-	/** 공유 행마다 대상 이름을 모아서 읽는다(사용자·프로젝트 각각 한 번씩). */
-	private Map<Long, String> targetNames(final List<NoteShare> shares) {
+	/**
+	 * 공유 행마다 대상 이름을 모아서 읽는다(사용자·프로젝트 각각 한 번씩).
+	 * 프로젝트 이름은 소유자가 그 프로젝트를 볼 수 있을 때만 내보낸다. 멤버 전용 프로젝트는 멤버에서 빠진 뒤에도
+	 * 이름이 노출되지 않도록 빈 문자열로 둔다(결함 9: 대외비 프로젝트 이름 노출).
+	 */
+	private Map<Long, String> targetNames(final Long ownerId, final List<NoteShare> shares) {
 		final Set<Long> userIds = shares.stream()
 			.filter(share -> share.getShareType() == NoteShareType.USER)
 			.map(NoteShare::getTargetId).collect(Collectors.toSet());
@@ -156,7 +160,9 @@ public class NoteShareService {
 			.map(NoteShare::getTargetId).collect(Collectors.toSet());
 		final Map<Long, String> userNames = userRepository.findAllById(userIds).stream()
 			.collect(Collectors.toMap(User::getId, User::getName));
+		final User owner = userRepository.findById(ownerId).orElse(null);
 		final Map<Long, String> projectNames = projectRepository.findAllById(projectIds).stream()
+			.filter(project -> owner != null && accessPolicy.canViewProject(owner, project))
 			.collect(Collectors.toMap(Project::getId, Project::getName));
 		return shares.stream().collect(Collectors.toMap(NoteShare::getId, share ->
 			share.getShareType() == NoteShareType.USER
