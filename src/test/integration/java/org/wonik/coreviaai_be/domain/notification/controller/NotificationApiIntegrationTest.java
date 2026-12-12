@@ -128,4 +128,38 @@ class NotificationApiIntegrationTest extends ProjectApiTestSupport {
 		assertThat(items.get(0).get("messageParams").get("endDate").asString()).isEqualTo("2026-12-10");
 		assertThat(items.get(1).get("notificationType").asString()).isEqualTo("ASSIGNED");
 	}
+
+	@Test
+	@DisplayName("담당자의 WBS 일정이 바뀌면 WBS_SCHEDULE_CHANGED를 보내고, 이름만 바꾸면 보내지 않으며, 바꾼 PM은 받지 않는다")
+	void wbsScheduleChangeNotifiesAssigneeOnly() throws Exception {
+		final long taskId = readResponse(postJson("/api/projects/" + projectId + "/wbs/tasks", pm, body(
+			"name", "일정 업무", "description", null, "assigneeUserId", developer.getId(),
+			"startDate", "2026-12-01", "endDate", "2026-12-10", "estimatedEffort", null
+		))).get("taskId").asLong();
+
+		patchJson(pm, body(
+			"phaseId", null, "name", "일정 업무", "description", null, "assigneeUserId", developer.getId(),
+			"startDate", "2026-12-01", "endDate", "2026-12-15", "estimatedEffort", null, "version", versionOf(taskId)
+		), "/api/projects/{projectId}/wbs/tasks/{taskId}", projectId, taskId)
+			.andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
+
+		final JsonNode items = readResponse(getAs(developerCookie, NOTIFICATIONS + "?size=10")).get("items");
+		assertThat(items).hasSize(2);
+		assertThat(items.get(0).get("notificationType").asString()).isEqualTo("WBS_SCHEDULE_CHANGED");
+		assertThat(items.get(0).get("messageKey").asString()).isEqualTo("notification.wbsScheduleChanged");
+		assertThat(items.get(0).get("messageParams").get("taskName").asString()).isEqualTo("일정 업무");
+		assertThat(items.get(0).get("targetId").asLong()).isEqualTo(taskId);
+		assertThat(readResponse(getAs(pm, NOTIFICATIONS + "/unread-count")).get("unreadCount").asLong()).isZero();
+
+		patchJson(pm, body(
+			"phaseId", null, "name", "이름만 바뀜", "description", null, "assigneeUserId", developer.getId(),
+			"startDate", "2026-12-01", "endDate", "2026-12-15", "estimatedEffort", null, "version", versionOf(taskId)
+		), "/api/projects/{projectId}/wbs/tasks/{taskId}", projectId, taskId)
+			.andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
+		assertThat(readResponse(getAs(developerCookie, NOTIFICATIONS + "?size=10")).get("items")).hasSize(2);
+	}
+
+	private long versionOf(final long taskId) {
+		return jdbcTemplate.queryForObject("select version from wbs_tasks where id = ?", Long.class, taskId);
+	}
 }
