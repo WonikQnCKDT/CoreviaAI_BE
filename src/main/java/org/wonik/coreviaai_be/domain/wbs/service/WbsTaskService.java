@@ -190,8 +190,11 @@ public class WbsTaskService {
 		}
 		taskRepository.flush();
 		historyRecorder.changed(actor.userId(), before, TaskSnapshot.of(task));
-		if (!Objects.equals(before.assigneeUserId(), task.getAssigneeUserId())) {
+		final boolean assigneeChanged = !Objects.equals(before.assigneeUserId(), task.getAssigneeUserId());
+		if (assigneeChanged) {
 			notifyAssigned(actor.userId(), task);
+		} else if (scheduleChanged) {
+			notifyScheduleChanged(actor.userId(), task);
 		}
 		if (task.isSubtask()) {
 			deriveParentAggregates(actor.userId(), getTask(projectId, task.getParentTaskId()));
@@ -370,6 +373,20 @@ public class WbsTaskService {
 			NotificationTargetType.TASK,
 			task.getId(),
 			"notification.assigned",
+			Map.of("taskName", task.getName())
+		));
+	}
+
+	/** FR-NTF-01: 담당자의 업무 일정(시작·종료일)이 바뀌면 알린다. 담당자가 없으면 받을 사람이 없고, 바꾼 본인은 제외된다. */
+	private void notifyScheduleChanged(final Long actorUserId, final WbsTask task) {
+		notificationService.publish(new PublishNotification(
+			task.getAssigneeUserId(),
+			actorUserId,
+			NotificationType.WBS_SCHEDULE_CHANGED,
+			task.getProjectId(),
+			NotificationTargetType.TASK,
+			task.getId(),
+			"notification.wbsScheduleChanged",
 			Map.of("taskName", task.getName())
 		));
 	}
