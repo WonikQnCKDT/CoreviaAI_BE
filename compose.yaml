@@ -45,6 +45,12 @@ services:
       AI_LLM_MODEL: ${AI_LLM_MODEL:-}
       AI_LLM_API_KEY: ${AI_LLM_API_KEY:-}
       AI_LLM_FAST_MODEL: ${AI_LLM_FAST_MODEL:-}
+      # KB 의미 검색(RAG). 기본 꺼짐. 켤 때는 모델 폴더를 컨테이너에 읽기 전용으로 연결하고 그 안쪽 경로를 적는다
+      AI_RAG_ENABLED: ${AI_RAG_ENABLED:-false}
+      AI_EMBEDDING_MODEL_DIR: ${AI_EMBEDDING_MODEL_DIR:-}
+      AI_EMBEDDING_MODEL_SHA256: ${AI_EMBEDDING_MODEL_SHA256:-}
+      AI_EMBEDDING_MODEL_DATA_SHA256: ${AI_EMBEDDING_MODEL_DATA_SHA256:-}
+      AI_EMBEDDING_TOKENIZER_SHA256: ${AI_EMBEDDING_TOKENIZER_SHA256:-}
       FILE_STORAGE_ROOT: ${FILE_STORAGE_ROOT:-/app/storage}
       FILE_ENCRYPTION_KEY: ${FILE_ENCRYPTION_KEY:?FILE_ENCRYPTION_KEY is required}
     depends_on:
@@ -62,3 +68,4 @@ volumes:
 networks:
   corevia-net:
     external: true
+    
