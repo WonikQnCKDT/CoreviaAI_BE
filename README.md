@@ -112,6 +112,8 @@ org.wonik
 │  └─ security                       AuthServerSecurityConfig, AuthSessionLoginResolver, AuthSessionTerminator
 ├─ aiserver/                         AI 모듈. FastAPI(CoreviaAI_AI) 코드를 Java로 옮기는 중. 업무 모듈을 import하지 않는다
 │  ├─ llm                            LLM 호출 부품: LlmClient(인터페이스), WixAiLlmClient(Wix AI 호출, timeout·재시도, 사용 토큰 로그), AiLlmProperties(app.ai.llm.*)
+│  ├─ rag                            의미 검색 부품(FR-KB-03, document_chunks): TextChunker(글 자르기), EmbeddingClient(임베딩 약속), DisabledDocumentChunkIndex(기본값: 꺼짐)
+│  │  └─ api                         업무 모듈에 공개하는 계약: DocumentChunkIndex + record(AiChunkDocument·AiChunkHit·AiChunkSourceType)
 │  ├─ domain/wbs
 │  │  ├─ api                         업무 모듈에 공개하는 계약: WbsDraftGenerator + 요청·응답 record(AiWbs*, 02. AI 생성 API 형태)
 │  │  ├─ service                     LlmWbsDraftGenerator: 질문(WbsPromptBuilder) → LLM 호출 → 답 읽기 → 공수 반올림 → 결과 검사를 순서대로 실행(읽기·반올림·검사 규칙은 policy)
@@ -154,8 +156,9 @@ org.wonik
 │  │  └─ dto                         request / response
 │  ├─ domain/kb                      지식 허브 질문 응답 (FR-KB-03, SCRUM-143)
 │  │  ├─ controller                  KbQaController(POST /api/kb/qa)
-│  │  ├─ service                     KbQaService(근거 찾기 → AI 호출 → 근거 연결 → 감사 로그), KbEvidenceFinder(지식 허브 승인 버전에서 근거 문서 5건 이내 선택)
-│  │  ├─ policy                      KbKeywordExtractor(질문에서 검색 단어 추출)
+│  │  ├─ service                     KbQaService(근거 찾기 → AI 호출 → 근거 연결 → 감사 로그), KbEvidenceFinder(의미 검색 → 없으면 키워드 검색, 근거 문서 5건 이내), KbChunkSyncService(승인 버전과 의미 검색 색인 맞추기)
+│  │  ├─ policy                      KbKeywordExtractor(질문에서 검색 단어 추출), KbMarkdownCleaner(색인 전 이미지 표시 제거)
+│  │  ├─ scheduler                   KbChunkSyncScheduler(의미 검색을 켰을 때만 5분마다 색인 동기화, 전용 스레드)
 │  │  └─ dto                         request / response (service/result는 서비스 결과)
 │  └─ security                       CoreviaSecurityConfig
 └─ global/                           공통. authserver·coreviaai_be를 import하지 않는다
@@ -415,7 +418,8 @@ org.wonik
 - 흐름: FE → `coreviaai_be`(`KbQaController` → `KbQaService`) → `aiserver` 계약 `KbAnswerGenerator`(같은 프로세스 호출). 근거 문서 찾기·권한·감사 로그는 업무 모듈이, LLM 호출은 aiserver(`LlmKbAnswerGenerator`)만 한다. LLM 연결 정보(`AI_LLM_BASE_URL`·`AI_LLM_MODEL`)가 없으면 503 `AI_NOT_READY`를 돌려준다. 모델은 경량 모델 `AI_LLM_FAST_MODEL`(비우면 `AI_LLM_MODEL`)을 쓴다. `KB_ANSWER`가 `app.ai.fast-model.features`에 들어 있기 때문이다.
 - 범위(이번 구현): **지식 허브의 승인된 버전만** 근거로 쓴다. 승인 전·해제된 버전과 이미지·첨부 본문은 쓰지 않는다. 지식사전·게시글·허브에 등록하지 않은 회의록은 BE에 해당 기능이 없거나 허브에 없어 포함하지 않았고, 포함 범위는 팀(PM) 확인 대기다.
 - 권한: `KnowledgeHubBrowseService`가 질문자의 열람 권한과 '승인된 버전만 공개' 규칙으로 문서를 걸러 준다. AI에는 그렇게 걸러진 문서만 보낸다(권한 판단을 AI에 맡기지 않는다).
-- 근거 찾기: 질문에서 핵심 단어를 최대 5개 뽑고(`KbKeywordExtractor`: 질문 말·한 글자 단어·끝의 조사 제거), 단어마다 허브를 검색해(단어당 10건) 여러 단어에 걸린 문서를 앞에 둔다(걸린 수가 같으면 최근 등록 문서). 근거 문서는 최대 5건이다. 현재 검색은 입력한 글자가 그대로 들어 있는지만 보는 방식이라 말투가 다르면 못 찾을 수 있다.
+- 근거 찾기: 의미 검색(아래)을 쓸 수 있으면 먼저 쓰고, 꺼져 있거나 실패하거나 결과가 없으면 키워드 검색을 쓴다. 키워드 검색은 질문에서 핵심 단어를 최대 5개 뽑고(`KbKeywordExtractor`: 질문 말·한 글자 단어·끝의 조사 제거), 단어마다 허브를 검색해(단어당 10건) 여러 단어에 걸린 문서를 앞에 둔다(걸린 수가 같으면 최근 등록 문서). 근거 문서는 최대 5건이다. 키워드 검색은 입력한 글자가 그대로 들어 있는지만 보는 방식이라 말투가 다르면 못 찾을 수 있다.
+- 의미 검색(RAG, 진행 중): ERD 09. 지식의 `document_chunks`(ai_server 소유)를 쓴다. 공개 계약은 `aiserver.rag.api.DocumentChunkIndex`이고, 기본값(`app.ai.rag.enabled` 없음·false)은 `DisabledDocumentChunkIndex`라 항상 꺼져 있어 기존 키워드 검색만 동작한다. 켜면 `KbChunkSyncScheduler`가 5분마다(`app.ai.rag.kb-sync-interval`) 지식 허브를 읽기만 해서 승인 버전을 색인하고(이미지 표시 제거, 800자 조각, 한 번에 50건), 재승인은 바꾸고 해제·삭제는 뺀다. 지식 허브 코드는 고치지 않는다. 검색으로 찾은 문서도 `KnowledgeHubBrowseService.getPublished`로 질문자 권한·공개 상태를 다시 확인한 뒤 근거로 쓴다. 남은 일: 임베딩(bge-m3, 애플리케이션 안에서 ONNX로 실행 예정, 의존성 검토 필요)과 pgvector 저장소(회사 DB 확장 확인 필요). 회사 노트는 등록 ID가 없어 응답의 근거(`registrationId`)로 가리킬 수 없으므로 포함하지 않았다(PM 확인 대기).
 - 근거가 없으면 AI를 부르지 않는다: 후보가 0건이면 `found=false`, `answer="관련 문서 없음"`, `aiGenerated=false`, `sources=[]`. AI가 `found=false`로 답하거나 AI가 쓴 근거 번호가 후보에 하나도 맞지 않을 때도 같은 응답이다(추측 답변 금지).
 - 성공 응답: `found=true`, `answer`(3~6문장), `aiGenerated=true`('AI 초안' 표시는 FE가 한다, NFR-10), `sources`(1건 이상: `registrationId`·`versionNo`·`title`. 문서 본문은 내려주지 않는다). 근거는 AI가 실제로 쓴 문서만, AI가 준 순서대로 담는다.
 - 시간 제한(NFR-03): LLM 호출은 별도 스레드에서 28초까지만 기다리고 넘으면 호출을 중단하고 504 `AI_TIMEOUT`을 준다(근거 검색·감사 기록에 쓸 2초를 남겨 둔 값). 동시에 16건을 넘는 LLM 호출은 503 `AI_NOT_READY`다. 실제 LLM(`anthropic/claude-haiku-5.5`) 수동 확인에서 응답은 1.3~1.9초였다.
