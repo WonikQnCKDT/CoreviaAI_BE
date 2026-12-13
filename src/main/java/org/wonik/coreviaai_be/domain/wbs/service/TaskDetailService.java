@@ -6,6 +6,7 @@ import java.util.Map;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.wonik.coreviaai_be.domain.risk.recalc.RiskRecalcQueue;
 import org.wonik.coreviaai_be.domain.wbs.entity.BoardColumn;
 import org.wonik.coreviaai_be.domain.wbs.entity.TaskAttributes;
 import org.wonik.coreviaai_be.domain.wbs.entity.TaskDetails;
@@ -45,6 +46,8 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @RequiredArgsConstructor
 public class TaskDetailService {
+
+	private final RiskRecalcQueue riskRecalcQueue;
 
 	private final WbsTaskAccessPolicy accessPolicy;
     private final BoardColumnRepository columns;
@@ -91,6 +94,7 @@ public class TaskDetailService {
 		final Long taskId,
 		final UpdateTaskProgressCommand command
 	) {
+        riskRecalcQueue.enqueueInputChanged(projectId);
 		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.TASK_EDIT, WbsTaskAccessPolicy.TASK_FEATURES);
 		final WbsTask task = getTask(projectId, taskId);
 		editor.requireCanUpdate(task);

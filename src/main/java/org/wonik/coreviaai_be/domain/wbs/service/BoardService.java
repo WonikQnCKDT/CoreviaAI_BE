@@ -15,6 +15,7 @@ import org.wonik.coreviaai_be.domain.notification.service.NotificationService;
 import org.wonik.coreviaai_be.domain.notification.service.command.PublishNotification;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectPhaseRepository;
 import org.wonik.coreviaai_be.domain.project.service.ProjectActivityRecorder;
+import org.wonik.coreviaai_be.domain.risk.recalc.RiskRecalcQueue;
 import org.wonik.coreviaai_be.domain.wbs.entity.BoardColumn;
 import org.wonik.coreviaai_be.domain.wbs.entity.BoardLayout;
 import org.wonik.coreviaai_be.domain.wbs.entity.TaskSnapshot;
@@ -47,6 +48,8 @@ import lombok.RequiredArgsConstructor;
 @Service
 @RequiredArgsConstructor
 public class BoardService {
+
+	private final RiskRecalcQueue riskRecalcQueue;
 
 	private final WbsTaskAccessPolicy accessPolicy;
 	private final BoardReader boardReader;
@@ -97,6 +100,7 @@ public class BoardService {
 		final Long taskId,
 		final MoveBoardCardCommand command
 	) {
+        riskRecalcQueue.enqueueInputChanged(projectId);
 		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.KANBAN_MOVE, WbsTaskAccessPolicy.BOARD_FEATURES);
 		final WbsTask task = taskRepository.findByIdAndProjectId(taskId, projectId)
 			.orElseThrow(() -> new CustomException(ErrorCode.WBS_TASK_NOT_FOUND));

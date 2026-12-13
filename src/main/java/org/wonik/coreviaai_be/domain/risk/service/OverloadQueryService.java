@@ -15,16 +15,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.wonik.coreviaai_be.domain.department.entity.Department;
 import org.wonik.coreviaai_be.domain.department.repository.DepartmentRepository;
-import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectVisibilityPolicy;
-import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberRepository;
-import org.wonik.coreviaai_be.domain.risk.entity.RiskAnalysisRun;
-import org.wonik.coreviaai_be.domain.risk.entity.RiskDetection;
-import org.wonik.coreviaai_be.domain.risk.entity.type.RiskDetectionType;
-import org.wonik.coreviaai_be.domain.risk.entity.type.RiskRunStatus;
-import org.wonik.coreviaai_be.domain.risk.repository.RiskAnalysisRunRepository;
-import org.wonik.coreviaai_be.domain.risk.repository.RiskDetectionRepository;
+import org.wonik.coreviaai_be.domain.risk.entity.ProjectRiskLatest;
+import org.wonik.coreviaai_be.domain.risk.entity.RiskPersonLoadResult;
+import org.wonik.coreviaai_be.domain.risk.engine.judge.OverloadJudge;
+import org.wonik.coreviaai_be.domain.risk.repository.ProjectRiskLatestRepository;
+import org.wonik.coreviaai_be.domain.risk.repository.RiskPersonLoadResultRepository;
+import org.wonik.coreviaai_be.domain.risk.repository.RiskSnapshotRepository;
 import org.wonik.coreviaai_be.domain.risk.service.result.OverloadView;
 import org.wonik.coreviaai_be.domain.risk.service.result.OverloadView.AssigneeLoad;
 import org.wonik.coreviaai_be.domain.risk.service.result.OverloadView.DepartmentLoad;
@@ -36,111 +34,93 @@ import org.wonik.global.user.entity.User;
 import org.wonik.global.user.repository.UserRepository;
 
 import lombok.RequiredArgsConstructor;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 최근 성공한 일일 계산의 인력 편중을 권한에 맞게 돌려준다(FR-AIR-03, 권한 매트릭스 3.3).
- * PM은 프로젝트의 담당자 전원, 개발자·QA는 본인, 경영진은 소속 범위 부서의 인원 수만 본다.
+ * 프로젝트의 최신 스냅샷에서 인력 편중을 권한에 맞게 돌려준다(FR-AIR-03, 권한 매트릭스 3.3).
+ * 담당자별 값은 PM과 시스템 관리자만 본다. 경영진은 소속 범위 부서의 편중 인원 수만 본다.
+ * 그 밖의 역할은 조회할 수 없다. 편중 기준은 부하율 100%(W03 > 0)다.
  */
 @Service
 @RequiredArgsConstructor
 public class OverloadQueryService {
 
 	static final String UNAFFILIATED_DEPARTMENT_NAME = "소속 없음";
+	static final int THRESHOLD_PERCENT = 100;
 
 	private final ProjectAccessPolicy accessPolicy;
 	private final ProjectVisibilityPolicy visibilityPolicy;
-	private final ProjectMemberRepository memberRepository;
-	private final RiskAnalysisRunRepository runRepository;
-	private final RiskDetectionRepository detectionRepository;
+	private final ProjectRiskLatestRepository latestRepository;
+	private final RiskSnapshotRepository snapshotRepository;
+	private final RiskPersonLoadResultRepository personLoadRepository;
 	private final UserRepository userRepository;
 	private final DepartmentRepository departmentRepository;
-	private final OperationalRiskSettingsProvider operationalSettings;
-	private final JsonMapper jsonMapper;
 
 	@Transactional(readOnly = true)
 	public OverloadView find(final Long viewerId, final Long projectId) {
 		accessPolicy.getVisibleProject(viewerId, projectId);
 		final User viewer = accessPolicy.getViewer(viewerId);
-		final Scope scope = resolveScope(viewer, projectId);
-		final Optional<RiskAnalysisRun> run = runRepository.findFirstByStatusOrderByRunDateDesc(RiskRunStatus.SUCCEEDED);
-		if (run.isEmpty()) {
-			return OverloadView.empty(scope, operationalSettings.workloadSharePercent());
+		final Scope scope = resolveScope(viewer, viewerId, projectId);
+
+		final Optional<ProjectRiskLatest> latest = latestRepository.findById(projectId);
+		if (latest.isEmpty()) {
+			return OverloadView.empty(scope, THRESHOLD_PERCENT);
 		}
-		final List<RiskDetection> detections = detectionRepository
-			.findAllByRunIdAndProjectIdAndDetectionTypeOrderByTargetIdAsc(
-				run.get().getId(), projectId, RiskDetectionType.OVERLOAD);
-		final int threshold = detections.stream()
-			.map(this::thresholdOf)
-			.flatMap(Optional::stream)
-			.findFirst()
-			.orElse(operationalSettings.workloadSharePercent());
+		final var snapshot = snapshotRepository.findById(latest.get().getSnapshotId()).orElseThrow();
+		final List<RiskPersonLoadResult> overloaded = personLoadRepository
+			.findAllBySnapshotIdOrderByPersonIdAsc(snapshot.getId()).stream()
+			.filter(row -> row.getJudgment() == OverloadJudge.Judgment.OVERLOAD_RISK)
+			.toList();
+
 		if (scope == Scope.DEPARTMENTS) {
-			return new OverloadView(scope, threshold, run.get().getRunDate(), List.of(),
-				departmentsOf(viewer, detections));
+			return new OverloadView(scope, THRESHOLD_PERCENT, snapshot.getBaseDate(), List.of(),
+				departmentsOf(viewer, overloaded));
 		}
-		final List<RiskDetection> visible = accessPolicy.isPm(viewerId, projectId)
-			? detections
-			: detections.stream().filter(row -> viewerId.equals(row.getTargetId())).toList();
-		return new OverloadView(scope, threshold, run.get().getRunDate(), assigneesOf(visible), List.of());
+		return new OverloadView(scope, THRESHOLD_PERCENT, snapshot.getBaseDate(), assigneesOf(overloaded), List.of());
 	}
 
-	private Scope resolveScope(final User viewer, final Long projectId) {
+	private Scope resolveScope(final User viewer, final Long viewerId, final Long projectId) {
 		if (viewer.getSystemRole() == SystemRole.EXECUTIVE) {
 			return Scope.DEPARTMENTS;
 		}
-		if (accessPolicy.isPm(viewerId(viewer), projectId)) {
+		if (viewer.getSystemRole() == SystemRole.SYSTEM_ADMIN || accessPolicy.isPm(viewerId, projectId)) {
 			return Scope.ASSIGNEES;
 		}
-		return memberRepository.findByProjectIdAndUserId(projectId, viewer.getId())
-			.map(member -> member.getActor())
-			.filter(actor -> actor == ProjectActor.DEVELOPER || actor == ProjectActor.QA)
-			.map(actor -> Scope.ASSIGNEES)
-			.orElseThrow(() -> new CustomException(ErrorCode.OVERLOAD_VIEW_FORBIDDEN));
+		throw new CustomException(ErrorCode.OVERLOAD_VIEW_FORBIDDEN);
 	}
 
-	private static Long viewerId(final User viewer) {
-		return viewer.getId();
-	}
-
-	private List<AssigneeLoad> assigneesOf(final List<RiskDetection> detections) {
-		if (detections.isEmpty()) {
+	private List<AssigneeLoad> assigneesOf(final List<RiskPersonLoadResult> rows) {
+		if (rows.isEmpty()) {
 			return List.of();
 		}
-		final Map<Long, User> users = userRepository.findAllById(detections.stream().map(RiskDetection::getTargetId).toList())
-			.stream()
-			.collect(Collectors.toMap(User::getId, Function.identity()));
+		final Map<Long, User> users = usersById(rows.stream().map(RiskPersonLoadResult::getPersonId).toList());
 		final List<AssigneeLoad> loads = new ArrayList<>();
-		for (final RiskDetection detection : detections) {
-			final User user = users.get(detection.getTargetId());
-			if (user == null) {
+		for (final RiskPersonLoadResult row : rows) {
+			final User user = users.get(row.getPersonId());
+			// 부하율이 없는 행(가용 공수 0)은 화면에 비율을 줄 수 없어 뺀다
+			if (user == null || row.getW04() == null) {
 				continue;
 			}
-			final StoredDetails details = readDetails(detection.getDetails());
 			loads.add(new AssigneeLoad(
 				user.getId(),
 				user.getName(),
-				detection.getMetricValue(),
-				details.allocatedEffort(),
-				details.availableDays()));
+				row.getW04(),
+				row.getW01(),
+				row.getW02().intValue()));
 		}
 		loads.sort(Comparator.comparing(AssigneeLoad::userId));
 		return loads;
 	}
 
-	private List<DepartmentLoad> departmentsOf(final User executive, final List<RiskDetection> detections) {
-		if (detections.isEmpty()) {
+	private List<DepartmentLoad> departmentsOf(final User executive, final List<RiskPersonLoadResult> rows) {
+		if (rows.isEmpty()) {
 			return List.of();
 		}
 		final Set<Long> scope = visibilityPolicy.executiveScope(executive.getDepartmentId());
-		final Map<Long, User> users = userRepository.findAllById(detections.stream().map(RiskDetection::getTargetId).toList())
-			.stream()
-			.collect(Collectors.toMap(User::getId, Function.identity()));
+		final Map<Long, User> users = usersById(rows.stream().map(RiskPersonLoadResult::getPersonId).toList());
 		final Map<Long, Integer> counts = new HashMap<>();
 		int unaffiliated = 0;
-		for (final RiskDetection detection : detections) {
-			final User user = users.get(detection.getTargetId());
+		for (final RiskPersonLoadResult row : rows) {
+			final User user = users.get(row.getPersonId());
 			if (user == null) {
 				continue;
 			}
@@ -163,33 +143,8 @@ public class OverloadQueryService {
 		return loads;
 	}
 
-	private Optional<Integer> thresholdOf(final RiskDetection detection) {
-		final JsonNode node = readTree(detection.getDetails());
-		if (node == null || !node.hasNonNull("thresholdPercent")) {
-			return Optional.empty();
-		}
-		return Optional.of(node.get("thresholdPercent").asInt());
-	}
-
-	private StoredDetails readDetails(final String json) {
-		final JsonNode node = readTree(json);
-		if (node == null) {
-			return new StoredDetails(null, 0);
-		}
-		final BigDecimal effort = node.hasNonNull("allocatedEffort")
-			? new BigDecimal(node.get("allocatedEffort").asString())
-			: null;
-		final int days = node.hasNonNull("availableDays") ? node.get("availableDays").asInt() : 0;
-		return new StoredDetails(effort, days);
-	}
-
-	private JsonNode readTree(final String json) {
-		if (json == null || json.isBlank()) {
-			return null;
-		}
-		return jsonMapper.readTree(json);
-	}
-
-	private record StoredDetails(BigDecimal allocatedEffort, int availableDays) {
+	private Map<Long, User> usersById(final List<Long> ids) {
+		return userRepository.findAllById(ids).stream()
+			.collect(Collectors.toMap(User::getId, Function.identity()));
 	}
 }
