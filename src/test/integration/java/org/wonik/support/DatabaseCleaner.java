@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 /**
+ * 테스트 사이에 데이터를 초기화한다. (압축된 컨텍스트 > 대화 메시지 > 채팅 세션 > 사용자 정보순)
  * 통합 테스트 사이에 공유 H2의 업무 데이터를 FK 역순으로 비운다.
  * 여러 테스트 클래스가 같은 스프링 컨텍스트(같은 DB)를 쓰므로, 한 클래스가 남긴 행이 다른 클래스의
  * 사용자·부서 삭제를 FK 위반으로 막지 않도록 테이블을 추가하면 여기에도 추가한다.
@@ -17,6 +18,11 @@ public class DatabaseCleaner {
 	private final JdbcTemplate jdbcTemplate;
 
 	public void clearAll() {
+		// 챗봇 데이터는 FK 역순으로 삭제한다.
+		jdbcTemplate.update("DELETE FROM chat_contexts");
+		jdbcTemplate.update("DELETE FROM chat_messages");
+		jdbcTemplate.update("DELETE FROM chat_sessions");
+
 		jdbcTemplate.update("DELETE FROM meeting_create_requests");
 		jdbcTemplate.update("DELETE FROM action_items");
 		jdbcTemplate.update("DELETE FROM meeting_decisions");

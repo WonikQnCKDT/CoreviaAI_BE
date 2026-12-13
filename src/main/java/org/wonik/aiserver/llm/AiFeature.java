@@ -14,5 +14,7 @@ public enum AiFeature {
 	/** 주간 리포트 초안(FR-RPT-01). 업무일지 원문이 들어가므로 사내 모델로 고정 */
 	WEEKLY_REPORT,
 	/** 업무 구체화 초안(FR-TSK-11). 업무·회의록 본문이라 사내 모델로 고정 */
-	TASK_ELABORATION
+	TASK_ELABORATION,
+	/** 챗봇 대화 컨텍스트 압축. 사내 모델 고정. */
+	CHAT_CONTEXT_SUMMARY
 }
