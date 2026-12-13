@@ -13,6 +13,7 @@ import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.wonik.coreviaai_be.domain.risk.recalc.RiskRecalcQueue;
 import org.wonik.coreviaai_be.domain.project.entity.Project;
 import org.wonik.coreviaai_be.domain.wbs.entity.Milestone;
 import org.wonik.coreviaai_be.domain.wbs.entity.MilestoneDeadline;
@@ -58,6 +59,8 @@ public class MilestoneService {
 	/** 마일스톤 하나에 연결할 수 있는 작업 수(AI 초안 반영의 relatedTaskIds 상한과 같음). */
 	public static final int MAX_TASKS_PER_MILESTONE = 200;
 
+	private final RiskRecalcQueue riskRecalcQueue;
+
 	private final WbsTaskAccessPolicy accessPolicy;
 	private final MilestoneRepository milestoneRepository;
 	private final MilestoneTaskRepository milestoneTaskRepository;
@@ -79,6 +82,7 @@ public class MilestoneService {
 
 	@Transactional
 	public MilestoneView create(final AuditActor actor, final Long projectId, final CreateMilestoneCommand command) {
+        riskRecalcQueue.enqueueInputChanged(projectId);
 		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.MILESTONE_EDIT);
 		editor.requirePm();
 		validateTargetDate(editor.project(), command.targetDate());
@@ -105,6 +109,7 @@ public class MilestoneService {
 		final Long milestoneId,
 		final UpdateMilestoneCommand command
 	) {
+        riskRecalcQueue.enqueueInputChanged(projectId);
 		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.MILESTONE_EDIT);
 		editor.requirePm();
 		final Milestone milestone = getMilestone(projectId, milestoneId);
@@ -130,6 +135,7 @@ public class MilestoneService {
 		final Long milestoneId,
 		final ReplaceMilestoneTasksCommand command
 	) {
+        riskRecalcQueue.enqueueInputChanged(projectId);
 		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.MILESTONE_EDIT);
 		editor.requirePm();
 		final Milestone milestone = getMilestone(projectId, milestoneId);
@@ -162,6 +168,7 @@ public class MilestoneService {
 	 */
 	@Transactional
 	public void delete(final AuditActor actor, final Long projectId, final Long milestoneId) {
+        riskRecalcQueue.enqueueInputChanged(projectId);
 		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.MILESTONE_EDIT);
 		editor.requirePm();
 		final Milestone milestone = getMilestone(projectId, milestoneId);

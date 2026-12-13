@@ -38,6 +38,12 @@ public class DatabaseCleaner {
 		jdbcTemplate.update("DELETE FROM worklogs");
 		jdbcTemplate.update("DELETE FROM risk_detections");
 		jdbcTemplate.update("DELETE FROM risk_analysis_runs");
+		// 재계산 스냅샷 계층은 프로젝트·스냅샷을 참조하므로 최신 포인터 → 인력·작업 결과 → 스냅샷 → 재계산 요청 순서로 지운다.
+		jdbcTemplate.update("DELETE FROM project_risk_latest");
+		jdbcTemplate.update("DELETE FROM person_load_result");
+		jdbcTemplate.update("DELETE FROM task_risk_result");
+		jdbcTemplate.update("DELETE FROM risk_snapshot");
+		jdbcTemplate.update("DELETE FROM recalc_request");
 		jdbcTemplate.update("DELETE FROM ai_drafts");
 		// 업무 이력은 운영에서 지우지 않는 기록이지만(append-only) 테스트 사이에는 비운다. task_id FK는 없고 actor_user_id만 users를 참조한다.
 		jdbcTemplate.update("DELETE FROM task_elaboration_drafts");

@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -27,6 +28,7 @@ import org.wonik.authserver.domain.credential.entity.LocalCredential;
 import org.wonik.authserver.domain.credential.repository.LocalCredentialRepository;
 import org.wonik.coreviaai_be.domain.department.entity.Department;
 import org.wonik.coreviaai_be.domain.department.repository.DepartmentRepository;
+import org.wonik.coreviaai_be.domain.risk.recalc.RiskRecalcQueue;
 import org.wonik.global.audit.AuditAction;
 import org.wonik.global.audit.AuditLog;
 import org.wonik.global.audit.AuditLogRepository;
@@ -47,6 +49,13 @@ import tools.jackson.databind.json.JsonMapper;
 public abstract class ApiIntegrationTestSupport {
 
 	protected static final String USER_PASSWORD = "Passw0rd!";
+
+	/**
+	 * 재계산 요청 적재는 PostgreSQL 전용 ON CONFLICT 구문을 쓰므로 H2 API 테스트에서는 목으로 대체한다.
+	 * 실제 적재 SQL은 RiskRecalcQueueSqlIntegrationTest가 PostgreSQL에서 검증한다.
+	 */
+	@MockitoBean
+	protected RiskRecalcQueue riskRecalcQueue;
 
 	@Autowired
 	protected MockMvc mockMvc;
