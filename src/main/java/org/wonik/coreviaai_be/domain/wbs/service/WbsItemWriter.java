@@ -9,6 +9,7 @@ import java.util.Map;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.wonik.coreviaai_be.domain.risk.recalc.RiskRecalcQueue;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectPhaseRepository;
 import org.wonik.coreviaai_be.domain.wbs.entity.Milestone;
 import org.wonik.coreviaai_be.domain.wbs.entity.MilestoneTask;
@@ -41,6 +42,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class WbsItemWriter {
 
+	private final RiskRecalcQueue riskRecalcQueue;
+
 	private final WbsTaskRepository taskRepository;
 	private final ProjectPhaseRepository phaseRepository;
 	private final WbsDependencyRepository dependencyRepository;
@@ -55,6 +58,7 @@ public class WbsItemWriter {
 		final Long userId,
 		final ApplyWbsDraftCommand command
 	) {
+        riskRecalcQueue.enqueueInputChanged(projectId);
 		final Long initialColumnId = boardColumnRepository.findInitialColumnId(projectId);
 		final Map<String, WbsTask> tasks = saveTasks(projectId, userId, initialColumnId, command.tasks());
 		final Map<String, Long> taskIds = new LinkedHashMap<>();

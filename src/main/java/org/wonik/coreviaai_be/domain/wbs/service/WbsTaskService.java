@@ -13,6 +13,7 @@ import org.wonik.coreviaai_be.domain.notification.service.NotificationService;
 import org.wonik.coreviaai_be.domain.notification.service.command.PublishNotification;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectPhaseRepository;
 import org.wonik.coreviaai_be.domain.project.service.ProjectActivityRecorder;
+import org.wonik.coreviaai_be.domain.risk.recalc.RiskRecalcQueue;
 import org.wonik.coreviaai_be.domain.wbs.entity.TaskDetails;
 import org.wonik.coreviaai_be.domain.wbs.entity.TaskSnapshot;
 import org.wonik.coreviaai_be.domain.wbs.entity.WbsTask;
@@ -63,6 +64,8 @@ public class WbsTaskService {
 	/** 프로젝트당 WBS 항목(작업 + 하위작업) 상한. NFR-02(작업 1,000건 렌더링)의 2배로, 트리를 한 번에 돌려줄 수 있는 크기다. */
 	public static final int MAX_ITEMS_PER_PROJECT = 2000;
 
+	private final RiskRecalcQueue riskRecalcQueue;
+
 	private final WbsTaskAccessPolicy accessPolicy;
 	private final WbsTaskRules rules;
 	private final ProjectPhaseRepository phaseRepository;
@@ -98,6 +101,7 @@ public class WbsTaskService {
 
 	private WbsTaskChange create(final AuditActor actor, final Long projectId, final CreateWbsTaskCommand command,
 		final boolean fromCalendar) {
+        riskRecalcQueue.enqueueInputChanged(projectId);
 		final WbsEditor editor = fromCalendar
 			? accessPolicy.getCalendarTaskEditor(actor.userId(), projectId)
 			: accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.WBS_EDIT);
@@ -160,6 +164,7 @@ public class WbsTaskService {
 		final Long taskId,
 		final UpdateWbsTaskCommand command
 	) {
+        riskRecalcQueue.enqueueInputChanged(projectId);
 		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.WBS_EDIT);
 		final WbsTask task = getTask(projectId, taskId);
 		editor.requireCanUpdate(task);
@@ -215,6 +220,7 @@ public class WbsTaskService {
 		final Long taskId,
 		final MoveWbsTaskCommand command
 	) {
+        riskRecalcQueue.enqueueInputChanged(projectId);
 		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.WBS_EDIT);
 		editor.requirePm();
 		final WbsTask task = getTask(projectId, taskId);
@@ -271,6 +277,7 @@ public class WbsTaskService {
 	 */
 	@Transactional
 	public WbsTaskChange delete(final AuditActor actor, final Long projectId, final Long taskId) {
+        riskRecalcQueue.enqueueInputChanged(projectId);
 		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.WBS_EDIT);
 		editor.requirePm();
 		final WbsTask task = getTask(projectId, taskId);
