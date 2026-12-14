@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -41,6 +42,10 @@ public interface WbsTaskRepository extends JpaRepository<WbsTask, Long> {
 	/** 다른 프로젝트의 작업 ID로 접근하지 못하도록 항상 프로젝트와 함께 찾는다. */
 	Optional<WbsTask> findByIdAndProjectId(Long id, Long projectId);
 
+	/** 다중 담당자를 사용하는 단건 검증용 조회. 담당자 컬렉션은 트랜잭션 밖에서도 사용할 수 있게 함께 읽는다. */
+	@EntityGraph(attributePaths = "assigneeUserIds")
+	Optional<WbsTask> findWithAssigneesById(Long id);
+
 	/** 프로젝트 WBS 전체(작업·하위작업). 트리는 이 한 번의 조회 결과로 메모리에서 조립한다(N+1 방지). */
 	List<WbsTask> findAllByProjectIdOrderBySortOrderAscIdAsc(Long projectId);
 
@@ -57,23 +62,28 @@ public interface WbsTaskRepository extends JpaRepository<WbsTask, Long> {
 
 	/** 멤버 목록의 담당 업무 수를 한 번에 집계한다(작업·하위작업, 완료 포함). */
 	@Query("""
-		select t.assigneeUserId as assigneeUserId, count(t) as taskCount
-		from WbsTask t
-		where t.projectId = :projectId and t.assigneeUserId in :userIds
-		group by t.assigneeUserId
+		select assignedUserId as assigneeUserId, count(distinct t) as taskCount
+		from WbsTask t join t.assigneeUserIds assignedUserId
+		where t.projectId = :projectId and assignedUserId in :userIds
+		group by assignedUserId
 		""")
 	List<AssigneeTaskCount> countAssignedTasks(
 		@Param("projectId") Long projectId,
 		@Param("userIds") Set<Long> userIds
 	);
 
-	long countByProjectIdAndAssigneeUserId(Long projectId, Long assigneeUserId);
+	@Query("select count(distinct t) from WbsTask t join t.assigneeUserIds assignedUserId "
+		+ "where t.projectId = :projectId and assignedUserId = :assigneeUserId")
+	long countByProjectIdAndAssigneeUserId(@Param("projectId") Long projectId, @Param("assigneeUserId") Long assigneeUserId);
 
 	/** 멤버 제외 전 재배정해야 하는 미완료 작업·하위작업. */
+	@Query("select distinct t from WbsTask t join t.assigneeUserIds assignedUserId "
+		+ "where t.projectId = :projectId and assignedUserId = :assigneeUserId and t.status <> :status "
+		+ "order by t.sortOrder asc, t.id asc")
 	List<WbsTask> findAllByProjectIdAndAssigneeUserIdAndStatusNotOrderBySortOrderAscIdAsc(
-		Long projectId,
-		Long assigneeUserId,
-		WbsTaskStatus status
+		@Param("projectId") Long projectId,
+		@Param("assigneeUserId") Long assigneeUserId,
+		@Param("status") WbsTaskStatus status
 	);
 
 	/** 주어진 ID 중 그 프로젝트의 항목 수. 마일스톤 연결 작업이 모두 같은 프로젝트에 있는지 확인한다. */
@@ -95,10 +105,9 @@ public interface WbsTaskRepository extends JpaRepository<WbsTask, Long> {
 
 	/** 마감일이 그 날짜이고 완료가 아니며 담당자가 있는 작업·하위작업. D-1 알림용. */
 	@Query("""
-		select t from WbsTask t
+		select distinct t from WbsTask t join t.assigneeUserIds assignedUserId
 		where t.endDate = :endDate
 		  and t.status <> :done
-		  and t.assigneeUserId is not null
 		""")
 	List<WbsTask> findDueOn(@Param("endDate") LocalDate endDate, @Param("done") WbsTaskStatus done);
 

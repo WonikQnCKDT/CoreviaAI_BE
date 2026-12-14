@@ -129,9 +129,9 @@ public class WbsTaskService {
 			}
 			phaseId = parent.getPhaseId();
 		}
-		editor.requireCanAssignOnCreate(details.assigneeUserId());
+		editor.requireCanAssignOnCreate(details.assigneeUserIds());
 		rules.validateSchedule(editor.project(), details.startDate(), details.endDate());
-		rules.validateAssignee(projectId, details.assigneeUserId());
+		rules.validateAssignee(projectId, details.assigneeUserIds());
 		if (taskRepository.countByProjectId(projectId) >= MAX_ITEMS_PER_PROJECT) {
 			throw new CustomException(ErrorCode.WBS_TASK_LIMIT_EXCEEDED);
 		}
@@ -175,9 +175,9 @@ public class WbsTaskService {
 		}
 		requireVersion(task, command.version());
 
-		if (!Objects.equals(task.getAssigneeUserId(), details.assigneeUserId())) {
+		if (!Objects.equals(task.getAssigneeUserIds(), details.assigneeUserIds())) {
 			editor.requirePm();
-			rules.validateAssignee(projectId, details.assigneeUserId());
+			rules.validateAssignee(projectId, details.assigneeUserIds());
 		}
 		final boolean scheduleChanged = !task.hasSameSchedule(details.startDate(), details.endDate());
 		if (scheduleChanged) {
@@ -195,9 +195,11 @@ public class WbsTaskService {
 		}
 		taskRepository.flush();
 		historyRecorder.changed(actor.userId(), before, TaskSnapshot.of(task));
-		final boolean assigneeChanged = !Objects.equals(before.assigneeUserId(), task.getAssigneeUserId());
+		final boolean assigneeChanged = !Objects.equals(before.assigneeUserIds(), task.getAssigneeUserIds().stream().sorted().toList());
 		if (assigneeChanged) {
-			notifyAssigned(actor.userId(), task);
+			final List<Long> addedAssignees = task.getAssigneeUserIds().stream()
+				.filter(userId -> !before.assigneeUserIds().contains(userId)).sorted().toList();
+			notifyAssigned(actor.userId(), task, addedAssignees);
 		} else if (scheduleChanged) {
 			notifyScheduleChanged(actor.userId(), task);
 		}
@@ -372,30 +374,38 @@ public class WbsTaskService {
 	}
 
 	private void notifyAssigned(final Long actorUserId, final WbsTask task) {
-		notificationService.publish(new PublishNotification(
-			task.getAssigneeUserId(),
-			actorUserId,
-			NotificationType.ASSIGNED,
-			task.getProjectId(),
-			NotificationTargetType.TASK,
-			task.getId(),
-			"notification.assigned",
-			Map.of("taskName", task.getName())
-		));
+		notifyAssigned(actorUserId, task, task.getAssigneeUserIds().stream().sorted().toList());
+	}
+
+	private void notifyAssigned(final Long actorUserId, final WbsTask task, final List<Long> recipients) {
+		for (final Long assigneeUserId : recipients) {
+			notificationService.publish(new PublishNotification(
+				assigneeUserId,
+				actorUserId,
+				NotificationType.ASSIGNED,
+				task.getProjectId(),
+				NotificationTargetType.TASK,
+				task.getId(),
+				"notification.assigned",
+				Map.of("taskName", task.getName())
+			));
+		}
 	}
 
 	/** FR-NTF-01: 담당자의 업무 일정(시작·종료일)이 바뀌면 알린다. 담당자가 없으면 받을 사람이 없고, 바꾼 본인은 제외된다. */
 	private void notifyScheduleChanged(final Long actorUserId, final WbsTask task) {
-		notificationService.publish(new PublishNotification(
-			task.getAssigneeUserId(),
-			actorUserId,
-			NotificationType.WBS_SCHEDULE_CHANGED,
-			task.getProjectId(),
-			NotificationTargetType.TASK,
-			task.getId(),
-			"notification.wbsScheduleChanged",
-			Map.of("taskName", task.getName())
-		));
+		for (final Long assigneeUserId : task.getAssigneeUserIds().stream().sorted().toList()) {
+			notificationService.publish(new PublishNotification(
+				assigneeUserId,
+				actorUserId,
+				NotificationType.WBS_SCHEDULE_CHANGED,
+				task.getProjectId(),
+				NotificationTargetType.TASK,
+				task.getId(),
+				"notification.wbsScheduleChanged",
+				Map.of("taskName", task.getName())
+			));
+		}
 	}
 
 	private WbsTaskChange changed(final Long taskId, final Long projectId) {
