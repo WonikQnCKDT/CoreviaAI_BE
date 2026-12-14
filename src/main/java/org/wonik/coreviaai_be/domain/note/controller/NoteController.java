@@ -1,6 +1,8 @@
 package org.wonik.coreviaai_be.domain.note.controller;
 
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.util.List;
 
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -18,8 +20,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.wonik.coreviaai_be.domain.note.dto.request.CreateNoteRequest;
+import org.wonik.coreviaai_be.domain.note.dto.request.CreatePersonalNoteRequest;
 import org.wonik.coreviaai_be.domain.note.dto.request.UpdateNoteRequest;
+import org.wonik.coreviaai_be.domain.note.dto.response.NoteCalendarItemResponse;
 import org.wonik.coreviaai_be.domain.note.dto.response.NoteResponse;
 import org.wonik.coreviaai_be.domain.note.dto.response.NoteSummaryResponse;
 import org.wonik.coreviaai_be.domain.note.service.NoteService;
@@ -58,12 +61,20 @@ public class NoteController {
 			.map(NoteSummaryResponse::from));
 	}
 
+	@GetMapping("/calendar")
+	public ApiResponse<List<NoteCalendarItemResponse>> calendar(@AuthenticationPrincipal final LoginUser viewer,
+		@RequestParam final LocalDate from, @RequestParam final LocalDate to) {
+		return ApiResponse.success(noteService.listCalendarNotes(viewer.userId(), from, to).stream()
+			.map(NoteCalendarItemResponse::from).toList());
+	}
+
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	public ApiResponse<NoteResponse> create(@AuthenticationPrincipal final LoginUser viewer,
-		@Valid @RequestBody final CreateNoteRequest request) {
+		@Valid @RequestBody final CreatePersonalNoteRequest request) {
 		return ApiResponse.success(NoteResponse.from(
-			noteService.createNote(viewer.userId(), request.folderId(), request.title(), request.content())));
+			noteService.createNote(viewer.userId(), request.folderId(), request.title(), request.content(),
+				java.util.Set.of(), request.calendarDate())));
 	}
 
 	@GetMapping("/{noteId}")
@@ -76,7 +87,8 @@ public class NoteController {
 	public ApiResponse<NoteResponse> update(@AuthenticationPrincipal final LoginUser viewer,
 		@PathVariable @Positive final Long noteId, @Valid @RequestBody final UpdateNoteRequest request) {
 		return ApiResponse.success(NoteResponse.from(noteService.updateNote(
-			viewer.userId(), noteId, request.title(), request.content(), request.folderId(), request.tags())));
+			viewer.userId(), noteId, request.title(), request.content(), request.folderId(), request.tags(),
+			request.calendarDateProvided(), request.calendarDateValue())));
 	}
 
 	@DeleteMapping("/{noteId}")
