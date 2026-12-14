@@ -140,7 +140,7 @@ org.wonik
 │  │  └─ dto                         request / response
 │  ├─ domain/code                    공통 코드(FR-ADM-07, code_groups·codes): CodeGroup, CommonCode, 화면용 조회 CodeController(/api/codes/{groupCode})·CodeQueryService
 │  ├─ domain/i18n                    다국어 라벨(FR-ADM-06, i18n_labels): I18nLabel, LabelLanguage(표시 언어 결정), 화면용 묶음 LabelController(/api/i18n/labels)·LabelBundleService
-│  ├─ domain/aidraft                 AI 초안·추정 기록(ai_drafts): AiDraft, AiDraftRecorder. 저장만 담당하고 AI 기능 로직은 각 도메인에 둔다
+│  ├─ domain/aiagent                 챗봇 AI Agent 연동 계약(SCRUM-204): AiAgentService(챗봇이 부르는 창구), command/(AgentRequest·AgentMessage·AgentPageContext), result/(AgentResult·AgentOutcome·AgentIntent·AgentSource·AgentSourceType·AgentPendingAction), AgentProgressListener·AgentStage(진행 상태). 실제 구현 전에는 NotReadyAiAgentService(항상 503)
 │  ├─ domain/risk                    일정 지연 감지(FR-AIR-01): RiskAnalysisRunner·DelayDetectionService, policy/(Overdue·ProgressBehind·PredecessorDelay·MilestoneAtRisk), DelayRiskAnalysisScheduler
 │  ├─ domain/wbs                     WBS·일정·업무 (FR-WBS-01 계층형 WBS, FR-WBS-04 마일스톤, FR-PRJ-07 AI 초안 생성·반영, FR-TSK-01 업무 상세·변경 이력)
 │  │  ├─ controller                  WbsTaskController(트리 조회·등록·수정·이동·삭제), TaskController(업무 상세·상세 필드 수정·변경 이력), MilestoneController, WbsAiDraftController(초안 생성·승인 반영)
@@ -432,7 +432,14 @@ org.wonik
 - 감사 로그(NFR-07): `AI_KB_QA_REQUESTED`(대상 USER = 요청자). 값은 `questionLength`, `evidenceCount`, `usedDocumentCount`, `latencyMs`, `outcome`(`ANSWERED`·`NO_EVIDENCE`, AI 실패는 오류 코드 이름)이다. 질문·답 원문은 기록하지 않는다. 기록은 AI 호출 뒤 별도 트랜잭션이며, 기록이 실패해도 원래 응답(AI 오류 포함)은 그대로 돌려준다.
 - 오류: 400(질문이 비었거나 500자 초과), 401(미로그인), 502·503·504(AI 오류. WBS 초안과 같은 고정 메시지).
 - 후속·미구현: 지식사전·게시글·미등록 회의록 검색, 질문·답 저장(`ai_drafts`), 의미 기반 검색(현재는 글자 포함 검색), FE 근거 링크 경로 확정.
-
+### 챗봇 AI Agent 연동 계약 (SCRUM-204)
+- 역할: 챗봇(SCRUM-203)은 인증·세션·대화 저장·컨텍스트 압축·deadline·SSE·저장 승인을, AI Agent(SCRUM-204)는 질문 재구성·의도 분석·Tool 실행·자료 검색(KB·노트·파일 의미 검색, 일정·업무 조회)·최종 답변·출처·자료별 권한 확인을 맡는다. 두 쪽은 `AiAgentService.answer(actor, AgentRequest, AgentProgressListener)` 하나로만 만난다.
+- 입력(`AgentRequest`): sessionId, question(500자 이하, 기존 KB 질의응답과 같음), contextSummary, recentMessages(현재 질문 제외), pageContext(권한 근거 아님), deadline(절대 시각). 질문자는 인증 정보의 `AuditActor`로 따로 받는다.
+- 결과(`AgentResult`): outcome(ANSWERED·NO_EVIDENCE·NEEDS_CONFIRMATION·UNSUPPORTED), answer, aiGenerated(NFR-10), sources(종류·ID·제목·버전·날짜, 본문·경로·URL 제외, 같은 원본은 하나로), pendingAction(NEEDS_CONFIRMATION일 때만), intent. 장애·시간 초과는 결과로 숨기지 않고 503·504·502 오류로 알린다.
+- 진행 상태: Agent가 `AgentProgressListener.onStage`로 ANALYZING·SEARCHING·TOOL_EXECUTING·GENERATING·VERIFYING을 알리고 챗봇이 SSE로 보낸다. 최종 답은 반환값으로 한 번만 준다. SSE가 끊겨도 끝까지 생성한다(`isCancelled()`는 나중 취소용, 기본 false).
+- 저장: Agent는 노트 저장을 제안(`AgentPendingAction`, 제목 200자·본문 50,000자로 기존 노트 생성 규칙과 같음)만 하고, 사용자 확인 후 챗봇이 기존 노트 서비스로 저장한다.
+- 재시도는 공통 LLM 클라이언트에서만 한다. Tool 제한(4라운드·6회·결과 8KB·같은 호출 반복 차단)은 Agent가 맡는다.
+- 현재 상태: 계약만 있다. `NotReadyAiAgentService`가 로그인 사용자에게 항상 503(AI_NOT_READY), 미로그인은 401을 돌려준다. 실제 구현 PR에서 이 클래스를 지운다.
 ### 개인 일정 API (FR-PSN-02, SCRUM-120)
 
 - `GET /api/me/events?from&to&page&size`: 본인 일정 중 `[from, to)`와 겹치는 일정. `from < to`, 최대 366일.
