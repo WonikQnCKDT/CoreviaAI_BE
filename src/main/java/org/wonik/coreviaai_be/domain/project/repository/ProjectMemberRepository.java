@@ -19,6 +19,8 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, Lo
 
 	List<ProjectMember> findAllByProjectIdAndUserIdIn(Long projectId, Collection<Long> userIds);
 
+	List<ProjectMember> findAllByProjectIdInAndUserId(Collection<Long> projectIds, Long userId);
+
 	boolean existsByProjectIdAndUserIdAndActor(Long projectId, Long userId, ProjectActor actor);
 
 	/** PM 최소 1명 규칙(FR-PRJ-04) 판정용. */
