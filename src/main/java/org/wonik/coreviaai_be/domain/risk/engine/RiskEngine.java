@@ -49,9 +49,7 @@ public final class RiskEngine {
         // 과부하는 담당자가 맡은 모든 프로젝트를 합산한다. 이 프로젝트의 업무를 맡은 담당자만 계산한다.
         TreeSet<Long> assignees = new TreeSet<>();
         for (TaskInput task : input.projectTasks()) {
-            if (task.assigneeId() != null) {
-                assignees.add(task.assigneeId());
-            }
+			assignees.addAll(task.assigneeIds());
         }
         List<PersonLoadResult> persons = new ArrayList<>(assignees.size());
         for (Long personId : assignees) {

@@ -36,7 +36,7 @@ public final class OverloadAllocationPolicy {
 	}
 
 	public record TaskLoad(
-		Long assigneeUserId,
+		Set<Long> assigneeUserIds,
 		Long taskId,
 		Long parentTaskId,
 		WbsTaskStatus status,
@@ -44,6 +44,15 @@ public final class OverloadAllocationPolicy {
 		LocalDate startDate,
 		LocalDate endDate
 	) {
+		public TaskLoad(final Long assigneeUserId, final Long taskId, final Long parentTaskId,
+			final WbsTaskStatus status, final BigDecimal estimatedEffort, final LocalDate startDate, final LocalDate endDate) {
+			this(assigneeUserId == null ? Set.of() : Set.of(assigneeUserId), taskId, parentTaskId, status,
+				estimatedEffort, startDate, endDate);
+		}
+
+		public TaskLoad {
+			assigneeUserIds = assigneeUserIds == null ? Set.of() : Set.copyOf(assigneeUserIds);
+		}
 	}
 
 	public record Hit(
@@ -70,7 +79,9 @@ public final class OverloadAllocationPolicy {
 			if (!counts(task, parentIds)) {
 				continue;
 			}
-			byAssignee.computeIfAbsent(task.assigneeUserId(), key -> new ArrayList<>()).add(task);
+			for (final Long assigneeUserId : task.assigneeUserIds()) {
+				byAssignee.computeIfAbsent(assigneeUserId, key -> new ArrayList<>()).add(task);
+			}
 		}
 		final List<Hit> hits = new ArrayList<>();
 		for (final Map.Entry<Long, List<TaskLoad>> entry : byAssignee.entrySet()) {
@@ -96,7 +107,7 @@ public final class OverloadAllocationPolicy {
 	}
 
 	private static boolean counts(final TaskLoad task, final Set<Long> parentIds) {
-		return task.assigneeUserId() != null
+		return !task.assigneeUserIds().isEmpty()
 			&& task.status() != WbsTaskStatus.DONE
 			&& task.taskId() != null
 			&& !parentIds.contains(task.taskId())
@@ -116,7 +127,8 @@ public final class OverloadAllocationPolicy {
 		LocalDate periodStart = null;
 		LocalDate periodEnd = null;
 		for (final TaskLoad load : loads) {
-			allocated = allocated.add(load.estimatedEffort());
+			allocated = allocated.add(load.estimatedEffort().divide(
+				BigDecimal.valueOf(load.assigneeUserIds().size()), 6, RoundingMode.HALF_UP));
 			if (periodStart == null || load.startDate().isBefore(periodStart)) {
 				periodStart = load.startDate();
 			}

@@ -38,27 +38,16 @@ public class DueSoonNotificationPublisher {
 		final LocalDate tomorrow = BusinessCalendar.today(clock).plusDays(1);
 		final Instant startOfToday = BusinessCalendar.today(clock).atStartOfDay(BusinessCalendar.ZONE).toInstant();
 		for (final WbsTask task : taskRepository.findDueOn(tomorrow, WbsTaskStatus.DONE)) {
-			final boolean alreadySent = notificationRepository
-				.existsByRecipientUserIdAndNotificationTypeAndTargetTypeAndTargetIdAndCreatedAtGreaterThanEqual(
-					task.getAssigneeUserId(),
-					NotificationType.DUE_SOON,
-					NotificationTargetType.TASK,
-					task.getId(),
-					startOfToday
-				);
-			if (alreadySent) {
-				continue;
+			for (final Long assigneeUserId : task.getAssigneeUserIds()) {
+				final boolean alreadySent = notificationRepository
+					.existsByRecipientUserIdAndNotificationTypeAndTargetTypeAndTargetIdAndCreatedAtGreaterThanEqual(
+						assigneeUserId, NotificationType.DUE_SOON, NotificationTargetType.TASK, task.getId(), startOfToday);
+				if (!alreadySent) {
+					notificationService.publish(new PublishNotification(assigneeUserId, null, NotificationType.DUE_SOON,
+						task.getProjectId(), NotificationTargetType.TASK, task.getId(), MESSAGE_KEY,
+						Map.of("taskName", task.getName(), "endDate", task.getEndDate().toString())));
+				}
 			}
-			notificationService.publish(new PublishNotification(
-				task.getAssigneeUserId(),
-				null,
-				NotificationType.DUE_SOON,
-				task.getProjectId(),
-				NotificationTargetType.TASK,
-				task.getId(),
-				MESSAGE_KEY,
-				Map.of("taskName", task.getName(), "endDate", task.getEndDate().toString())
-			));
 		}
 	}
 }

@@ -36,7 +36,7 @@ class WbsEditorTest {
 			pm.requirePm();
 			pm.requireCanAddSubtaskUnder(taskAssignedTo(OTHER));
 			pm.requireCanUpdate(taskAssignedTo(null));
-			pm.requireCanAssignOnCreate(OTHER);
+			pm.requireCanAssignOnCreate(java.util.Set.of(OTHER));
 		}).doesNotThrowAnyException();
 	}
 
@@ -50,13 +50,13 @@ class WbsEditorTest {
 			editor.requireCanAddSubtaskUnder(taskAssignedTo(ME));
 			editor.requireCanUpdate(taskAssignedTo(ME));
 			editor.requireCanAssignOnCreate(null);
-			editor.requireCanAssignOnCreate(ME);
+			editor.requireCanAssignOnCreate(java.util.Set.of(ME));
 		}).doesNotThrowAnyException();
 
 		expectError(() -> editor.requireCanUpdate(taskAssignedTo(OTHER)), ErrorCode.WBS_TASK_ASSIGNEE_ONLY);
 		expectError(() -> editor.requireCanUpdate(taskAssignedTo(null)), ErrorCode.WBS_TASK_ASSIGNEE_ONLY);
 		expectError(() -> editor.requireCanAddSubtaskUnder(taskAssignedTo(OTHER)), ErrorCode.WBS_TASK_ASSIGNEE_ONLY);
-		expectError(() -> editor.requireCanAssignOnCreate(OTHER), ErrorCode.PROJECT_PM_ONLY);
+		expectError(() -> editor.requireCanAssignOnCreate(java.util.Set.of(OTHER)), ErrorCode.PROJECT_PM_ONLY);
 		expectError(editor::requirePm, ErrorCode.PROJECT_PM_ONLY);
 	}
 
@@ -79,7 +79,7 @@ class WbsEditorTest {
 		final WbsEditor editor = editor(Set.of(ProjectActor.BUSINESS_OWNER), ProjectPermissionScope.ALL);
 
 		assertThatCode(() -> editor.requireCanUpdate(taskAssignedTo(OTHER))).doesNotThrowAnyException();
-		expectError(() -> editor.requireCanAssignOnCreate(OTHER), ErrorCode.PROJECT_PM_ONLY);
+		expectError(() -> editor.requireCanAssignOnCreate(java.util.Set.of(OTHER)), ErrorCode.PROJECT_PM_ONLY);
 	}
 
 	@Test

@@ -40,7 +40,7 @@ public final class OverloadIndicators {
 
         BigDecimal w01 = BigDecimal.ZERO;
         for (TaskInput task : personTasks) {
-            if (task.completed() || task.assigneeId() == null || task.assigneeId() != personId) {
+			if (task.completed() || !task.assigneeIds().contains(personId)) {
                 continue;
             }
             w01 = w01.add(w07(task, baseDate, analysisSet));
@@ -57,7 +57,9 @@ public final class OverloadIndicators {
      * 마감이 지나 남은 영업일이 0이면 남은 공수 전부를 분석 기간에 둔다.
      */
     static BigDecimal w07(final TaskInput task, final LocalDate baseDate, final Set<LocalDate> analysisSet) {
-        BigDecimal remaining = task.estimatedMd()
+		BigDecimal perAssigneeEffort = task.assigneeIds().isEmpty() ? BigDecimal.ZERO
+			: task.estimatedMd().divide(BigDecimal.valueOf(task.assigneeIds().size()), 6, RoundingMode.HALF_UP);
+		BigDecimal remaining = perAssigneeEffort
                 .multiply(HUNDRED.subtract(BigDecimal.valueOf(task.progressPercent())))
                 .divide(HUNDRED, 4, RoundingMode.HALF_UP);
         if (remaining.signum() == 0) {
