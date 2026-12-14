@@ -35,9 +35,10 @@ import tools.jackson.databind.json.JsonMapper;
  * OpenAI 호환 API(/chat/completions)로 Wix AI(BizRouter) LLM을 호출하는 클라이언트.
  * 시간 제한(연결·응답·전체)과 재시도(일시 오류만, 지수 백오프 + 지터)를 여기서만 처리해서
  * 기능 코드는 HTTP나 재시도를 몰라도 되게 한다.
+ * 모델은 같은 주소·키로 고른다. 기본은 초안용 모델(sol)이고, 경량 모델 목록(app.ai.fast-model.features)에 있는 기능은 빠른 모델(Haiku)을 쓴다.
  */
 @Component
-@EnableConfigurationProperties({ AiLlmProperties.class, AiGovernanceProperties.class })
+@EnableConfigurationProperties({ AiLlmProperties.class, AiGovernanceProperties.class, AiFastModelProperties.class })
 public class WixAiLlmClient implements LlmClient {
 
 	private static final Logger log = LoggerFactory.getLogger(WixAiLlmClient.class);
@@ -52,13 +53,20 @@ public class WixAiLlmClient implements LlmClient {
 	private final Sleeper sleeper;
 	private final RandomGenerator random;
 	private final PromptGovernance governance;
+	private final AiFastModelProperties fastModel;
 
 	@Autowired
 	public WixAiLlmClient(final AiLlmProperties properties, final AiGovernanceProperties governanceProperties,
-		final JsonMapper jsonMapper, final Clock clock) {
+		final AiFastModelProperties fastModel, final JsonMapper jsonMapper, final Clock clock) {
 		// 서버에서는 하나의 객체를 여러 요청이 함께 쓰므로, 스레드마다 안전한 무작위 값을 쓴다
 		this(properties, jsonMapper, clock, newHttpClient(properties), Sleeper.SYSTEM,
-			() -> ThreadLocalRandom.current().nextLong(), new PromptGovernance(governanceProperties));
+			() -> ThreadLocalRandom.current().nextLong(), new PromptGovernance(governanceProperties), fastModel);
+	}
+
+	/** 경량 모델 지정 없이 만든다. 모든 기능이 기본 모델을 쓴다. */
+	public WixAiLlmClient(final AiLlmProperties properties, final AiGovernanceProperties governanceProperties,
+		final JsonMapper jsonMapper, final Clock clock) {
+		this(properties, governanceProperties, AiFastModelProperties.none(), jsonMapper, clock);
 	}
 
 	/** 테스트에서 가짜 쉬기·가짜 무작위를 끼우기 위한 생성자. 정책이 없으면 사내 모델만 쓴다. */
@@ -71,6 +79,12 @@ public class WixAiLlmClient implements LlmClient {
 	WixAiLlmClient(final AiLlmProperties properties, final JsonMapper jsonMapper, final Clock clock,
 		final HttpClient httpClient, final Sleeper sleeper, final RandomGenerator random,
 		final PromptGovernance governance) {
+		this(properties, jsonMapper, clock, httpClient, sleeper, random, governance, AiFastModelProperties.none());
+	}
+
+	WixAiLlmClient(final AiLlmProperties properties, final JsonMapper jsonMapper, final Clock clock,
+		final HttpClient httpClient, final Sleeper sleeper, final RandomGenerator random,
+		final PromptGovernance governance, final AiFastModelProperties fastModel) {
 		this.properties = properties;
 		this.jsonMapper = jsonMapper;
 		this.clock = clock;
@@ -78,6 +92,7 @@ public class WixAiLlmClient implements LlmClient {
 		this.sleeper = sleeper;
 		this.random = random;
 		this.governance = governance;
+		this.fastModel = fastModel;
 	}
 
 	@Override
@@ -113,7 +128,9 @@ public class WixAiLlmClient implements LlmClient {
 			throw new CustomException(ErrorCode.AI_NOT_READY);
 		}
 
-		final PreparedPrompt prepared = governance.prepare(feature, properties.model(), systemPrompt, userPrompt);
+		// 기본은 초안용 모델(sol), 경량 모델 목록에 있는 기능은 빠른 모델(Haiku)
+		final String model = fastModel.modelFor(feature, properties.model());
+		final PreparedPrompt prepared = governance.prepare(feature, model, systemPrompt, userPrompt);
 		final URI endpoint = endpoint();
 		final String body = requestBody(prepared.model(), prepared.systemPrompt(), prepared.userPrompt(), jsonSchema);
 		final Instant deadline = clock.instant().plus(properties.overallDeadline());
@@ -138,7 +155,7 @@ public class WixAiLlmClient implements LlmClient {
 				}
 				if (!RETRYABLE_STATUS.contains(status)) {
 					// 요청 오류·인증 오류는 다시 보내도 결과가 같다. 응답 본문은 남기지 않는다.
-					log.warn("LLM 호출이 거절되었습니다. status={}", status);
+					log.warn("LLM 호출이 거절되었습니다. status={}, model={}", status, prepared.model());
 					throw new CustomException(ErrorCode.AI_NOT_READY);
 				}
 				failureReason = "status " + status;

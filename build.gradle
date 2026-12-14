@@ -57,6 +57,9 @@ dependencies {
     implementation 'io.jsonwebtoken:jjwt-api:0.13.0'
     runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.13.0'
     runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.13.0'
+    // KB 의미 검색 임베딩(bge-m3)을 애플리케이션 안에서 실행한다(FR-KB-03). 버전 고정, 공급망 검토 근거는 PR에 기록(security.md)
+    implementation 'com.microsoft.onnxruntime:onnxruntime:1.32.0'
+    implementation 'ai.djl.huggingface:tokenizers:0.41.0'
     runtimeOnly 'org.postgresql:postgresql'
     compileOnly 'org.projectlombok:lombok'
     annotationProcessor 'org.projectlombok:lombok'
