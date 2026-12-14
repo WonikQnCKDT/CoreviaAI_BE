@@ -31,11 +31,13 @@ public class TodoFeedRepository {
 		 from (
 		 select t.id, 'PERSONAL' as source, 0 as source_order, t.title, t.due_date, t.done, t.done_at,
 		        cast(null as bigint) as project_id, cast(null as varchar(20)) as task_status,
+		        cast(null as varchar(200)) as project_name,
 		        cast(null as bigint) as deliverable_id
 		 from personal_todos t where t.user_id = :userId and t.done = :done and t.deleted_at is null
 		 union all
 		 select w.id, 'TASK' as source, 1 as source_order, w.name as title, w.end_date as due_date,
 		        false as done, cast(null as timestamp with time zone) as done_at, w.project_id, w.status as task_status,
+		        p.name as project_name,
 		        cast(null as bigint) as deliverable_id
 		 from wbs_tasks w join projects p on p.id = w.project_id
 		 where w.assignee_user_id = :userId and w.status <> :completed and :done = false
@@ -50,7 +52,8 @@ public class TodoFeedRepository {
 		 select r.id, 'DELIVERABLE_APPROVAL' as source, 2 as source_order, d.title,
 		        cast(null as date) as due_date, false as done,
 		        cast(null as timestamp with time zone) as done_at, r.project_id,
-		        cast(null as varchar(20)) as task_status, d.id as deliverable_id
+		        cast(null as varchar(20)) as task_status, cast(null as varchar(200)) as project_name,
+		        d.id as deliverable_id
 		 from deliverable_approval_requests r
 		 join deliverables d on d.id = r.deliverable_id
 		 where r.status = 'PENDING' and r.requester_user_id <> :userId and :done = false
@@ -84,7 +87,7 @@ public class TodoFeedRepository {
 			final OffsetDateTime doneAt = rs.getObject("done_at", OffsetDateTime.class);
 			return new TodoItem(rs.getLong("id"), rs.getString("source"), rs.getString("title"), dueDate,
 				rs.getBoolean("done"), doneAt == null ? null : doneAt.toInstant(),
-				rs.getObject("project_id", Long.class), rs.getString("task_status"), rs.getInt("urgency"),
+				rs.getObject("project_id", Long.class), rs.getString("task_status"), rs.getString("project_name"), rs.getInt("urgency"),
 				!rs.getBoolean("done") && dueDate != null && dueDate.isBefore(today),
 				rs.getObject("deliverable_id", Long.class));
 		});
