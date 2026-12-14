@@ -2,11 +2,15 @@ package org.wonik.coreviaai_be.domain.wbs.dto.request;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 import org.wonik.coreviaai_be.domain.wbs.entity.TaskDetails;
 import org.wonik.coreviaai_be.domain.wbs.entity.WbsTask;
 import org.wonik.coreviaai_be.domain.wbs.service.command.UpdateWbsTaskCommand;
 
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
@@ -34,6 +38,9 @@ public record UpdateWbsTaskRequest(
 	@Positive(message = "담당자 ID를 확인해 주세요")
 	Long assigneeUserId,
 
+	@Size(max = 100, message = "담당자는 100명 이하로 지정해 주세요")
+	List<@NotNull @Positive(message = "담당자 ID를 확인해 주세요") Long> assigneeUserIds,
+
 	@NotNull(message = "시작일을 입력해 주세요")
 	LocalDate startDate,
 
@@ -51,6 +58,18 @@ public record UpdateWbsTaskRequest(
 
 	public UpdateWbsTaskCommand toCommand() {
 		return new UpdateWbsTaskCommand(phaseId, new TaskDetails(name.strip(), DraftText.trimToNull(description),
-			assigneeUserId, startDate, endDate, estimatedEffort), version);
+			assignees(), startDate, endDate, estimatedEffort), version);
+	}
+
+	@AssertTrue(message = "담당자 ID를 중복 지정할 수 없습니다")
+	public boolean hasUniqueAssigneeUserIds() {
+		return assigneeUserIds == null || new HashSet<>(assigneeUserIds).size() == assigneeUserIds.size();
+	}
+
+	private Set<Long> assignees() {
+		if (assigneeUserIds != null) {
+			return Set.copyOf(assigneeUserIds);
+		}
+		return assigneeUserId == null ? Set.of() : Set.of(assigneeUserId);
 	}
 }

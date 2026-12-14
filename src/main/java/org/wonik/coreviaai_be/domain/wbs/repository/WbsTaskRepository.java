@@ -57,23 +57,28 @@ public interface WbsTaskRepository extends JpaRepository<WbsTask, Long> {
 
 	/** 멤버 목록의 담당 업무 수를 한 번에 집계한다(작업·하위작업, 완료 포함). */
 	@Query("""
-		select t.assigneeUserId as assigneeUserId, count(t) as taskCount
-		from WbsTask t
-		where t.projectId = :projectId and t.assigneeUserId in :userIds
-		group by t.assigneeUserId
+		select assignedUserId as assigneeUserId, count(distinct t) as taskCount
+		from WbsTask t join t.assigneeUserIds assignedUserId
+		where t.projectId = :projectId and assignedUserId in :userIds
+		group by assignedUserId
 		""")
 	List<AssigneeTaskCount> countAssignedTasks(
 		@Param("projectId") Long projectId,
 		@Param("userIds") Set<Long> userIds
 	);
 
-	long countByProjectIdAndAssigneeUserId(Long projectId, Long assigneeUserId);
+	@Query("select count(distinct t) from WbsTask t join t.assigneeUserIds assignedUserId "
+		+ "where t.projectId = :projectId and assignedUserId = :assigneeUserId")
+	long countByProjectIdAndAssigneeUserId(@Param("projectId") Long projectId, @Param("assigneeUserId") Long assigneeUserId);
 
 	/** 멤버 제외 전 재배정해야 하는 미완료 작업·하위작업. */
+	@Query("select distinct t from WbsTask t join t.assigneeUserIds assignedUserId "
+		+ "where t.projectId = :projectId and assignedUserId = :assigneeUserId and t.status <> :status "
+		+ "order by t.sortOrder asc, t.id asc")
 	List<WbsTask> findAllByProjectIdAndAssigneeUserIdAndStatusNotOrderBySortOrderAscIdAsc(
-		Long projectId,
-		Long assigneeUserId,
-		WbsTaskStatus status
+		@Param("projectId") Long projectId,
+		@Param("assigneeUserId") Long assigneeUserId,
+		@Param("status") WbsTaskStatus status
 	);
 
 	/** 주어진 ID 중 그 프로젝트의 항목 수. 마일스톤 연결 작업이 모두 같은 프로젝트에 있는지 확인한다. */
@@ -95,10 +100,9 @@ public interface WbsTaskRepository extends JpaRepository<WbsTask, Long> {
 
 	/** 마감일이 그 날짜이고 완료가 아니며 담당자가 있는 작업·하위작업. D-1 알림용. */
 	@Query("""
-		select t from WbsTask t
+		select distinct t from WbsTask t join t.assigneeUserIds assignedUserId
 		where t.endDate = :endDate
 		  and t.status <> :done
-		  and t.assigneeUserId is not null
 		""")
 	List<WbsTask> findDueOn(@Param("endDate") LocalDate endDate, @Param("done") WbsTaskStatus done);
 

@@ -57,8 +57,8 @@ class TaskHistoryRecorderTest {
 		assertThat(recorded(snapshot(null, "2026-12-01", "2026-12-05", null), snapshot(10L, "2026-12-01", "2026-12-05", null)))
 			.singleElement().satisfies(history -> {
 				assertThat(history.getActivityType()).isEqualTo(TaskActivityType.ASSIGNED);
-				assertThat(history.getBeforeValue()).isEqualTo("{\"assigneeUserId\":null}");
-				assertThat(history.getAfterValue()).isEqualTo("{\"assigneeUserId\":10}");
+				assertThat(history.getBeforeValue()).isEqualTo("{\"assigneeUserIds\":[]}");
+				assertThat(history.getAfterValue()).isEqualTo("{\"assigneeUserIds\":[10]}");
 				assertThat(history.getActorUserId()).isEqualTo(ACTOR);
 				assertThat(history.getOccurredAt()).isEqualTo(NOW);
 				assertThat(history.getTaskId()).isEqualTo(1L);
@@ -66,7 +66,7 @@ class TaskHistoryRecorderTest {
 		assertThat(recorded(snapshot(10L, "2026-12-01", "2026-12-05", null), snapshot(null, "2026-12-01", "2026-12-05", null)))
 			.singleElement().satisfies(history -> {
 				assertThat(history.getActivityType()).isEqualTo(TaskActivityType.UNASSIGNED);
-				assertThat(history.getAfterValue()).isEqualTo("{\"assigneeUserId\":null}");
+				assertThat(history.getAfterValue()).isEqualTo("{\"assigneeUserIds\":[]}");
 			});
 	}
 
@@ -74,7 +74,7 @@ class TaskHistoryRecorderTest {
 	@DisplayName("여러 종류가 함께 바뀌면 종류마다 한 행: 담당자 → 일정 → 상세(바뀐 필드만) 순서")
 	void severalKinds() {
 		final TaskSnapshot before = snapshot(10L, "2026-12-01", "2026-12-05", null);
-		final TaskSnapshot after = new TaskSnapshot(1L, null, 1, "새 이름", null, 11L, LocalDate.parse("2026-12-01"),
+		final TaskSnapshot after = new TaskSnapshot(1L, null, 1, "새 이름", null, List.of(11L), LocalDate.parse("2026-12-01"),
 			LocalDate.parse("2026-12-09"), new BigDecimal("2.5"), TaskType.TASK, TaskPriority.HIGH, null,
 			WbsTaskStatus.TODO, WbsItemSource.MANUAL, null, 0);
 
@@ -94,7 +94,7 @@ class TaskHistoryRecorderTest {
 	@DisplayName("부모·순서가 바뀌면 MOVED, 상태가 바뀌면 STATUS_CHANGED(상태·컬럼), 진척률이 바뀌면 PROGRESS_CHANGED")
 	void moveAndStatus() {
 		final TaskSnapshot before = snapshot(null, "2026-12-01", "2026-12-05", null);
-		final TaskSnapshot after = new TaskSnapshot(1L, 3L, 2, "작업", null, null, LocalDate.parse("2026-12-01"),
+		final TaskSnapshot after = new TaskSnapshot(1L, 3L, 2, "작업", null, List.of(), LocalDate.parse("2026-12-01"),
 			LocalDate.parse("2026-12-05"), null, TaskType.TASK, TaskPriority.MEDIUM, null, WbsTaskStatus.DONE,
 			WbsItemSource.MANUAL, 40L, 100);
 
@@ -113,10 +113,10 @@ class TaskHistoryRecorderTest {
 	@Test
 	@DisplayName("상태가 같은 다른 컬럼으로 옮기면 STATUS_CHANGED 대신 BOARD_COLUMN_CHANGED 하나만 남긴다")
 	void boardColumnOnly() {
-		final TaskSnapshot before = new TaskSnapshot(1L, null, 1, "작업", null, null, LocalDate.parse("2026-12-01"),
+		final TaskSnapshot before = new TaskSnapshot(1L, null, 1, "작업", null, List.of(), LocalDate.parse("2026-12-01"),
 			LocalDate.parse("2026-12-05"), null, TaskType.TASK, TaskPriority.MEDIUM, null, WbsTaskStatus.IN_PROGRESS,
 			WbsItemSource.MANUAL, 41L, 30);
-		final TaskSnapshot after = new TaskSnapshot(1L, null, 1, "작업", null, null, LocalDate.parse("2026-12-01"),
+		final TaskSnapshot after = new TaskSnapshot(1L, null, 1, "작업", null, List.of(), LocalDate.parse("2026-12-01"),
 			LocalDate.parse("2026-12-05"), null, TaskType.TASK, TaskPriority.MEDIUM, null, WbsTaskStatus.IN_PROGRESS,
 			WbsItemSource.MANUAL, 42L, 30);
 
@@ -138,7 +138,7 @@ class TaskHistoryRecorderTest {
 		final TaskHistory history = captor.getValue();
 		assertThat(history.getActivityType()).isEqualTo(TaskActivityType.DELETED);
 		assertThat(history.getAfterValue()).isNull();
-		assertThat(history.getBeforeValue()).contains("\"name\":\"작업\"", "\"assigneeUserId\":10",
+		assertThat(history.getBeforeValue()).contains("\"name\":\"작업\"", "\"assigneeUserIds\":[10]",
 			"\"status\":\"TODO\"", "\"completionCriteria\":null");
 	}
 
@@ -156,7 +156,7 @@ class TaskHistoryRecorderTest {
 
 	private static TaskSnapshot snapshot(final Long assignee, final String start, final String end,
 		final BigDecimal effort) {
-		return new TaskSnapshot(1L, null, 1, "작업", null, assignee, LocalDate.parse(start), LocalDate.parse(end),
+		return new TaskSnapshot(1L, null, 1, "작업", null, assignee == null ? List.of() : List.of(assignee), LocalDate.parse(start), LocalDate.parse(end),
 			effort, TaskType.TASK, TaskPriority.MEDIUM, null, WbsTaskStatus.TODO, WbsItemSource.MANUAL, null, 0);
 	}
 }

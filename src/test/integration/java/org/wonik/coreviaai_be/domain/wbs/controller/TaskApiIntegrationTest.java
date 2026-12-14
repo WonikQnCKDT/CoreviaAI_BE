@@ -158,13 +158,28 @@ class TaskApiIntegrationTest extends ProjectApiTestSupport {
 		assertThat(created.get("activityType").asString()).isEqualTo("CREATED");
 		assertThat(created.get("before").isNull()).isTrue();
 		assertThat(created.get("after").get("name").asString()).isEqualTo("로그인 오류");
-		assertThat(created.get("after").get("assigneeUserId").asLong()).isEqualTo(qa.getId());
+		assertThat(created.get("after").get("assigneeUserIds").get(0).asLong()).isEqualTo(qa.getId());
 		assertThat(created.get("after").get("taskType").asString()).isEqualTo("DEFECT");
 		assertThat(created.get("after").get("source").asString()).isEqualTo("MANUAL");
 		assertThat(created.get("after").get("estimatedEffort").decimalValue()).isEqualByComparingTo("1.5");
 		assertThat(created.get("actor").get("id").asLong()).isEqualTo(creator.getId());
 		assertThat(created.get("actor").get("name").asString()).isEqualTo(creator.getName());
 		assertThat(created.get("occurredAt").asString()).isNotBlank();
+	}
+
+	@Test
+	@DisplayName("업무는 복수 담당자를 저장하고 상세·트리에서 모두 돌려준다")
+	void createTaskWithMultipleAssignees() throws Exception {
+		final long taskId = readResponse(postJson(url(WBS_TASKS), pm, body(
+			"parentTaskId", null, "name", "공동 담당", "assigneeUserIds", List.of(developer.getId(), qa.getId()),
+			"startDate", "2026-12-01", "endDate", "2026-12-03", "estimatedEffort", 8.0))).get("taskId").asLong();
+
+		final JsonNode detail = detail(pm, taskId);
+		assertThat(detail.get("assignees").valueStream().map(item -> item.get("id").asLong()).toList())
+			.containsExactlyInAnyOrder(developer.getId(), qa.getId());
+		assertThat(readResponse(getAs(pm, WBS_TASKS, projectId)).get("tasks").get(0).get("assignees"))
+			.hasSize(2);
+		assertThat(historyItems(pm, taskId).get(0).get("after").get("assigneeUserIds")).hasSize(2);
 	}
 
 	@Test
@@ -335,13 +350,13 @@ class TaskApiIntegrationTest extends ProjectApiTestSupport {
 
 		final JsonNode items = historyItems(pm, taskId);
 		assertThat(activityTypes(items)).containsExactly("CREATED", "ASSIGNED", "ASSIGNED", "UNASSIGNED");
-		assertThat(items.get(1).get("before").get("assigneeUserId").isNull()).isTrue();
-		assertThat(items.get(1).get("after").get("assigneeUserId").asLong()).isEqualTo(developer.getId());
-		assertThat(items.get(2).get("before").get("assigneeUserId").asLong()).isEqualTo(developer.getId());
-		assertThat(items.get(2).get("after").get("assigneeUserId").asLong()).isEqualTo(qa.getId());
-		assertThat(items.get(3).get("before").get("assigneeUserId").asLong()).isEqualTo(qa.getId());
-		assertThat(items.get(3).get("after").get("assigneeUserId").isNull()).isTrue();
-		// 배정된 담당자는 상세에 바로 보인다(내 TODO는 FR-PSN-01이 wbs_tasks.assignee_user_id로 조회)
+		assertThat(items.get(1).get("before").get("assigneeUserIds")).isEmpty();
+		assertThat(items.get(1).get("after").get("assigneeUserIds").get(0).asLong()).isEqualTo(developer.getId());
+		assertThat(items.get(2).get("before").get("assigneeUserIds").get(0).asLong()).isEqualTo(developer.getId());
+		assertThat(items.get(2).get("after").get("assigneeUserIds").get(0).asLong()).isEqualTo(qa.getId());
+		assertThat(items.get(3).get("before").get("assigneeUserIds").get(0).asLong()).isEqualTo(qa.getId());
+		assertThat(items.get(3).get("after").get("assigneeUserIds")).isEmpty();
+		// 업무 상세는 담당자를 반환하고 내 TODO는 담당자별로 업무를 표시한다.
 		assertThat(detail(pm, taskId).get("assignee").isNull()).isTrue();
 	}
 

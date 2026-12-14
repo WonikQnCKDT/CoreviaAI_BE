@@ -225,7 +225,7 @@ class WbsAiDraftApiIntegrationTest extends ProjectApiTestSupport {
 			.map(phase -> phase.get("id").asLong()).toList();
 		assertThat(analysis.getPhaseId()).isEqualTo(phaseIds.get(0));
 		assertThat(analysis.getParentTaskId()).isNull();
-		assertThat(analysis.getAssigneeUserId()).isEqualTo(developer.getId());
+		assertThat(analysis.getAssigneeUserIds()).containsExactly(developer.getId());
 		assertThat(analysis.getEstimatedEffort()).isEqualByComparingTo("3.5");
 		assertThat(analysis.getSource()).isEqualTo(WbsItemSource.AI_DRAFT);
 		assertThat(analysis.getStatus()).isEqualTo(WbsTaskStatus.TODO);

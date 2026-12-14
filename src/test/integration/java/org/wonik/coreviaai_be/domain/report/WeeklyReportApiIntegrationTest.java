@@ -36,7 +36,7 @@ class WeeklyReportApiIntegrationTest extends ProjectApiTestSupport {
 	void pmReceivesServerFactsWhenAiIsNotConfigured() throws Exception {
 		final long projectId = createProject(validCreateBody("WEEK01"));
 		taskRepository.save(WbsTask.task(projectId, 0, new TaskDetails(
-			"금주 진행", null, null, LocalDate.parse("2026-12-01"), LocalDate.parse("2026-12-05"), null
+			"금주 진행", null, java.util.Set.of(), LocalDate.parse("2026-12-01"), LocalDate.parse("2026-12-05"), null
 		), WbsItemSource.MANUAL, creator.getId()));
 		final Cookie pm = loginAs(creator);
 

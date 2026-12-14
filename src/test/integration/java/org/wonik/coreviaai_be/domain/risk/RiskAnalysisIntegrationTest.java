@@ -87,32 +87,32 @@ class RiskAnalysisIntegrationTest extends ApiIntegrationTestSupport {
 
 		final WbsTask overdue = taskRepository.save(WbsTask.task(
 			project.getId(), 0,
-			new TaskDetails("마감경과", null, null, LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 20), null),
+			new TaskDetails("마감경과", null, java.util.Set.of(), LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 20), null),
 			WbsItemSource.MANUAL, pm.getId()));
 		overdue.changeProgress(10);
 		taskRepository.save(overdue);
 
 		final WbsTask behind = taskRepository.save(WbsTask.task(
 			project.getId(), 1,
-			new TaskDetails("진척지연", null, null, LocalDate.of(2026, 11, 1), LocalDate.of(2026, 12, 1), null),
+			new TaskDetails("진척지연", null, java.util.Set.of(), LocalDate.of(2026, 11, 1), LocalDate.of(2026, 12, 1), null),
 			WbsItemSource.MANUAL, pm.getId()));
 		behind.changeProgress(10);
 		taskRepository.save(behind);
 
 		final WbsTask predecessor = taskRepository.save(WbsTask.task(
 			project.getId(), 2,
-			new TaskDetails("선행", null, null, LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 20), null),
+			new TaskDetails("선행", null, java.util.Set.of(), LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 20), null),
 			WbsItemSource.MANUAL, pm.getId()));
 		final WbsTask successor = taskRepository.save(WbsTask.task(
 			project.getId(), 3,
-			new TaskDetails("후행", null, null, LocalDate.of(2026, 11, 21), LocalDate.of(2026, 12, 1), null),
+			new TaskDetails("후행", null, java.util.Set.of(), LocalDate.of(2026, 11, 21), LocalDate.of(2026, 12, 1), null),
 			WbsItemSource.MANUAL, pm.getId()));
 		dependencyRepository.save(WbsDependency.finishToStart(
 			project.getId(), predecessor.getId(), successor.getId(), pm.getId()));
 
 		final WbsTask linked = taskRepository.save(WbsTask.task(
 			project.getId(), 4,
-			new TaskDetails("마일스톤연결", null, null, LocalDate.of(2026, 11, 1), LocalDate.of(2026, 12, 10), null),
+			new TaskDetails("마일스톤연결", null, java.util.Set.of(), LocalDate.of(2026, 11, 1), LocalDate.of(2026, 12, 10), null),
 			WbsItemSource.MANUAL, pm.getId()));
 		final Milestone milestone = milestoneRepository.save(Milestone.of(
 			project.getId(), "MS", LocalDate.of(2026, 12, 1), WbsItemSource.MANUAL, pm.getId()));
