@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -357,6 +358,38 @@ class WixAiLlmClientTest {
 		final String sent = server.requestBodies().get(0);
 		assertThat(sent).contains("public class Secret");
 		assertThat(jsonMapper.readTree(sent).path("model").asString()).isEqualTo("model-a");
+	}
+
+	@Test
+	@DisplayName("경량 모델 목록에 있는 KB 질의응답은 경량 모델로 보낸다")
+	void kbAnswerUsesFastModel() {
+		server.reply(200, OK_BODY);
+		final WixAiLlmClient client = fastModelClient(new AiFastModelProperties("model-haiku", Set.of(AiFeature.KB_ANSWER)));
+
+		client.chat(AiFeature.KB_ANSWER, "역할", "질문");
+
+		assertThat(jsonMapper.readTree(server.requestBodies().get(0)).path("model").asString()).isEqualTo("model-haiku");
+	}
+
+	@Test
+	@DisplayName("경량 모델 목록에 없는 초안 생성은 기본 모델로 보낸다")
+	void draftKeepsDefaultModel() {
+		server.reply(200, OK_BODY);
+		final WixAiLlmClient client = fastModelClient(new AiFastModelProperties("model-haiku", Set.of(AiFeature.KB_ANSWER)));
+
+		client.chat(AiFeature.WBS_DRAFT, "역할", "요구사항");
+
+		assertThat(jsonMapper.readTree(server.requestBodies().get(0)).path("model").asString()).isEqualTo("model-a");
+	}
+
+	private WixAiLlmClient fastModelClient(final AiFastModelProperties fastModel) {
+		final AiLlmProperties properties = props(server.baseUrl(), API_KEY, 0, Duration.ofSeconds(2), Duration.ofSeconds(10));
+		final HttpClient httpClient = HttpClient.newBuilder()
+			.connectTimeout(properties.connectTimeout())
+			.version(HttpClient.Version.HTTP_1_1)
+			.build();
+		return new WixAiLlmClient(properties, jsonMapper, clock, httpClient, sleeper, () -> 0L,
+			new PromptGovernance(AiGovernanceProperties.internalOnly()), fastModel);
 	}
 
 	private WixAiLlmClient governedClient(final AiGovernanceProperties governance) {
