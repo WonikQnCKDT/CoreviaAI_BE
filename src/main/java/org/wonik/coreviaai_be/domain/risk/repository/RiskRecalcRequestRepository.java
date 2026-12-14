@@ -1,6 +1,7 @@
 package org.wonik.coreviaai_be.domain.risk.repository;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -23,6 +24,16 @@ public interface RiskRecalcRequestRepository extends JpaRepository<RiskRecalcReq
 		for update skip locked
 		""", nativeQuery = true)
 	Optional<RiskRecalcRequest> lockNextClaimable(@Param("maxAttempts") int maxAttempts);
+
+	/** 처리할 대기 항목을 최대 limit건 한꺼번에 잠근다. 정렬과 제외 조건은 lockNextClaimable과 같다. */
+	@Query(value = """
+		select * from recalc_request
+		where attempt_count < :maxAttempts
+		order by attempt_count, requested_at, id
+		limit :limit
+		for update skip locked
+		""", nativeQuery = true)
+	List<RiskRecalcRequest> lockClaimableBatch(@Param("maxAttempts") int maxAttempts, @Param("limit") int limit);
 
 	/**
 	 * 프로젝트당 한 줄을 유지한다. 이미 있으면 사유·시각을 갱신하고 실패 횟수를 0으로 되돌린다.
