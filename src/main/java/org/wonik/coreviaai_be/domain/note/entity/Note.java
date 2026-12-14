@@ -2,6 +2,7 @@ package org.wonik.coreviaai_be.domain.note.entity;
 
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.time.LocalDate;
 
 import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -48,6 +49,9 @@ public class Note extends BaseTimeEntity {
 
 	@Column(name = "content")
 	private String content;
+
+	@Column(name = "calendar_date")
+	private LocalDate calendarDate;
 
 	@ElementCollection(fetch = FetchType.EAGER)
 	@CollectionTable(name = "note_tags", joinColumns = @JoinColumn(name = "note_id"))
@@ -103,5 +107,9 @@ public class Note extends BaseTimeEntity {
 
 	public void setTags(final Set<NoteTag> newTags) {
 		this.tags = new LinkedHashSet<>(newTags);
+	}
+
+	public void setCalendarDate(final LocalDate newCalendarDate) {
+		this.calendarDate = newCalendarDate;
 	}
 }

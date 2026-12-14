@@ -1,6 +1,7 @@
 package org.wonik.coreviaai_be.domain.note.dto.response;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Set;
 
 import org.wonik.coreviaai_be.domain.note.entity.Note;
@@ -18,12 +19,13 @@ public record NoteResponse(
 	Instant createdAt,
 	Instant updatedAt,
 	boolean readOnly,
-	Set<NoteTag> tags
+	Set<NoteTag> tags,
+	LocalDate calendarDate
 ) {
 
 	public static NoteResponse from(final Note note) {
 		return new NoteResponse(note.getId(), note.getFolderId(), note.getTitle(), note.getContent(),
-			 note.getCreatedAt(), note.getUpdatedAt(), false, note.getTags());
+			 note.getCreatedAt(), note.getUpdatedAt(), false, note.getTags(), note.getCalendarDate());
 	}
 
 	public static NoteResponse from(final NoteView view) {
@@ -32,6 +34,6 @@ public record NoteResponse(
 			return from(note);
 		}
 		return new NoteResponse(note.getId(), null, note.getTitle(), note.getContent(),
-			 note.getCreatedAt(), note.getUpdatedAt(), true, note.getTags());
+				 note.getCreatedAt(), note.getUpdatedAt(), true, note.getTags(), note.getCalendarDate());
 	}
 }
