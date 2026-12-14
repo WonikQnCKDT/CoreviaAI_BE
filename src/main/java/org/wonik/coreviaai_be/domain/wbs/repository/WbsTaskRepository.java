@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -40,6 +41,10 @@ public interface WbsTaskRepository extends JpaRepository<WbsTask, Long> {
 
 	/** 다른 프로젝트의 작업 ID로 접근하지 못하도록 항상 프로젝트와 함께 찾는다. */
 	Optional<WbsTask> findByIdAndProjectId(Long id, Long projectId);
+
+	/** 다중 담당자를 사용하는 단건 검증용 조회. 담당자 컬렉션은 트랜잭션 밖에서도 사용할 수 있게 함께 읽는다. */
+	@EntityGraph(attributePaths = "assigneeUserIds")
+	Optional<WbsTask> findWithAssigneesById(Long id);
 
 	/** 프로젝트 WBS 전체(작업·하위작업). 트리는 이 한 번의 조회 결과로 메모리에서 조립한다(N+1 방지). */
 	List<WbsTask> findAllByProjectIdOrderBySortOrderAscIdAsc(Long projectId);
