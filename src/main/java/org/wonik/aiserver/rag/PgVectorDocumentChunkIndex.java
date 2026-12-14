@@ -30,7 +30,7 @@ import org.wonik.global.common.exception.ErrorCode;
  * 의미 검색 색인의 실제 구현(FR-KB-03, ERD 09 document_chunks, PostgreSQL + pgvector).
  * <p>
  * 의미 검색을 켰을 때(app.ai.rag.enabled=true)만 만들어지고, 그때는 {@link DisabledDocumentChunkIndex} 대신 쓰인다.
- * 테이블은 db/vendor/postgresql/V77이 만든다. 글을 조각으로 나누고({@link TextChunker}) 벡터로 바꿔({@link EmbeddingClient})
+ * 테이블은 db/vendor/postgresql/V80이 만든다. 글을 조각으로 나누고({@link TextChunker}) 벡터로 바꿔({@link EmbeddingClient})
  * 저장하며, 질문 벡터와 코사인 거리가 가까운 조각을 찾아 원본 단위로 묶어 돌려준다.
  * <p>
  * 벡터 계산(수 초)은 트랜잭션 밖에서 하고, DB 쓰기만 짧은 트랜잭션으로 묶어 DB 연결을 오래 잡지 않는다.
@@ -43,7 +43,7 @@ public class PgVectorDocumentChunkIndex implements DocumentChunkIndex {
 
 	private static final Logger log = LoggerFactory.getLogger(PgVectorDocumentChunkIndex.class);
 
-	/** document_chunks.embedding 차원(V77의 VECTOR(1024), bge-m3) */
+	/** document_chunks.embedding 차원(V80의 VECTOR(1024), bge-m3) */
 	static final int DIMENSION = 1024;
 	/** 원본 수의 몇 배만큼 조각을 살펴볼지. 한 문서의 조각 여러 개가 상위를 차지해도 원본 수가 모자라지 않게 한다 */
 	static final int CANDIDATE_MULTIPLIER = 5;
