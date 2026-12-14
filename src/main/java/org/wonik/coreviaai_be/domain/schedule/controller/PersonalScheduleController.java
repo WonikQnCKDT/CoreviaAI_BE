@@ -5,6 +5,7 @@ import java.time.Instant;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -54,5 +55,11 @@ public class PersonalScheduleController {
 		@PathVariable @Positive final Long eventId, @Valid @RequestBody final ScheduleRequest request) {
 		return ApiResponse.success(ScheduleResponse.from(
 			scheduleService.update(viewer.userId(), eventId, request.toCommand())));
+	}
+
+	@DeleteMapping("/{eventId}")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void delete(@AuthenticationPrincipal final LoginUser viewer, @PathVariable @Positive final Long eventId) {
+		scheduleService.delete(viewer.userId(), eventId);
 	}
 }
