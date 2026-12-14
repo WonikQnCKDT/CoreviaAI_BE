@@ -13,6 +13,7 @@ public enum ErrorCode {
 	TODO_REQUEST_CONFLICT(409, "같은 요청 ID로 다른 할 일을 등록할 수 없습니다"),
 	TODO_DELETED(409, "삭제한 할 일의 등록 요청입니다. 새 할 일은 새 요청 ID로 등록해 주세요"),
 	NOTE_NOT_FOUND(404, "노트를 찾을 수 없습니다"),
+	NOTE_CALENDAR_DATE_INVALID(400, "calendarDate는 YYYY-MM-DD 형식의 날짜여야 합니다"),
 	NOTE_FOLDER_NOT_FOUND(404, "폴더를 찾을 수 없습니다"),
 	NOTE_TITLE_REQUIRED(400, "노트 제목을 입력해 주세요"),
 	NOTE_FOLDER_NAME_REQUIRED(400, "폴더 이름을 입력해 주세요"),

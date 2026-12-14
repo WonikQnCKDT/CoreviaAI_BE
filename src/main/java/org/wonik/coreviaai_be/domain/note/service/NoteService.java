@@ -2,6 +2,7 @@ package org.wonik.coreviaai_be.domain.note.service;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
 
@@ -37,6 +38,7 @@ import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
 import org.wonik.global.common.pagination.CursorPage;
 import org.wonik.global.common.pagination.CursorPageRequest;
+import org.wonik.global.common.time.QueryRangePolicy;
 import org.wonik.global.audit.AuditAction;
 import org.wonik.global.audit.AuditActor;
 import org.wonik.global.audit.AuditChanges;
@@ -208,6 +210,12 @@ public class NoteService {
 		);
 	}
 
+	@Transactional(readOnly = true)
+	public List<Note> listCalendarNotes(final Long userId, final LocalDate from, final LocalDate to) {
+		QueryRangePolicy.requireDateRange(from, to);
+		return noteRepository.findCalendarNotes(userId, from, to);
+	}
+
 	/** 노트 생성. 폴더를 지정하지 않으면 수신함에 둔다. */
 	@Transactional
 	public Note createNote(final Long userId, final Long folderId, final String title, final String content) {
@@ -217,10 +225,18 @@ public class NoteService {
 	@Transactional
 	public Note createNote(final Long userId, final Long folderId, final String title, final String content,
 		final java.util.Set<NoteTag> tags) {
+		return createNote(userId, folderId, title, content, tags, null);
+	}
+
+	@Transactional
+	public Note createNote(final Long userId, final Long folderId, final String title, final String content,
+		final java.util.Set<NoteTag> tags, final LocalDate calendarDate) {
 		final Long targetFolderId = folderId == null
 			? ensureInbox(userId).getId()
 			: requireFolder(userId, folderId).getId();
-		return noteRepository.save(Note.of(userId, targetFolderId, normalizeTitle(title), content, tags));
+		final Note note = Note.of(userId, targetFolderId, normalizeTitle(title), content, tags);
+		note.setCalendarDate(calendarDate);
+		return noteRepository.save(note);
 	}
 
 	@Transactional
@@ -249,6 +265,13 @@ public class NoteService {
 	@Transactional
 	public Note updateNote(final Long userId, final Long noteId, final String title, final String content,
 		final Long folderId, final java.util.Set<NoteTag> tags) {
+		return updateNote(userId, noteId, title, content, folderId, tags, false, null);
+	}
+
+	@Transactional
+	public Note updateNote(final Long userId, final Long noteId, final String title, final String content,
+		final Long folderId, final java.util.Set<NoteTag> tags, final boolean calendarDateProvided,
+		final LocalDate calendarDate) {
 		final Note note = requireWritableNote(userId, noteId);
 		final String previousTitle = note.getTitle();
 		final String previousContent = note.getContent();
@@ -266,6 +289,7 @@ public class NoteService {
 			note.moveTo(target.getId());
 		}
 		if (tags != null) note.setTags(tags);
+		if (calendarDateProvided) note.setCalendarDate(calendarDate);
 		if (!Objects.equals(previousTitle, note.getTitle()) || !Objects.equals(previousContent, note.getContent())) {
 			knowledgeHubRegistrationService.markChanged(noteId);
 		}
