@@ -3,14 +3,9 @@ package org.wonik.coreviaai_be.domain.assistant.policy;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-/** 챗봇 대화 및 도구 호출에 적용할 공통 정책. */
+/** 챗봇의 대화 유지 및 컨텍스트 압축 정책. */
 @Component
 public class ChatPolicy {
-
-    private static final int MAX_TOOL_ROUNDS = 4;
-    private static final int MAX_TOOL_CALLS = 6;
-    private static final int MAX_TOOL_RESULT_BYTES = 8 * 1024;
-    private static final int TOOL_TIMEOUT_SECONDS = 28;
 
     private final int recentTurns;
     private final int contextTokenBudget;
@@ -52,21 +47,5 @@ public class ChatPolicy {
 
     public boolean shouldCompress(final int estimatedTokens) {
         return estimatedTokens > contextTokenBudget;
-    }
-
-    public int getMaxToolRounds() {
-        return MAX_TOOL_ROUNDS;
-    }
-
-    public int getMaxToolCalls() {
-        return MAX_TOOL_CALLS;
-    }
-
-    public int getMaxToolResultBytes() {
-        return MAX_TOOL_RESULT_BYTES;
-    }
-
-    public int getToolTimeoutSeconds() {
-        return TOOL_TIMEOUT_SECONDS;
     }
 }
