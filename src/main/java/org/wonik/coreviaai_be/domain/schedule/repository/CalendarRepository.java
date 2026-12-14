@@ -31,7 +31,8 @@ public class CalendarRepository {
             true as all_day, t.project_id, t.status as task_status, t.progress,
             (select coalesce(sum(wt.spent_minutes), 0) from worklog_tasks wt where wt.task_id = t.id) as spent_minutes
           from wbs_tasks t join projects p on p.id = t.project_id
-          where t.assignee_user_id = :userId and :allowProjectItems = true and p.status <> 'CANCELLED'
+          where exists (select 1 from wbs_task_assignees wa where wa.task_id = t.id and wa.user_id = :userId)
+            and :allowProjectItems = true and p.status <> 'CANCELLED'
             and exists (select 1 from project_features f where f.project_id = p.id and f.feature in ('WBS','KANBAN'))
             and exists (select 1 from project_members m where m.project_id = p.id and m.user_id = :userId)
             and (:ordinary = true or p.visibility = 'COMPANY' or exists

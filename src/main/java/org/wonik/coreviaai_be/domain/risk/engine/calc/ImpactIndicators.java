@@ -71,17 +71,17 @@ public final class ImpactIndicators {
 
         // 같은 담당자의 업무는 시작일(같으면 ID) 순서로 이어진다
         Map<Long, List<TaskInput>> byAssignee = new HashMap<>();
-        for (TaskInput task : tasks.values()) {
-            if (task.assigneeId() != null) {
-                byAssignee.computeIfAbsent(task.assigneeId(), k -> new ArrayList<>()).add(task);
-            }
+		for (TaskInput task : tasks.values()) {
+			for (Long assigneeId : task.assigneeIds()) {
+				byAssignee.computeIfAbsent(assigneeId, k -> new ArrayList<>()).add(task);
+			}
         }
-        Map<Long, Long> personPrev = new HashMap<>();
+		Map<Long, Set<Long>> personPrevs = new HashMap<>();
         for (List<TaskInput> list : byAssignee.values()) {
             list.sort((a, b) -> a.startDate().equals(b.startDate())
                     ? Long.compare(a.id(), b.id()) : a.startDate().compareTo(b.startDate()));
             for (int i = 1; i < list.size(); i++) {
-                personPrev.put(list.get(i).id(), list.get(i - 1).id());
+				personPrevs.computeIfAbsent(list.get(i).id(), key -> new HashSet<>()).add(list.get(i - 1).id());
                 edges.add(new Edge(list.get(i - 1).id(), list.get(i).id()));
             }
         }
@@ -101,9 +101,8 @@ public final class ImpactIndicators {
             for (Long pred : depPred.get(id)) {
                 candidate = maxDate(candidate, finish.get(pred).plusDays(1));
             }
-            Long prev = personPrev.get(id);
-            if (prev != null) {
-                candidate = maxDate(candidate, finish.get(prev).plusDays(1));
+			for (Long prev : personPrevs.getOrDefault(id, Set.of())) {
+				candidate = maxDate(candidate, finish.get(prev).plusDays(1));
             }
             LocalDate start = WorkdayCalendar.nextWorkdayOnOrAfter(candidate);
 

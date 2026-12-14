@@ -1,6 +1,9 @@
 package org.wonik.coreviaai_be.domain.wbs.policy;
 
 import java.time.LocalDate;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.Set;
 
 import org.springframework.stereotype.Component;
 import org.wonik.coreviaai_be.domain.project.entity.Project;
@@ -39,14 +42,17 @@ public class WbsTaskRules {
 		}
 	}
 
-	/** 담당자 미지정(null)은 허용한다. */
-	public void validateAssignee(final Long projectId, final Long assigneeUserId) {
-		if (assigneeUserId == null) {
+	/** 담당자 미지정(null·빈 목록)은 허용한다. */
+	public void validateAssignee(final Long projectId, final Collection<Long> assigneeUserIds) {
+		if (assigneeUserIds == null || assigneeUserIds.isEmpty()) {
 			return;
 		}
-		final boolean activeMember = memberRepository.existsByProjectIdAndUserId(projectId, assigneeUserId)
-			&& userRepository.findById(assigneeUserId).map(User::isActive).orElse(false);
-		if (!activeMember) {
+		final Set<Long> requested = new HashSet<>(assigneeUserIds);
+		final Set<Long> members = memberRepository.findAllByProjectIdAndUserIdIn(projectId, requested).stream()
+			.map(member -> member.getUserId()).collect(java.util.stream.Collectors.toSet());
+		final Set<Long> activeUsers = userRepository.findAllById(requested).stream().filter(User::isActive)
+			.map(User::getId).collect(java.util.stream.Collectors.toSet());
+		if (!members.containsAll(requested) || !activeUsers.containsAll(requested)) {
 			throw new CustomException(ErrorCode.INVALID_TASK_ASSIGNEE);
 		}
 	}

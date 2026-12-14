@@ -158,7 +158,7 @@ public class TaskDetailService {
 			task.changeDetails(new TaskDetails(
 				task.getName(),
 				description,
-				task.getAssigneeUserId(),
+				task.getAssigneeUserIds(),
 				task.getStartDate(),
 				task.getEndDate(),
 				task.getEstimatedEffort()
@@ -203,8 +203,9 @@ public class TaskDetailService {
     }
 
 	private TaskDetail detailOf(final WbsTask task) {
-		final Map<Long, String> names = userNameReader.namesOf(Arrays.asList(task.getAssigneeUserId(), task.getCreatedBy()));
-		return new TaskDetail(task, names.get(task.getAssigneeUserId()), names.get(task.getCreatedBy()),
+		final Map<Long, String> names = userNameReader.namesOf(task.getAssigneeUserIds());
+		final String createdByName = userNameReader.namesOf(Arrays.asList(task.getCreatedBy())).get(task.getCreatedBy());
+		return new TaskDetail(task, names, createdByName,
 			taskRepository.existsByParentTaskId(task.getId()));
 	}
 

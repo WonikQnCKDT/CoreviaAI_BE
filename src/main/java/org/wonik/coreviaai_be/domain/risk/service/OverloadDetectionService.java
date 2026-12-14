@@ -36,7 +36,7 @@ public class OverloadDetectionService {
 	public List<DetectedRisk> detectBottlenecks(final Long projectId, final int wipThreshold) {
 		final List<WbsTask> tasks = taskRepository.findAllByProjectIdOrderBySortOrderAscIdAsc(projectId);
 		return BottleneckWipPolicy.evaluate(tasks.stream().map(task -> new BottleneckWipPolicy.Task(
-			task.getId(), task.getAssigneeUserId(), task.getParentTaskId(), task.getStatus())).toList(), wipThreshold)
+			task.getId(), task.getAssigneeUserIds(), task.getParentTaskId(), task.getStatus())).toList(), wipThreshold)
 			.stream().map(hit -> new DetectedRisk(projectId, RiskReasonCode.STATUS_STAY,
 				RiskTargetType.USER, hit.assigneeId(), java.math.BigDecimal.valueOf(hit.count()),
 				"{\"wipCount\":" + hit.count() + ",\"threshold\":" + wipThreshold + "}"))
@@ -45,7 +45,7 @@ public class OverloadDetectionService {
 
 	private static TaskLoad toLoad(final WbsTask task) {
 		return new TaskLoad(
-			task.getAssigneeUserId(),
+			task.getAssigneeUserIds(),
 			task.getId(),
 			task.getParentTaskId(),
 			task.getStatus(),

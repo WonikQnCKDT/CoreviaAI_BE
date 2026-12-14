@@ -38,7 +38,8 @@ public class TodoFeedRepository {
 		        false as done, cast(null as timestamp with time zone) as done_at, w.project_id, w.status as task_status,
 		        cast(null as bigint) as deliverable_id
 		 from wbs_tasks w join projects p on p.id = w.project_id
-		 where w.assignee_user_id = :userId and w.status <> :completed and :done = false
+		 where exists (select 1 from wbs_task_assignees wa where wa.task_id = w.id and wa.user_id = :userId)
+		   and w.status <> :completed and :done = false
 		   and :allowTasks = true
 		   and p.status <> :cancelled
 		   and exists (select 1 from project_features pf

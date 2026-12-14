@@ -74,7 +74,7 @@ public final class DelayIndicators {
      */
     private static int availableDays(final TaskInput task, final LocalDate baseDate,
                                      final List<TaskInput> projectTasks) {
-        if (task.assigneeId() == null) {
+		if (task.assigneeIds().isEmpty()) {
             return 0;
         }
         LocalDate windowStart = maxDate(baseDate.plusDays(1), task.startDate());
@@ -82,7 +82,7 @@ public final class DelayIndicators {
         Set<LocalDate> occupied = new HashSet<>();
         for (TaskInput other : projectTasks) {
             if (other.id() == task.id() || other.completed()
-                    || !task.assigneeId().equals(other.assigneeId())
+					|| java.util.Collections.disjoint(task.assigneeIds(), other.assigneeIds())
                     || !isEarlier(other, task)) {
                 continue;
             }
