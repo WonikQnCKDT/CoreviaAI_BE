@@ -13,7 +13,7 @@ import org.wonik.coreviaai_be.domain.project.service.result.TemplateDefaults;
  * ② 템플릿 선택지와 기본값. FE는 템플릿을 고르면 아래 값으로 ②~④를 자동 세팅하고, 사용자는 생성 전에 개별로 바꿀 수 있다.
  */
 public record TemplateOptionResponse(
-	String value,
+	Long id,
 	String name,
 	Methodology defaultMethodology,
 	DepartmentType defaultDepartmentType,
@@ -29,7 +29,7 @@ public record TemplateOptionResponse(
 		final TemplateDefaults defaults
 	) {
 		return new TemplateOptionResponse(
-			template.getTemplateKey(),
+			template.getId(),
 			template.getName(),
 			template.getMethodology(),
 			template.getDepartmentType(),

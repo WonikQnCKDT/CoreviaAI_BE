@@ -228,7 +228,7 @@ class ProjectSettingsApiIntegrationTest extends ProjectApiTestSupport {
 	void actorHeldThroughAdditionalRoleCannotBeRemoved() throws Exception {
 		final Cookie pm = loginAs(creator);
 		final Map<String, Object> body = validCreateBody("SET-4");
-		body.put("template", "EMPTY");
+		body.put("templateId", 1L);
 		body.put("methodology", "NONE");
 		body.put("features", List.of("MEETING", "FILE"));
 		body.remove("gateApproverActor");
@@ -254,7 +254,7 @@ class ProjectSettingsApiIntegrationTest extends ProjectApiTestSupport {
 	void rejectsEmptyChangeAndApproverWithoutPhases() throws Exception {
 		final Cookie pm = loginAs(creator);
 		final Map<String, Object> empty = validCreateBody("SET-3");
-		empty.put("template", "EMPTY");
+		empty.put("templateId", 1L);
 		empty.put("methodology", "NONE");
 		empty.put("features", List.of("MEETING", "FILE"));
 		empty.put("actors", List.of("PM"));
