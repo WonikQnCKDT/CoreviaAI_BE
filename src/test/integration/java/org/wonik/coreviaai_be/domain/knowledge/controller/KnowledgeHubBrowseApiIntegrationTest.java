@@ -53,6 +53,8 @@ class KnowledgeHubBrowseApiIntegrationTest extends ProjectApiTestSupport {
 
 		final JsonNode searched = readResponse(getAs(loginAs(outsider), ENTRIES + "?q={q}", "ALPHA"));
 		assertThat(contentsOf(searched.get("items"))).contains("alpha 본문");
+		final JsonNode bodySearched = readResponse(getAs(loginAs(outsider), ENTRIES + "?q={q}", "본문"));
+		assertThat(contentsOf(bodySearched.get("items"))).contains("alpha 본문");
 		assertThat(readResponse(getAs(loginAs(outsider), ENTRIES + "?q={q}", "zzz-없음")).get("items").isEmpty())
 			.isTrue();
 
