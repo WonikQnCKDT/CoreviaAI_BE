@@ -17,34 +17,32 @@ class CreateProjectTemplateRequestTest {
 
 	private static final Validator VALIDATOR = Validation.buildDefaultValidatorFactory().getValidator();
 
-	@ParameterizedTest
-	@ValueSource(strings = {"AB", "IT_PROJECT", "A2345678901234567890"})
-	void acceptsKeysAtAndInsideBoundaries(final String key) {
-		assertThat(keyViolations(key)).isEmpty();
+	@Test
+	void acceptsRequestWithoutKey() {
+		assertThat(nameViolations("테스트 템플릿")).isEmpty();
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"A", "A23456789012345678901", "ab", "1ABC", "AB-C", "AB C"})
-	void rejectsKeysOutsideRules(final String key) {
-		assertThat(keyViolations(key)).isNotEmpty();
+	@ValueSource(strings = {"", "   "})
+	void rejectsBlankName(final String name) {
+		assertThat(nameViolations(name)).isNotEmpty();
 	}
 
 	@Test
-	void rejectsBlankKey() {
-		assertThat(keyViolations("")).isNotEmpty();
+	void rejectsNameLongerThanLimit() {
+		assertThat(nameViolations("가".repeat(101))).isNotEmpty();
 	}
 
-	private static List<String> keyViolations(final String key) {
-		return VALIDATOR.validate(request(key)).stream()
-			.filter(violation -> "templateKey".equals(violation.getPropertyPath().toString()))
+	private static List<String> nameViolations(final String name) {
+		return VALIDATOR.validate(request(name)).stream()
+			.filter(violation -> "name".equals(violation.getPropertyPath().toString()))
 			.map(violation -> violation.getMessage())
 			.toList();
 	}
 
-	private static CreateProjectTemplateRequest request(final String key) {
+	private static CreateProjectTemplateRequest request(final String name) {
 		return new CreateProjectTemplateRequest(
-			key,
-			"테스트 템플릿",
+			name,
 			Methodology.NONE,
 			null,
 			List.of(),

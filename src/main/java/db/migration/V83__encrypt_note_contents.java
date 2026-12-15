@@ -17,7 +17,7 @@ import org.wonik.coreviaai_be.domain.note.crypto.NoteContentCipher;
  * Flyway가 한 번만 실행하고 PostgreSQL에서는 한 트랜잭션으로 묶인다. 이 시점의 값은 전부 평문이므로 조건 없이 모두 암호화한다.
  * 키는 spring.flyway.placeholders.note-encryption-key(NOTE_ENCRYPTION_KEY)로 받는다.
  */
-public class V82__encrypt_note_contents extends BaseJavaMigration {
+public class V83__encrypt_note_contents extends BaseJavaMigration {
 
 	static final String KEY_PLACEHOLDER = "note-encryption-key";
 

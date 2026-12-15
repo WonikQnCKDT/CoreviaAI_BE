@@ -47,7 +47,8 @@ public record CreateProjectRequest(
 	ProjectVisibility visibility,
 
 	@NotNull(message = "템플릿을 선택해 주세요")
-	String template,
+	@Positive(message = "템플릿을 확인해 주세요")
+	Long templateId,
 
 	Methodology methodology,
 
@@ -86,7 +87,7 @@ public record CreateProjectRequest(
 			endDate,
 			departmentIds == null ? List.of() : List.copyOf(departmentIds),
 			visibility,
-			template,
+			templateId,
 			methodology,
 			phases == null ? null : phases.stream().map(String::strip).toList(),
 			departmentType,

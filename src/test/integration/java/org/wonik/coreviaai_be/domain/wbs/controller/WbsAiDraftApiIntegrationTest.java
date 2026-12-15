@@ -465,7 +465,7 @@ class WbsAiDraftApiIntegrationTest extends ProjectApiTestSupport {
 	@DisplayName("단계 없는 WBS 활성 프로젝트에서도 AI 초안을 생성하고 단계 미지정 작업을 반영한다")
 	void projectWithoutPhasesCanGenerateAndApply() throws Exception {
 		final Map<String, Object> none = new HashMap<>(validCreateBody("NON-2026"));
-		none.put("template", "EMPTY");
+		none.put("templateId", 1L);
 		none.put("methodology", "NONE");
 		none.put("features", List.of("WBS", "KANBAN"));
 		none.remove("gateApproverActor");
