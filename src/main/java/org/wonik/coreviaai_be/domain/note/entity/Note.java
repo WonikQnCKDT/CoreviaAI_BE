@@ -7,11 +7,13 @@ import java.time.LocalDate;
 import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+import org.wonik.coreviaai_be.domain.note.crypto.NoteContentConverter;
 import org.wonik.coreviaai_be.domain.note.entity.type.NoteTag;
 import org.wonik.coreviaai_be.domain.note.entity.type.NoteOwnerType;
 import org.wonik.global.common.entity.BaseTimeEntity;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
@@ -47,6 +49,7 @@ public class Note extends BaseTimeEntity {
 	@Column(name = "title", nullable = false, length = 200)
 	private String title;
 
+	@Convert(converter = NoteContentConverter.class)
 	@Column(name = "content")
 	private String content;
 
