@@ -88,6 +88,11 @@ public class NotificationService {
 		return toResponse(notification);
 	}
 
+	@Transactional
+	public void markAllRead(final Long recipientUserId) {
+		notificationRepository.markAllUnreadRead(recipientUserId, clock.instant());
+	}
+
 	private void afterCommit(final Runnable action) {
 		if (!TransactionSynchronizationManager.isSynchronizationActive()) {
 			action.run();

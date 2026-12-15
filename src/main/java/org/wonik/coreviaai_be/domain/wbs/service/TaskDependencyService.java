@@ -11,6 +11,7 @@ import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.wonik.coreviaai_be.domain.risk.recalc.RiskRecalcQueue;
 import org.wonik.coreviaai_be.domain.wbs.entity.WbsDependency;
 import org.wonik.coreviaai_be.domain.wbs.entity.WbsTask;
 import org.wonik.coreviaai_be.domain.wbs.entity.type.WbsTaskStatus;
@@ -39,6 +40,8 @@ public class TaskDependencyService {
 	/** 한 후행 작업에 허용하는 선행 작업 수. 프로젝트 WBS 전체 조회와 요청 크기를 제한한다. */
 	public static final int MAX_PREDECESSORS_PER_TASK = 200;
 
+	private final RiskRecalcQueue riskRecalcQueue;
+
 	private final WbsTaskAccessPolicy accessPolicy;
 	private final WbsTaskRepository taskRepository;
 	private final WbsDependencyRepository dependencyRepository;
@@ -63,6 +66,7 @@ public class TaskDependencyService {
 		final Long taskId,
 		final ReplaceTaskPredecessorsCommand command
 	) {
+        riskRecalcQueue.enqueueInputChanged(projectId);
 		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.WBS_EDIT);
 		final WbsTask successor = getTask(projectId, taskId);
 		editor.requireCanUpdate(successor);

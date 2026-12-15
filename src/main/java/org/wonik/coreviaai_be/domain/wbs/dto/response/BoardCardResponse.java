@@ -2,6 +2,7 @@ package org.wonik.coreviaai_be.domain.wbs.dto.response;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 
 import org.wonik.coreviaai_be.domain.wbs.entity.WbsTask;
 import org.wonik.coreviaai_be.domain.wbs.service.result.BoardCard;
@@ -27,6 +28,7 @@ public record BoardCardResponse(
 	String priority,
 	String status,
 	WbsTaskResponse.AssigneeResponse assignee,
+	List<WbsTaskResponse.AssigneeResponse> assignees,
 	LocalDate startDate,
 	LocalDate endDate,
 	int progress,
@@ -37,11 +39,11 @@ public record BoardCardResponse(
 
 	public static BoardCardResponse from(final BoardCard card) {
 		final WbsTask task = card.task();
-		final WbsTaskResponse.AssigneeResponse assignee = task.getAssigneeUserId() == null
-			? null
-			: new WbsTaskResponse.AssigneeResponse(task.getAssigneeUserId(), card.assigneeName());
+		final List<WbsTaskResponse.AssigneeResponse> assignees = task.getAssigneeUserIds().stream().sorted()
+			.map(id -> new WbsTaskResponse.AssigneeResponse(id, card.assigneeNames().get(id))).toList();
+		final WbsTaskResponse.AssigneeResponse assignee = assignees.isEmpty() ? null : assignees.get(0);
 		return new BoardCardResponse(task.getId(), task.getPhaseId(), task.getParentTaskId(), card.parentTaskName(), task.getName(),
-			task.getTaskType().name(), task.getPriority().name(), task.getStatus().name(), assignee,
+			task.getTaskType().name(), task.getPriority().name(), task.getStatus().name(), assignee, assignees,
 			task.getStartDate(), task.getEndDate(), task.getProgress(), task.getStatusChangedAt(),
 			task.getCompletedAt(), task.getVersion());
 	}

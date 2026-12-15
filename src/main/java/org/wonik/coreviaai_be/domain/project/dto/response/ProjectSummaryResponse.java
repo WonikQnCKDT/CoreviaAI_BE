@@ -7,6 +7,7 @@ import java.util.List;
 import org.wonik.coreviaai_be.domain.project.entity.Project;
 import org.wonik.coreviaai_be.domain.project.entity.type.Methodology;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectStatus;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectVisibility;
 import org.wonik.coreviaai_be.domain.project.service.result.ProjectSummaryResult;
 
@@ -23,11 +24,12 @@ public record ProjectSummaryResponse(
 	String code,
 	String name,
 	ProjectStatus status,
-	String template,
+	Long templateId,
 	Methodology methodology,
 	ProjectVisibility visibility,
 	List<NamedRefResponse> departments,
 	List<NamedRefResponse> pms,
+	List<ProjectActor> myActors,
 	LocalDate startDate,
 	LocalDate endDate,
 	Instant createdAt
@@ -40,11 +42,12 @@ public record ProjectSummaryResponse(
 			project.getCode(),
 			project.getName(),
 			project.getStatus(),
-			project.getTemplate(),
+			project.getTemplateId(),
 			project.getMethodology(),
 			project.getVisibility(),
 			NamedRefResponse.listOf(result.departments()),
 			NamedRefResponse.listOf(result.pms()),
+			result.myActors(),
 			project.getStartDate(),
 			project.getEndDate(),
 			project.getCreatedAt()

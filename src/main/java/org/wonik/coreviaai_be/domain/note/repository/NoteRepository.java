@@ -2,22 +2,51 @@ package org.wonik.coreviaai_be.domain.note.repository;
 
 import java.util.List;
 import java.util.Optional;
+import java.time.LocalDate;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.wonik.coreviaai_be.domain.note.entity.Note;
 import org.wonik.coreviaai_be.domain.note.entity.type.NoteOwnerType;
 import org.wonik.coreviaai_be.domain.note.entity.type.NoteTag;
+import org.wonik.coreviaai_be.domain.note.service.result.VersionedNote;
+
+import jakarta.persistence.LockModeType;
 
 public interface NoteRepository extends JpaRepository<Note, Long> {
 
 	Optional<Note> findByIdAndUserId(Long id, Long userId);
 
-	List<Note> findAllByOwnerTypeOrderByIdDesc(NoteOwnerType ownerType);
+	@Query("""
+		select new org.wonik.coreviaai_be.domain.note.service.result.VersionedNote(n, v.id, v.versionNo)
+		from Note n left join NoteVersion v on v.noteId = n.id and v.versionNo = (
+			select max(previous.versionNo) from NoteVersion previous where previous.noteId = n.id
+		)
+		where n.ownerType = :ownerType order by n.id desc
+		""")
+	List<VersionedNote> findPublishedNotes(@Param("ownerType") NoteOwnerType ownerType);
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select n from Note n where n.id = :id and n.ownerType = :ownerType")
+	Optional<Note> findByIdAndOwnerTypeForUpdate(@Param("id") Long id, @Param("ownerType") NoteOwnerType ownerType);
 
 	long countByUserIdAndFolderId(Long userId, Long folderId);
+
+	long countByFolderId(Long folderId);
+
+	@Query("""
+		select n from Note n
+		where n.userId = :userId
+		  and n.calendarDate between :from and :to
+		  and n.ownerType = org.wonik.coreviaai_be.domain.note.entity.type.NoteOwnerType.PERSONAL
+		  and not exists (select f.id from NoteFolder f where f.id = n.folderId and f.projectId is not null)
+		order by n.calendarDate asc, n.updatedAt desc, n.id desc
+		""")
+	List<Note> findCalendarNotes(@Param("userId") Long userId, @Param("from") LocalDate from,
+		@Param("to") LocalDate to);
 	@Query("""
 		select n from Note n
 		where n.id in (

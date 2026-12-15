@@ -1,6 +1,7 @@
 package org.wonik.coreviaai_be.domain.wbs.policy;
 
 import java.util.Set;
+import java.util.Collection;
 
 import org.wonik.coreviaai_be.domain.project.entity.Project;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
@@ -50,8 +51,9 @@ public record WbsEditor(Project project, Long userId, Set<ProjectActor> actors, 
 	 * 담당자 지정은 업무 배정이라 PM만 한다(3.2 PM 권한 '업무 배정'). 범위가 ALL·OWN인 사용자가 하위작업을 만들 때는
 	 * 담당자를 비우거나 본인으로만 지정할 수 있다.
 	 */
-	public void requireCanAssignOnCreate(final Long assigneeUserId) {
-		if (!isPm() && assigneeUserId != null && !assigneeUserId.equals(userId)) {
+	public void requireCanAssignOnCreate(final Collection<Long> assigneeUserIds) {
+		if (!isPm() && assigneeUserIds != null
+			&& assigneeUserIds.stream().anyMatch(assigneeUserId -> !assigneeUserId.equals(userId))) {
 			throw new CustomException(ErrorCode.PROJECT_PM_ONLY);
 		}
 	}

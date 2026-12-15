@@ -2,7 +2,6 @@ package org.wonik.coreviaai_be.domain.wbs.service;
 
 import java.time.Clock;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -15,6 +14,7 @@ import org.wonik.coreviaai_be.domain.notification.service.NotificationService;
 import org.wonik.coreviaai_be.domain.notification.service.command.PublishNotification;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectPhaseRepository;
 import org.wonik.coreviaai_be.domain.project.service.ProjectActivityRecorder;
+import org.wonik.coreviaai_be.domain.risk.recalc.RiskRecalcQueue;
 import org.wonik.coreviaai_be.domain.wbs.entity.BoardColumn;
 import org.wonik.coreviaai_be.domain.wbs.entity.BoardLayout;
 import org.wonik.coreviaai_be.domain.wbs.entity.TaskSnapshot;
@@ -48,6 +48,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class BoardService {
 
+	private final RiskRecalcQueue riskRecalcQueue;
+
 	private final WbsTaskAccessPolicy accessPolicy;
 	private final BoardReader boardReader;
 	private final ProjectPhaseRepository phaseRepository;
@@ -79,7 +81,7 @@ public class BoardService {
 			.toList();
 		final Map<Long, String> names = userNameReader.namesOf(visibleCards.stream()
 			.flatMap(List::stream)
-			.map(WbsTask::getAssigneeUserId)
+			.flatMap(task -> task.getAssigneeUserIds().stream())
 			.toList());
 		final List<BoardColumnView> views = new ArrayList<>(visibleCards.size());
 		for (int i = 0; i < visibleCards.size(); i++) {
@@ -97,6 +99,7 @@ public class BoardService {
 		final Long taskId,
 		final MoveBoardCardCommand command
 	) {
+        riskRecalcQueue.enqueueInputChanged(projectId);
 		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.KANBAN_MOVE, WbsTaskAccessPolicy.BOARD_FEATURES);
 		final WbsTask task = taskRepository.findByIdAndProjectId(taskId, projectId)
 			.orElseThrow(() -> new CustomException(ErrorCode.WBS_TASK_NOT_FOUND));
@@ -113,8 +116,9 @@ public class BoardService {
 			taskRepository.flush();
 			historyRecorder.changed(actor.userId(), before, TaskSnapshot.of(task));
 			if (before.status() != task.getStatus()) {
+			for (final Long assigneeUserId : task.getAssigneeUserIds().stream().sorted().toList()) {
 				notificationService.publish(new PublishNotification(
-					task.getAssigneeUserId(),
+					assigneeUserId,
 					actor.userId(),
 					NotificationType.STATUS_CHANGED,
 					projectId,
@@ -126,6 +130,7 @@ public class BoardService {
 						"status", task.getStatus().name()
 					)
 				));
+			}
 			}
 			if (task.isSubtask() && before.progress() != task.getProgress()) {
 				final WbsTask parent = taskRepository.findByIdAndProjectId(task.getParentTaskId(), projectId)
@@ -141,13 +146,13 @@ public class BoardService {
 
 		final String parentTaskName = task.getParentTaskId() == null ? null
 			: taskRepository.findByIdAndProjectId(task.getParentTaskId(), projectId).map(WbsTask::getName).orElse(null);
-		final Map<Long, String> names = userNameReader.namesOf(Collections.singletonList(task.getAssigneeUserId()));
-		final BoardCard card = new BoardCard(task, parentTaskName, names.get(task.getAssigneeUserId()));
+		final Map<Long, String> names = userNameReader.namesOf(task.getAssigneeUserIds());
+		final BoardCard card = new BoardCard(task, parentTaskName, names);
 		return new BoardCardMove(card, new BoardColumnView(target, boardReader.cardCount(target), List.of()));
 	}
 
 	private static BoardCard cardOf(final BoardLayout layout, final WbsTask task, final Map<Long, String> names) {
-		return new BoardCard(task, layout.taskName(task.getParentTaskId()), names.get(task.getAssigneeUserId()));
+		return new BoardCard(task, layout.taskName(task.getParentTaskId()), names);
 	}
 
 }

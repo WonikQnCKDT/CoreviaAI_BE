@@ -293,6 +293,17 @@ class AdminLabelApiIntegrationTest extends AdminApiTestSupport {
 	}
 
 	@Test
+	void companyNotePublishingLabelsAreSeededInAllSupportedLanguages() {
+		for (final String key : List.of("knowledgeHub.publishCompany", "knowledgeHub.publishChanges",
+			"knowledgeHub.discardCompany")) {
+			final I18nLabel label = i18nLabelRepository.findByLabelKey(key).orElseThrow();
+			assertThat(label.getTextKo()).isNotBlank();
+			assertThat(label.getTextEn()).isNotBlank();
+			assertThat(label.getTextZhTw()).isNotBlank();
+		}
+	}
+
+	@Test
 	@DisplayName("목록 요청 오류: 누락 필터에 ko·미지원 언어는 400, size 범위 밖·잘못된 커서는 400")
 	void listRejected() throws Exception {
 		expectError(getAs(adminCookie, LABELS + "?missing=ko"), ErrorCode.INVALID_MISSING_LANGUAGE);

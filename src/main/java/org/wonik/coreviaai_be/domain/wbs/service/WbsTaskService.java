@@ -13,6 +13,7 @@ import org.wonik.coreviaai_be.domain.notification.service.NotificationService;
 import org.wonik.coreviaai_be.domain.notification.service.command.PublishNotification;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectPhaseRepository;
 import org.wonik.coreviaai_be.domain.project.service.ProjectActivityRecorder;
+import org.wonik.coreviaai_be.domain.risk.recalc.RiskRecalcQueue;
 import org.wonik.coreviaai_be.domain.wbs.entity.TaskDetails;
 import org.wonik.coreviaai_be.domain.wbs.entity.TaskSnapshot;
 import org.wonik.coreviaai_be.domain.wbs.entity.WbsTask;
@@ -63,6 +64,8 @@ public class WbsTaskService {
 	/** 프로젝트당 WBS 항목(작업 + 하위작업) 상한. NFR-02(작업 1,000건 렌더링)의 2배로, 트리를 한 번에 돌려줄 수 있는 크기다. */
 	public static final int MAX_ITEMS_PER_PROJECT = 2000;
 
+	private final RiskRecalcQueue riskRecalcQueue;
+
 	private final WbsTaskAccessPolicy accessPolicy;
 	private final WbsTaskRules rules;
 	private final ProjectPhaseRepository phaseRepository;
@@ -86,13 +89,35 @@ public class WbsTaskService {
 	/** 같은 부모의 맨 뒤에 붙인다. 출처는 MANUAL, 상태는 TODO. */
 	@Transactional
 	public WbsTaskChange create(final AuditActor actor, final Long projectId, final CreateWbsTaskCommand command) {
-		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.WBS_EDIT);
+		return create(actor, projectId, command, false);
+	}
+
+	/** 프로젝트 캘린더에 등록하는 업무. WBS 비활성 프로젝트에서는 단계 없이 생성한다. */
+	@Transactional
+	public WbsTaskChange createFromCalendar(final AuditActor actor, final Long projectId,
+		final CreateWbsTaskCommand command) {
+		return create(actor, projectId, command, true);
+	}
+
+	private WbsTaskChange create(final AuditActor actor, final Long projectId, final CreateWbsTaskCommand command,
+		final boolean fromCalendar) {
+        riskRecalcQueue.enqueueInputChanged(projectId);
+		final WbsEditor editor = fromCalendar
+			? accessPolicy.getCalendarTaskEditor(actor.userId(), projectId)
+			: accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.WBS_EDIT);
+		if (fromCalendar && (command.parentTaskId() != null || command.phaseId() != null)) {
+			throw new CustomException(ErrorCode.INVALID_WBS_PHASE);
+		}
 		final TaskDetails details = command.details();
 		WbsTask parent = null;
 		final Long phaseId;
 		if (command.parentTaskId() == null) {
-			editor.requirePm();
-			phaseId = requireTopLevelPhase(projectId, command.phaseId());
+			if (!fromCalendar) {
+				editor.requirePm();
+				phaseId = requireTopLevelPhase(projectId, command.phaseId());
+			} else {
+				phaseId = null;
+			}
 		} else {
 			parent = getTask(projectId, command.parentTaskId());
 			editor.requireCanAddSubtaskUnder(parent);
@@ -104,9 +129,9 @@ public class WbsTaskService {
 			}
 			phaseId = parent.getPhaseId();
 		}
-		editor.requireCanAssignOnCreate(details.assigneeUserId());
+		editor.requireCanAssignOnCreate(details.assigneeUserIds());
 		rules.validateSchedule(editor.project(), details.startDate(), details.endDate());
-		rules.validateAssignee(projectId, details.assigneeUserId());
+		rules.validateAssignee(projectId, details.assigneeUserIds());
 		if (taskRepository.countByProjectId(projectId) >= MAX_ITEMS_PER_PROJECT) {
 			throw new CustomException(ErrorCode.WBS_TASK_LIMIT_EXCEEDED);
 		}
@@ -139,6 +164,7 @@ public class WbsTaskService {
 		final Long taskId,
 		final UpdateWbsTaskCommand command
 	) {
+        riskRecalcQueue.enqueueInputChanged(projectId);
 		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.WBS_EDIT);
 		final WbsTask task = getTask(projectId, taskId);
 		editor.requireCanUpdate(task);
@@ -149,9 +175,9 @@ public class WbsTaskService {
 		}
 		requireVersion(task, command.version());
 
-		if (!Objects.equals(task.getAssigneeUserId(), details.assigneeUserId())) {
+		if (!Objects.equals(task.getAssigneeUserIds(), details.assigneeUserIds())) {
 			editor.requirePm();
-			rules.validateAssignee(projectId, details.assigneeUserId());
+			rules.validateAssignee(projectId, details.assigneeUserIds());
 		}
 		final boolean scheduleChanged = !task.hasSameSchedule(details.startDate(), details.endDate());
 		if (scheduleChanged) {
@@ -169,8 +195,13 @@ public class WbsTaskService {
 		}
 		taskRepository.flush();
 		historyRecorder.changed(actor.userId(), before, TaskSnapshot.of(task));
-		if (!Objects.equals(before.assigneeUserId(), task.getAssigneeUserId())) {
-			notifyAssigned(actor.userId(), task);
+		final boolean assigneeChanged = !Objects.equals(before.assigneeUserIds(), task.getAssigneeUserIds().stream().sorted().toList());
+		if (assigneeChanged) {
+			final List<Long> addedAssignees = task.getAssigneeUserIds().stream()
+				.filter(userId -> !before.assigneeUserIds().contains(userId)).sorted().toList();
+			notifyAssigned(actor.userId(), task, addedAssignees);
+		} else if (scheduleChanged) {
+			notifyScheduleChanged(actor.userId(), task);
 		}
 		if (task.isSubtask()) {
 			deriveParentAggregates(actor.userId(), getTask(projectId, task.getParentTaskId()));
@@ -191,6 +222,7 @@ public class WbsTaskService {
 		final Long taskId,
 		final MoveWbsTaskCommand command
 	) {
+        riskRecalcQueue.enqueueInputChanged(projectId);
 		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.WBS_EDIT);
 		editor.requirePm();
 		final WbsTask task = getTask(projectId, taskId);
@@ -247,6 +279,7 @@ public class WbsTaskService {
 	 */
 	@Transactional
 	public WbsTaskChange delete(final AuditActor actor, final Long projectId, final Long taskId) {
+        riskRecalcQueue.enqueueInputChanged(projectId);
 		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.WBS_EDIT);
 		editor.requirePm();
 		final WbsTask task = getTask(projectId, taskId);
@@ -341,16 +374,38 @@ public class WbsTaskService {
 	}
 
 	private void notifyAssigned(final Long actorUserId, final WbsTask task) {
-		notificationService.publish(new PublishNotification(
-			task.getAssigneeUserId(),
-			actorUserId,
-			NotificationType.ASSIGNED,
-			task.getProjectId(),
-			NotificationTargetType.TASK,
-			task.getId(),
-			"notification.assigned",
-			Map.of("taskName", task.getName())
-		));
+		notifyAssigned(actorUserId, task, task.getAssigneeUserIds().stream().sorted().toList());
+	}
+
+	private void notifyAssigned(final Long actorUserId, final WbsTask task, final List<Long> recipients) {
+		for (final Long assigneeUserId : recipients) {
+			notificationService.publish(new PublishNotification(
+				assigneeUserId,
+				actorUserId,
+				NotificationType.ASSIGNED,
+				task.getProjectId(),
+				NotificationTargetType.TASK,
+				task.getId(),
+				"notification.assigned",
+				Map.of("taskName", task.getName())
+			));
+		}
+	}
+
+	/** FR-NTF-01: 담당자의 업무 일정(시작·종료일)이 바뀌면 알린다. 담당자가 없으면 받을 사람이 없고, 바꾼 본인은 제외된다. */
+	private void notifyScheduleChanged(final Long actorUserId, final WbsTask task) {
+		for (final Long assigneeUserId : task.getAssigneeUserIds().stream().sorted().toList()) {
+			notificationService.publish(new PublishNotification(
+				assigneeUserId,
+				actorUserId,
+				NotificationType.WBS_SCHEDULE_CHANGED,
+				task.getProjectId(),
+				NotificationTargetType.TASK,
+				task.getId(),
+				"notification.wbsScheduleChanged",
+				Map.of("taskName", task.getName())
+			));
+		}
 	}
 
 	private WbsTaskChange changed(final Long taskId, final Long projectId) {

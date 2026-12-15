@@ -41,6 +41,7 @@ public class AuthService {
 	private final AuthSessionStore sessionStore;
 	private final JwtTokenProvider tokenProvider;
 	private final UserRepository userRepository;
+	private final AccountDepartmentReader accountDepartmentReader;
 	private final LocalCredentialRepository credentialRepository;
 	private final UserAdditionalRoleRepository additionalRoleRepository;
 	private final Clock clock;
@@ -62,7 +63,8 @@ public class AuthService {
 		return new IssuedLogin(
 			tokenProvider.createAccessToken(session.userId(), session.sessionId()),
 			tokenProvider.createRefreshToken(session.userId(), session.sessionId()),
-			outcome
+			accountFor(userRepository.findById(outcome.userId())
+				.orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND)), outcome.mustChangePassword())
 		);
 	}
 
@@ -98,6 +100,11 @@ public class AuthService {
 		final List<AdditionalRole> additionalRoles = additionalRoleRepository.findAllByUserIdOrderByRole(userId).stream()
 			.map(UserAdditionalRoleAssignment::getRole)
 			.toList();
-		return AccountResponse.from(user, mustChangePassword).withAdditionalRoles(additionalRoles);
+		return accountFor(user, mustChangePassword).withAdditionalRoles(additionalRoles);
+	}
+
+	private AccountResponse accountFor(final User user, final boolean mustChangePassword) {
+		return AccountResponse.from(user, mustChangePassword,
+			accountDepartmentReader.read(user.getDepartmentId(), user.getSystemRole()));
 	}
 }

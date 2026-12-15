@@ -90,8 +90,10 @@ public class DelayRiskNotificationPublisher {
 		if (task == null) {
 			return;
 		}
-		if (task.getAssigneeUserId() != null) {
-			send(task.getAssigneeUserId(), risk, NotificationTargetType.TASK, task.getId(), task.getName(), from);
+		if (!task.getAssigneeUserIds().isEmpty()) {
+			for (final Long assigneeUserId : task.getAssigneeUserIds()) {
+				send(assigneeUserId, risk, NotificationTargetType.TASK, task.getId(), task.getName(), from);
+			}
 			return;
 		}
 		for (final Long pmId : pmIds.computeIfAbsent(risk.projectId(), this::pmIdsOf)) {

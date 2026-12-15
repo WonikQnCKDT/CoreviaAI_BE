@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -31,12 +32,25 @@ class OverloadAllocationPolicyTest {
 	}
 
 	@Test
+	@DisplayName("복수 담당자의 예상 공수는 담당자 수로 균등 분배한다")
+	void splitsEffortEvenlyAcrossAssignees() {
+		final TaskLoad shared = new TaskLoad(Set.of(3L, 4L), 20L, null, WbsTaskStatus.TODO,
+			new BigDecimal("8.0"), START, END);
+
+		final List<Hit> hits = OverloadAllocationPolicy.evaluate(List.of(shared), 39);
+
+		assertThat(hits).hasSize(2).extracting(Hit::userId).containsExactly(3L, 4L);
+		assertThat(hits).extracting(Hit::allocatedEffort).containsExactly(new BigDecimal("4.000000"), new BigDecimal("4.000000"));
+		assertThat(hits).extracting(Hit::allocationPercent).containsExactly(new BigDecimal("40.00"), new BigDecimal("40.00"));
+	}
+
+	@Test
 	@DisplayName("완료·공수 없음·담당자 없음·상위 작업 공수는 합계에서 빠진다")
 	void ignoresDoneUnassignedParentAndMissingEffort() {
 		final TaskLoad parent = load(10L, null, 1L, new BigDecimal("100.0"));
 		final TaskLoad child = new TaskLoad(1L, 11L, 10L, WbsTaskStatus.TODO, new BigDecimal("12.1"), START, END);
 		final TaskLoad done = new TaskLoad(1L, 12L, null, WbsTaskStatus.DONE, new BigDecimal("50.0"), START, END);
-		final TaskLoad unassigned = new TaskLoad(null, 13L, null, WbsTaskStatus.TODO, new BigDecimal("50.0"), START, END);
+		final TaskLoad unassigned = new TaskLoad(java.util.Set.of(), 13L, null, WbsTaskStatus.TODO, new BigDecimal("50.0"), START, END);
 		final TaskLoad noEffort = new TaskLoad(1L, 14L, null, WbsTaskStatus.TODO, null, START, END);
 		final TaskLoad zero = new TaskLoad(2L, 15L, null, WbsTaskStatus.IN_PROGRESS, BigDecimal.ZERO, START, END);
 
@@ -84,6 +98,6 @@ class OverloadAllocationPolicyTest {
 	}
 
 	private static TaskLoad load(final Long taskId, final Long parentId, final Long assigneeId, final BigDecimal effort) {
-		return new TaskLoad(assigneeId, taskId, parentId, WbsTaskStatus.TODO, effort, START, END);
+		return new TaskLoad(assigneeId == null ? Set.of() : Set.of(assigneeId), taskId, parentId, WbsTaskStatus.TODO, effort, START, END);
 	}
 }

@@ -52,4 +52,11 @@ public class PersonalScheduleService {
 		entityManager.refresh(event);
 		return ScheduleResult.from(event);
 	}
+
+	@Transactional
+	public void delete(final Long userId, final Long eventId) {
+		final PersonalEvent event = repository.findByIdAndUserId(eventId, userId)
+			.orElseThrow(() -> new CustomException(ErrorCode.SCHEDULE_NOT_FOUND));
+		repository.delete(event);
+	}
 }

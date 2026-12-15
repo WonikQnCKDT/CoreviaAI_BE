@@ -78,9 +78,12 @@ docker compose up -d redis
 | `REDIS_HOST` / `REDIS_PORT` | 선택(기본 localhost/6379) | Redis 주소. compose에서는 자동 설정 | |
 | `BE_PORT` | 선택(기본 8001) | compose가 호스트에 여는 포트 | |
 | `INITIAL_ADMIN_LOGIN_ID` / `_PASSWORD` / `_NAME` | 최초 1회 | 시스템 관리자가 없을 때 첫 관리자 생성. 생성 후 비워 둔다 | 비밀번호는 영문·숫자·특수문자 포함 8자 이상 |
-| `AI_LLM_BASE_URL` | AI 초안 사용 시 필수 | LLM 서버 주소. OpenAI 호환 `POST {주소}/chat/completions`의 앞부분이며 `/chat/completions`는 붙이지 않는다. 비어 있으면 AI 초안은 503 `AI_NOT_READY` | `https://api.bizrouter.ai/v1` |
-| `AI_LLM_MODEL` | AI 초안 사용 시 필수 | 요청에 보낼 모델 코드. 현재 키로 쓸 수 있는 모델은 `openai/gpt-6.2-sol`, `anthropic/claude-haiku-5.5` 두 개다 | |
+| `AI_LLM_BASE_URL` | AI 기능 사용 시 필수 | LLM 서버 주소. OpenAI 호환 `POST {주소}/chat/completions`의 앞부분이며 `/chat/completions`는 붙이지 않는다. 비어 있으면 AI 기능은 503 `AI_NOT_READY` | `https://api.bizrouter.ai/v1` |
+| `AI_LLM_MODEL` | AI 기능 사용 시 필수 | 기본 모델 코드. 초안 생성(WBS·회의록·업무일지 등)에 쓴다. 현재 키로 쓸 수 있는 모델은 `openai/gpt-6.2-sol`, `anthropic/claude-haiku-5.5` 두 개다 | `openai/gpt-6.2-sol` |
+| `AI_LLM_FAST_MODEL` | 선택 | 빠른 응답용 경량 모델 코드. 같은 주소·키로 호출한다. 어떤 기능이 쓸지는 `app.ai.fast-model.features`(현재 `KB_ANSWER`)로 정하고, 비우면 `AI_LLM_MODEL`을 쓴다(NFR-09, MVP는 설정으로 고정) | `anthropic/claude-haiku-5.5` |
 | `AI_LLM_API_KEY` | 서버가 요구할 때 | LLM API 키. 있으면 `Authorization: Bearer`로 보낸다. 코드·로그·문서·테스트에 남기지 않는다 | |
+| `AI_RAG_ENABLED` | 선택(기본 false) | KB 의미 검색(RAG, FR-KB-03) 사용 여부. false면 키워드 검색만 쓴다. true로 켜려면 DB에 pgvector 확장이 있어야 하고 아래 임베딩 값이 필요하다 | `false` |
+| `AI_EMBEDDING_MODEL_DIR` / `AI_EMBEDDING_MODEL_SHA256` / `AI_EMBEDDING_MODEL_DATA_SHA256` / `AI_EMBEDDING_TOKENIZER_SHA256` | 의미 검색 사용 시 | bge-m3 ONNX 모델 폴더(`model.onnx`, `model.onnx_data`, `tokenizer.json`)와 파일별 SHA-256. 해시가 다르면 모델을 불러오지 않는다. 모델 파일은 git에 넣지 않는다 | `sha256sum model.onnx` 결과 |
 
 - 로컬은 `.env`(커밋 금지, `.gitignore` 등록)로 주입한다. 저장소에는 값이 없는 `.env.example`만 둔다.
 - 테스트 설정은 `src/test/integration/resources/application-test.properties` (테스트 전용 키, 운영 비밀값 아님).
@@ -111,6 +114,8 @@ org.wonik
 │  └─ security                       AuthServerSecurityConfig, AuthSessionLoginResolver, AuthSessionTerminator
 ├─ aiserver/                         AI 모듈. FastAPI(CoreviaAI_AI) 코드를 Java로 옮기는 중. 업무 모듈을 import하지 않는다
 │  ├─ llm                            LLM 호출 부품: LlmClient(인터페이스), WixAiLlmClient(Wix AI 호출, timeout·재시도, 사용 토큰 로그), AiLlmProperties(app.ai.llm.*)
+│  ├─ rag                            의미 검색 부품(FR-KB-03, document_chunks): TextChunker(글 자르기), EmbeddingClient(임베딩 약속), DisabledDocumentChunkIndex(기본값: 꺼짐), OnnxEmbeddingClient(bge-m3를 ONNX로 실행, 켰을 때만), AiEmbeddingProperties(app.ai.embedding.*), ModelFileVerifierModelFileVerifier(모델 파일 SHA-256 확인), PgVectorDocumentChunkIndex(document_chunks 저장·검색, pgvector, 켰을 때만)
+│  │  └─ api                         업무 모듈에 공개하는 계약: DocumentChunkIndex + record(AiChunkDocument·AiChunkHit·AiChunkSourceType)
 │  ├─ domain/wbs
 │  │  ├─ api                         업무 모듈에 공개하는 계약: WbsDraftGenerator + 요청·응답 record(AiWbs*, 02. AI 생성 API 형태)
 │  │  ├─ service                     LlmWbsDraftGenerator: 질문(WbsPromptBuilder) → LLM 호출 → 답 읽기 → 공수 반올림 → 결과 검사를 순서대로 실행(읽기·반올림·검사 규칙은 policy)
@@ -135,7 +140,7 @@ org.wonik
 │  │  └─ dto                         request / response
 │  ├─ domain/code                    공통 코드(FR-ADM-07, code_groups·codes): CodeGroup, CommonCode, 화면용 조회 CodeController(/api/codes/{groupCode})·CodeQueryService
 │  ├─ domain/i18n                    다국어 라벨(FR-ADM-06, i18n_labels): I18nLabel, LabelLanguage(표시 언어 결정), 화면용 묶음 LabelController(/api/i18n/labels)·LabelBundleService
-│  ├─ domain/aidraft                 AI 초안·추정 기록(ai_drafts): AiDraft, AiDraftRecorder. 저장만 담당하고 AI 기능 로직은 각 도메인에 둔다
+│  ├─ domain/aiagent                 챗봇 AI Agent 연동 계약(SCRUM-204): AiAgentService(챗봇이 부르는 창구), command/(AgentRequest·AgentMessage·AgentPageContext), result/(AgentResult·AgentOutcome·AgentIntent·AgentSource·AgentSourceType·AgentPendingAction), AgentProgressListener·AgentStage(진행 상태). 실제 구현 전에는 NotReadyAiAgentService(항상 503)
 │  ├─ domain/risk                    일정 지연 감지(FR-AIR-01): RiskAnalysisRunner·DelayDetectionService, policy/(Overdue·ProgressBehind·PredecessorDelay·MilestoneAtRisk), DelayRiskAnalysisScheduler
 │  ├─ domain/wbs                     WBS·일정·업무 (FR-WBS-01 계층형 WBS, FR-WBS-04 마일스톤, FR-PRJ-07 AI 초안 생성·반영, FR-TSK-01 업무 상세·변경 이력)
 │  │  ├─ controller                  WbsTaskController(트리 조회·등록·수정·이동·삭제), TaskController(업무 상세·상세 필드 수정·변경 이력), MilestoneController, WbsAiDraftController(초안 생성·승인 반영)
@@ -153,8 +158,9 @@ org.wonik
 │  │  └─ dto                         request / response
 │  ├─ domain/kb                      지식 허브 질문 응답 (FR-KB-03, SCRUM-143)
 │  │  ├─ controller                  KbQaController(POST /api/kb/qa)
-│  │  ├─ service                     KbQaService(근거 찾기 → AI 호출 → 근거 연결 → 감사 로그), KbEvidenceFinder(지식 허브 승인 버전에서 근거 문서 5건 이내 선택)
-│  │  ├─ policy                      KbKeywordExtractor(질문에서 검색 단어 추출)
+│  │  ├─ service                     KbQaService(근거 찾기 → AI 호출 → 근거 연결 → 감사 로그), KbEvidenceFinder(의미 검색 → 없으면 키워드 검색, 근거 문서 5건 이내), KbChunkSyncService(승인 버전과 의미 검색 색인 맞추기)
+│  │  ├─ policy                      KbKeywordExtractor(질문에서 검색 단어 추출), KbMarkdownCleaner(색인 전 이미지 표시 제거)
+│  │  ├─ scheduler                   KbChunkSyncScheduler(의미 검색을 켰을 때만 5분마다 색인 동기화, 전용 스레드)
 │  │  └─ dto                         request / response (service/result는 서비스 결과)
 │  └─ security                       CoreviaSecurityConfig
 └─ global/                           공통. authserver·coreviaai_be를 import하지 않는다
@@ -411,10 +417,11 @@ org.wonik
 
 ### AI KB 질문 응답 규칙 (FR-KB-03, SCRUM-143)
 
-- 흐름: FE → `coreviaai_be`(`KbQaController` → `KbQaService`) → `aiserver` 계약 `KbAnswerGenerator`(같은 프로세스 호출). 근거 문서 찾기·권한·감사 로그는 업무 모듈이, LLM 호출은 aiserver(`LlmKbAnswerGenerator`)만 한다. LLM 연결 정보(`AI_LLM_BASE_URL`·`AI_LLM_MODEL`)가 없으면 503 `AI_NOT_READY`를 돌려준다.
+- 흐름: FE → `coreviaai_be`(`KbQaController` → `KbQaService`) → `aiserver` 계약 `KbAnswerGenerator`(같은 프로세스 호출). 근거 문서 찾기·권한·감사 로그는 업무 모듈이, LLM 호출은 aiserver(`LlmKbAnswerGenerator`)만 한다. LLM 연결 정보(`AI_LLM_BASE_URL`·`AI_LLM_MODEL`)가 없으면 503 `AI_NOT_READY`를 돌려준다. 모델은 경량 모델 `AI_LLM_FAST_MODEL`(비우면 `AI_LLM_MODEL`)을 쓴다. `KB_ANSWER`가 `app.ai.fast-model.features`에 들어 있기 때문이다.
 - 범위(이번 구현): **지식 허브의 승인된 버전만** 근거로 쓴다. 승인 전·해제된 버전과 이미지·첨부 본문은 쓰지 않는다. 지식사전·게시글·허브에 등록하지 않은 회의록은 BE에 해당 기능이 없거나 허브에 없어 포함하지 않았고, 포함 범위는 팀(PM) 확인 대기다.
 - 권한: `KnowledgeHubBrowseService`가 질문자의 열람 권한과 '승인된 버전만 공개' 규칙으로 문서를 걸러 준다. AI에는 그렇게 걸러진 문서만 보낸다(권한 판단을 AI에 맡기지 않는다).
-- 근거 찾기: 질문에서 핵심 단어를 최대 5개 뽑고(`KbKeywordExtractor`: 질문 말·한 글자 단어·끝의 조사 제거), 단어마다 허브를 검색해(단어당 10건) 여러 단어에 걸린 문서를 앞에 둔다(걸린 수가 같으면 최근 등록 문서). 근거 문서는 최대 5건이다. 현재 검색은 입력한 글자가 그대로 들어 있는지만 보는 방식이라 말투가 다르면 못 찾을 수 있다.
+- 근거 찾기: 의미 검색(아래)을 쓸 수 있으면 먼저 쓰고, 꺼져 있거나 실패하거나 결과가 없으면 키워드 검색을 쓴다. 키워드 검색은 질문에서 핵심 단어를 최대 5개 뽑고(`KbKeywordExtractor`: 질문 말·한 글자 단어·끝의 조사 제거), 단어마다 허브를 검색해(단어당 10건) 여러 단어에 걸린 문서를 앞에 둔다(걸린 수가 같으면 최근 등록 문서). 근거 문서는 최대 5건이다. 키워드 검색은 입력한 글자가 그대로 들어 있는지만 보는 방식이라 말투가 다르면 못 찾을 수 있다.
+- 의미 검색(RAG, 진행 중): ERD 09. 지식의 `document_chunks`(ai_server 소유)를 쓴다. 공개 계약은 `aiserver.rag.api.DocumentChunkIndex`이고, 기본값(`app.ai.rag.enabled` 없음·false)은 `DisabledDocumentChunkIndex`라 항상 꺼져 있어 기존 키워드 검색만 동작한다. 켜면 `KbChunkSyncScheduler`가 5분마다(`app.ai.rag.kb-sync-interval`) 지식 허브를 읽기만 해서 승인 버전을 색인하고(이미지 표시 제거, 800자 조각, 한 번에 50건), 재승인은 바꾸고 해제·삭제는 뺀다. 지식 허브 코드는 고치지 않는다. 검색으로 찾은 문서도 `KnowledgeHubBrowseService.getPublished`로 질문자 권한·공개 상태를 다시 확인한 뒤 근거로 쓴다. 임베딩은 bge-m3를 애플리케이션 안에서 ONNX로 실행한다(`OnnxEmbeddingClient`, 켰을 때만). 모델 폴더와 파일별 SHA-256은 `app.ai.embedding.*`로 지정하고, 시작할 때 해시가 맞아야만 모델을 읽는다. 의존성: `com.microsoft.onnxruntime:onnxruntime:1.32.0`, `ai.djl.huggingface:tokenizers:0.41.0`(버전 고정). 저장·검색은 `PgVectorDocumentChunkIndex`가 한다(켰을 때만): 원본별로 기존 조각을 지우고 새 조각을 넣으며(제목은 벡터 계산에만 쓰고 저장하지 않음), 질문 벡터와 코사인 거리가 가까운 조각을 HNSW 인덱스로 찾아 원본별 최고 점수로 묶는다. 벡터 계산은 트랜잭션 밖에서 하고 DB 쓰기만 짧게 묶는다. DB 오류는 503으로 바꿔 키워드 검색으로 대신한다. 테이블은 PostgreSQL 전용 마이그레이션 `db/vendor/postgresql/V80__create_document_chunks.sql`이 만든다(pgvector 0.5.0 이상 필요, 배포 전 DB에 확장 설치 확인).회사 노트는 등록 ID가 없어 응답의 근거(`registrationId`)로 가리킬 수 없으므로 포함하지 않았다(PM 확인 대기).
 - 근거가 없으면 AI를 부르지 않는다: 후보가 0건이면 `found=false`, `answer="관련 문서 없음"`, `aiGenerated=false`, `sources=[]`. AI가 `found=false`로 답하거나 AI가 쓴 근거 번호가 후보에 하나도 맞지 않을 때도 같은 응답이다(추측 답변 금지).
 - 성공 응답: `found=true`, `answer`(3~6문장), `aiGenerated=true`('AI 초안' 표시는 FE가 한다, NFR-10), `sources`(1건 이상: `registrationId`·`versionNo`·`title`. 문서 본문은 내려주지 않는다). 근거는 AI가 실제로 쓴 문서만, AI가 준 순서대로 담는다.
 - 시간 제한(NFR-03): LLM 호출은 별도 스레드에서 28초까지만 기다리고 넘으면 호출을 중단하고 504 `AI_TIMEOUT`을 준다(근거 검색·감사 기록에 쓸 2초를 남겨 둔 값). 동시에 16건을 넘는 LLM 호출은 503 `AI_NOT_READY`다. 실제 LLM(`anthropic/claude-haiku-5.5`) 수동 확인에서 응답은 1.3~1.9초였다.
@@ -425,7 +432,14 @@ org.wonik
 - 감사 로그(NFR-07): `AI_KB_QA_REQUESTED`(대상 USER = 요청자). 값은 `questionLength`, `evidenceCount`, `usedDocumentCount`, `latencyMs`, `outcome`(`ANSWERED`·`NO_EVIDENCE`, AI 실패는 오류 코드 이름)이다. 질문·답 원문은 기록하지 않는다. 기록은 AI 호출 뒤 별도 트랜잭션이며, 기록이 실패해도 원래 응답(AI 오류 포함)은 그대로 돌려준다.
 - 오류: 400(질문이 비었거나 500자 초과), 401(미로그인), 502·503·504(AI 오류. WBS 초안과 같은 고정 메시지).
 - 후속·미구현: 지식사전·게시글·미등록 회의록 검색, 질문·답 저장(`ai_drafts`), 의미 기반 검색(현재는 글자 포함 검색), FE 근거 링크 경로 확정.
-
+### 챗봇 AI Agent 연동 계약 (SCRUM-204)
+- 역할: 챗봇(SCRUM-203)은 인증·세션·대화 저장·컨텍스트 압축·deadline·SSE·저장 승인을, AI Agent(SCRUM-204)는 질문 재구성·의도 분석·Tool 실행·자료 검색(KB·노트·파일 의미 검색, 일정·업무 조회)·최종 답변·출처·자료별 권한 확인을 맡는다. 두 쪽은 `AiAgentService.answer(actor, AgentRequest, AgentProgressListener)` 하나로만 만난다.
+- 입력(`AgentRequest`): sessionId, question(500자 이하, 기존 KB 질의응답과 같음), contextSummary, recentMessages(현재 질문 제외), pageContext(권한 근거 아님), deadline(절대 시각). 질문자는 인증 정보의 `AuditActor`로 따로 받는다.
+- 결과(`AgentResult`): outcome(ANSWERED·NO_EVIDENCE·NEEDS_CONFIRMATION·UNSUPPORTED), answer, aiGenerated(NFR-10), sources(종류·ID·제목·버전·날짜, 본문·경로·URL 제외, 같은 원본은 하나로), pendingAction(NEEDS_CONFIRMATION일 때만), intent. 장애·시간 초과는 결과로 숨기지 않고 503·504·502 오류로 알린다.
+- 진행 상태: Agent가 `AgentProgressListener.onStage`로 ANALYZING·SEARCHING·TOOL_EXECUTING·GENERATING·VERIFYING을 알리고 챗봇이 SSE로 보낸다. 최종 답은 반환값으로 한 번만 준다. SSE가 끊겨도 끝까지 생성한다(`isCancelled()`는 나중 취소용, 기본 false).
+- 저장: Agent는 노트 저장을 제안(`AgentPendingAction`, 제목 200자·본문 50,000자로 기존 노트 생성 규칙과 같음)만 하고, 사용자 확인 후 챗봇이 기존 노트 서비스로 저장한다.
+- 재시도는 공통 LLM 클라이언트에서만 한다. Tool 제한(4라운드·6회·결과 8KB·같은 호출 반복 차단)은 Agent가 맡는다.
+- 현재 상태: 계약만 있다. `NotReadyAiAgentService`가 로그인 사용자에게 항상 503(AI_NOT_READY), 미로그인은 401을 돌려준다. 실제 구현 PR에서 이 클래스를 지운다.
 ### 개인 일정 API (FR-PSN-02, SCRUM-120)
 
 - `GET /api/me/events?from&to&page&size`: 본인 일정 중 `[from, to)`와 겹치는 일정. `from < to`, 최대 366일.
@@ -483,6 +497,7 @@ org.wonik
 - V12(`V12__create_board_columns.sql`): `board_columns`(CHECK 상태·이름 공백 불가·순서 > 0·WIP > 0, `idx_board_columns_project_id`)를 만들고 `wbs_tasks`에 `board_column_id`(FK, NULL 허용, `idx_wbs_tasks_board_column_id`)·`status_changed_at`을 추가한다. 백필: 모든 기존 프로젝트에 기본 컬럼 4개, 기존 작업은 자기 상태의 기본 컬럼(이전에는 모두 TODO), `status_changed_at`은 NULL. 새 상태 코드를 추가하면 CHECK·`WbsTaskStatus`·V8 시드를 함께 바꾼다. 되돌릴 때는 FK·컬럼·테이블을 지우는 새 버전(코드 배포 뒤 contract).
 - 다국어 라벨 규칙(FR-ADM-06, NFR-19·20): 화면 코드는 문구를 하드코딩하지 않고 라벨 키만 쓴다. 문구는 `GET /api/i18n/labels`로 언어별로 받아 표시하고(번역 누락은 한국어), 관리자가 `/api/admin/i18n/labels`에서 바꾸면 다음 조회부터 반영된다(서버 캐시 없음, 재배포 불필요). 라벨 키 형식은 영문자로 시작하고 점으로 구분한 영문·숫자·밑줄·하이픈 100자 이하(예: `menu.project.list`), 문구는 500자 이하·제어 문자(줄바꿈 등) 불가. 빈 번역은 NULL(누락)로 저장한다. 새 화면 문구의 라벨은 관리자 API로 등록하거나 마이그레이션으로 시드한다. 공통 코드는 마이그레이션으로만 추가하므로(FR-ADM-07) 코드 그룹·코드를 추가할 때는 라벨 시드도 함께 넣는다(`LabelSeedConsistencyTest`가 1:1을 검증). 라벨은 화면에 텍스트로만 출력한다(HTML로 해석하지 않음).
 - Migration: `src/main/resources/db/migration/V{n}__설명.sql`, 기동 시 Flyway 자동 적용. 이미 적용된 파일은 수정하지 않고 새 버전을 추가한다(roll-forward).
+- PostgreSQL에서만 되는 migration(pgvector 등)은 `src/main/resources/db/vendor/postgresql/`에 둔다(`spring.flyway.locations`의 `{vendor}`). H2 테스트에서는 실행되지 않는다. Flyway는 폴더 안쪽까지 읽으므로 `db/migration` 안에 하위 폴더로 두지 않는다. 버전 번호는 `db/migration`과 겹치지 않게 이어서 매긴다.
 - backup·보존: DB 백업은 NFR-13(일 1회) 기준으로 회사 DB 측 운영. `login_history`·`audit_logs` 1년 보관(NFR-07) 정리 작업은 FR-ADM-04에서 구현 예정. `audit_logs`는 추가만 하고 수정·삭제 API가 없다.
 
 ## 8. 외부 연동

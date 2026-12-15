@@ -68,6 +68,50 @@ class ProjectCalendarApiIntegrationTest extends ProjectApiTestSupport {
 	}
 
 	@Test
+	void calendarOnlyProjectCanCreateUnphasedTaskWithoutOpeningWbsApi() throws Exception {
+		final Map<String, Object> calendarOnly = validCreateBody("CAL-ONLY");
+		calendarOnly.put("features", List.of("CALENDAR"));
+		calendarOnly.put("gateApproverActor", null);
+		calendarOnly.put("visibility", "MEMBERS_ONLY");
+		final long calendarProjectId = createProject(calendarOnly);
+		final Cookie calendarPm = loginAs(creator);
+		final String taskEndpoint = PROJECTS + "/" + calendarProjectId + "/calendar/tasks";
+
+		final JsonNode created = readResponse(postJson(taskEndpoint, calendarPm, body(
+			"parentTaskId", null, "phaseId", null, "name", "캘린더 업무", "description", null,
+			"assigneeUserId", null, "startDate", "2026-12-02", "endDate", "2026-12-03", "estimatedEffort", null)));
+		assertThat(created.get("taskId").asLong()).isPositive();
+		assertThat(created.get("tasks").get(0).get("name").asString()).isEqualTo("캘린더 업무");
+		assertThat(created.get("tasks").get(0).get("phaseId").isNull()).isTrue();
+		assertThat(readResponse(getAs(calendarPm, calendarQuery(calendarProjectId))).valueStream()
+			.map(item -> item.get("source").asString() + ":" + item.get("title").asString()).toList())
+			.contains("TASK:캘린더 업무");
+
+		expectError(getAs(calendarPm, PROJECTS + "/{id}/wbs/tasks", calendarProjectId), ErrorCode.FEATURE_DISABLED);
+		expectError(postJson(PROJECTS + "/" + calendarProjectId + "/wbs/tasks", calendarPm, body(
+			"parentTaskId", null, "phaseId", null, "name", "WBS로 추가 시도", "description", null,
+			"assigneeUserId", null, "startDate", "2026-12-02", "endDate", "2026-12-03", "estimatedEffort", null)),
+			ErrorCode.FEATURE_DISABLED);
+		expectError(postJson(taskEndpoint, loginAs(outsider), body(
+			"parentTaskId", null, "phaseId", null, "name", "외부 업무", "description", null,
+			"assigneeUserId", null, "startDate", "2026-12-02", "endDate", "2026-12-03", "estimatedEffort", null)),
+			ErrorCode.PROJECT_NOT_FOUND);
+		expectError(postJson(taskEndpoint, calendarPm, body(
+			"parentTaskId", null, "phaseId", 1, "name", "단계 업무", "description", null,
+			"assigneeUserId", null, "startDate", "2026-12-02", "endDate", "2026-12-03", "estimatedEffort", null)),
+			ErrorCode.INVALID_WBS_PHASE);
+
+		final Map<String, Object> wbsOnly = validCreateBody("WBS-ONLY");
+		wbsOnly.put("features", List.of("WBS"));
+		wbsOnly.put("gateApproverActor", null);
+		final long wbsProjectId = createProject(wbsOnly);
+		expectError(postJson(PROJECTS + "/" + wbsProjectId + "/calendar/tasks", loginAs(creator), body(
+			"parentTaskId", null, "phaseId", null, "name", "캘린더 없는 업무", "description", null,
+			"assigneeUserId", null, "startDate", "2026-12-02", "endDate", "2026-12-03", "estimatedEffort", null)),
+			ErrorCode.FEATURE_DISABLED);
+	}
+
+	@Test
 	void outsiderCannotReadOrCreateAndDisabledFeatureKeepsTheRow() throws Exception {
 		final Map<String, Object> hidden = validCreateBody("CAL-HIDE");
 		hidden.put("visibility", "MEMBERS_ONLY");
@@ -126,5 +170,18 @@ class ProjectCalendarApiIntegrationTest extends ProjectApiTestSupport {
 
 	private static Map<String, Object> event(final String title, final String startAt, final String endAt) {
 		return body("title", title, "startAt", startAt, "endAt", endAt, "allDay", false);
+	}
+
+	@Test
+	void calendarWriteFollowsActionPermissionLikeWbs() throws Exception {
+		// 기본값(WBS_EDIT과 같음): 현업 담당자 NONE이라 등록 불가, 개발자 OWN이라 등록 가능
+		expectError(postJson(events(), loginAs(businessOwner), event("현업", "2026-12-02T01:00:00Z", "2026-12-02T02:00:00Z")),
+			ErrorCode.PROJECT_ACTION_FORBIDDEN);
+		// PM이 개발자의 캘린더 편집을 NONE으로 바꾸면 같은 규칙으로 막힌다
+		jdbc.update("update project_action_permissions set scope = 'NONE' where project_id = ? and actor = 'DEVELOPER' and action_key = 'CALENDAR_EDIT'", projectId);
+		expectError(postJson(events(), loginAs(developer), event("개발자", "2026-12-02T01:00:00Z", "2026-12-02T02:00:00Z")),
+			ErrorCode.PROJECT_ACTION_FORBIDDEN);
+		// PM은 항상 가능
+		readResponse(postJson(events(), pm, event("PM 일정", "2026-12-02T01:00:00Z", "2026-12-02T02:00:00Z")));
 	}
 }

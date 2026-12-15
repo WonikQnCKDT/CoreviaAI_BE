@@ -87,7 +87,7 @@ class BoardLayoutTest {
 	}
 
 	private static WbsTask task(final long id, final String end, final Long columnId, final WbsTaskStatus status) {
-		final WbsTask task = WbsTask.task(PROJECT_ID, 1, new TaskDetails("작업" + id, null, null,
+		final WbsTask task = WbsTask.task(PROJECT_ID, 1, new TaskDetails("작업" + id, null, java.util.Set.of(),
 			LocalDate.parse("2026-12-01"), LocalDate.parse(end), null), WbsItemSource.MANUAL, 9L);
 		ReflectionTestUtils.setField(task, "id", id);
 		task.placeOnBoard(columnId);

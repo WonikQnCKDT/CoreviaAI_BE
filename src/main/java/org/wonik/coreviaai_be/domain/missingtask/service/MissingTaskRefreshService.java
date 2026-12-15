@@ -96,7 +96,7 @@ public class MissingTaskRefreshService {
 				projectId,
 				task.getId(),
 				task.getStatus(),
-				task.getAssigneeUserId(),
+				task.getAssigneeUserIds().stream().sorted().findFirst().orElse(null),
 				task.getEndDate(),
 				anchor,
 				today
@@ -111,12 +111,12 @@ public class MissingTaskRefreshService {
 						reason,
 						MissingTaskTargetType.TASK,
 						task.getId(),
-						task.getAssigneeUserId(),
+						task.getAssigneeUserIds().stream().sorted().findFirst().orElse(null),
 						today,
 						now
 					),
 					params,
-					task.getAssigneeUserId(),
+					task.getAssigneeUserIds(),
 					NotificationTargetType.TASK,
 					task.getId(),
 					reason
@@ -150,7 +150,7 @@ public class MissingTaskRefreshService {
 					now
 				),
 				params,
-				item.getAssigneeUserId(),
+				item.getAssigneeUserId() == null ? Set.of() : Set.of(item.getAssigneeUserId()),
 				NotificationTargetType.ACTION_ITEM,
 				item.getId(),
 				MissingTaskReason.ACTION_ITEM_UNREGISTERED
@@ -184,9 +184,7 @@ public class MissingTaskRefreshService {
 				continue;
 			}
 			final Set<Long> recipients = new LinkedHashSet<>();
-			if (item.assigneeUserId() != null) {
-				recipients.add(item.assigneeUserId());
-			}
+			recipients.addAll(item.assigneeUserIds());
 			recipients.addAll(pmIds);
 			for (final Long recipient : recipients) {
 				notificationService.publish(new PublishNotification(
@@ -237,7 +235,7 @@ public class MissingTaskRefreshService {
 	private record Fresh(
 		MissingTaskFinding finding,
 		Map<String, Object> params,
-		Long assigneeUserId,
+		Set<Long> assigneeUserIds,
 		NotificationTargetType notificationTarget,
 		Long targetId,
 		MissingTaskReason reason

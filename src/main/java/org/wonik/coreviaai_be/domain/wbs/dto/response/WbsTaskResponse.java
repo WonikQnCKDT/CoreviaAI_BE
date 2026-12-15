@@ -25,6 +25,7 @@ public record WbsTaskResponse(
 	String name,
 	String description,
 	AssigneeResponse assignee,
+	List<AssigneeResponse> assignees,
 	LocalDate startDate,
 	LocalDate endDate,
 	boolean scheduleDerived,
@@ -35,18 +36,19 @@ public record WbsTaskResponse(
 	String status,
 	String source,
 	long version,
+	List<Long> predecessorTaskIds,
 	List<WbsTaskResponse> subtasks
 ) {
 
 	public static WbsTaskResponse from(final WbsTreeNode node) {
 		final WbsTask task = node.task();
-		final AssigneeResponse assignee = task.getAssigneeUserId() == null
-			? null
-			: new AssigneeResponse(task.getAssigneeUserId(), node.assigneeName());
+		final List<AssigneeResponse> assignees = task.getAssigneeUserIds().stream().sorted()
+			.map(id -> new AssigneeResponse(id, node.assigneeNames().get(id))).toList();
+		final AssigneeResponse assignee = assignees.isEmpty() ? null : assignees.get(0);
 		return new WbsTaskResponse(task.getId(), task.getPhaseId(), task.getParentTaskId(), task.getSortOrder(), task.getName(),
-			task.getDescription(), assignee, task.getStartDate(), task.getEndDate(), node.scheduleDerived(),
+			task.getDescription(), assignee, assignees, task.getStartDate(), task.getEndDate(), node.scheduleDerived(),
 			task.getEstimatedEffort(), task.getTaskType().name(), task.getPriority().name(), task.getProgress(), task.getStatus().name(), task.getSource().name(),
-			task.getVersion(), listOf(node.subtasks()));
+			task.getVersion(), node.predecessorTaskIds(), listOf(node.subtasks()));
 	}
 
 	public static List<WbsTaskResponse> listOf(final List<WbsTreeNode> nodes) {
