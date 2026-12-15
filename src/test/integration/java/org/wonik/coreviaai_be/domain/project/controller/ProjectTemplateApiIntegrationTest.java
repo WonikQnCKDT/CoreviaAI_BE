@@ -41,7 +41,7 @@ class ProjectTemplateApiIntegrationTest extends ProjectApiTestSupport {
 
 		final Map<String, Object> original = originalItTemplate();
 		try {
-			putJson(admin, changedItTemplate(), TEMPLATES + "/IT_PROJECT")
+			putJson(admin, changedItTemplate(), TEMPLATES + "/2")
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.response.phases.length()").value(1))
 				.andExpect(jsonPath("$.response.requiredDeliverables[0].name").value("요구사항 정의서"));
@@ -56,10 +56,10 @@ class ProjectTemplateApiIntegrationTest extends ProjectApiTestSupport {
 			assertThat(afterPhases).hasSize(1);
 			assertThat(afterPhases.get(0).get("name").asString()).isEqualTo("기획");
 
-			expectError(putJson(admin, emptyTemplateWithDeliverable(), TEMPLATES + "/EMPTY"), ErrorCode.INVALID_TEMPLATE_CONFIG);
-			expectError(putJson(admin, changedItTemplate(), TEMPLATES + "/IT_PROJECT"), ErrorCode.CONCURRENT_MODIFICATION);
+			expectError(putJson(admin, emptyTemplateWithDeliverable(), TEMPLATES + "/1"), ErrorCode.INVALID_TEMPLATE_CONFIG);
+			expectError(putJson(admin, changedItTemplate(), TEMPLATES + "/2"), ErrorCode.CONCURRENT_MODIFICATION);
 		} finally {
-			putJson(admin, original, TEMPLATES + "/IT_PROJECT").andExpect(status().isOk());
+			putJson(admin, original, TEMPLATES + "/2").andExpect(status().isOk());
 		}
 	}
 
@@ -71,7 +71,7 @@ class ProjectTemplateApiIntegrationTest extends ProjectApiTestSupport {
 			"Adm1n-pass!"
 		);
 
-		expectError(putJson(admin, emptyTemplateWithPhase("분석"), TEMPLATES + "/EMPTY"), ErrorCode.INVALID_TEMPLATE_CONFIG);
+		expectError(putJson(admin, emptyTemplateWithPhase("분석"), TEMPLATES + "/1"), ErrorCode.INVALID_TEMPLATE_CONFIG);
 	}
 
 	@Test
@@ -82,23 +82,21 @@ class ProjectTemplateApiIntegrationTest extends ProjectApiTestSupport {
 			"Adm1n-pass!"
 		);
 		final String suffix = String.valueOf(System.nanoTime() % 100_000_000L);
-		final String key = "PERM" + suffix;
 
 		// 기능이 꺼진 행위(BOARD_POST, 게시판 기능 없음)는 템플릿 기본 권한으로 둘 수 없다.
-		expectError(postJson(TEMPLATES, admin, permissionTemplate(key, "BOARD_POST")), ErrorCode.ACTION_FEATURE_DISABLED);
-		postJson(TEMPLATES, admin, permissionTemplate(key, "MEETING_EDIT")).andExpect(status().isOk());
+		expectError(postJson(TEMPLATES, admin, permissionTemplate("BOARD_POST")), ErrorCode.ACTION_FEATURE_DISABLED);
+		final long templateId = readResponse(postJson(TEMPLATES, admin, permissionTemplate("MEETING_EDIT"))).get("id").asLong();
 
 		final Cookie pm = loginAs(creator);
-		final long projectId = readResponse(create(pm, permissionProjectBody("PJ" + suffix, key))).get("id").asLong();
+		final long projectId = readResponse(create(pm, permissionProjectBody("PJ" + suffix, templateId))).get("id").asLong();
 		final JsonNode matrix = readResponse(getAs(pm, PROJECTS + "/" + projectId + "/action-permissions"));
 
 		assertScope(matrix, "DEVELOPER", "MEETING_EDIT", "NONE");
 		assertScope(matrix, "DEVELOPER", "TASK_EDIT", "OWN");
 	}
 
-	private Map<String, Object> permissionTemplate(final String key, final String action) {
+	private Map<String, Object> permissionTemplate(final String action) {
 		return body(
-			"templateKey", key,
 			"name", "권한 템플릿",
 			"methodology", "WATERFALL",
 			"departmentType", "SW",
@@ -110,7 +108,7 @@ class ProjectTemplateApiIntegrationTest extends ProjectApiTestSupport {
 		);
 	}
 
-	private Map<String, Object> permissionProjectBody(final String code, final String templateKey) {
+	private Map<String, Object> permissionProjectBody(final String code, final long templateId) {
 		return body(
 			"name", "권한 템플릿 적용 프로젝트",
 			"code", code,
@@ -118,7 +116,7 @@ class ProjectTemplateApiIntegrationTest extends ProjectApiTestSupport {
 			"endDate", "2027-03-31",
 			"departmentIds", List.of(devTeam.getId()),
 			"visibility", "COMPANY",
-			"template", templateKey,
+			"templateId", templateId,
 			"methodology", "WATERFALL",
 			"departmentType", "SW",
 			"actors", List.of("PM", "DEVELOPER"),

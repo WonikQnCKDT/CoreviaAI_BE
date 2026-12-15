@@ -86,7 +86,7 @@ public class ProjectCreationService {
 		final User creator = requireProjectCreator(actor.userId());
 		command = applyTemplatePhases(command);
 		final List<ActionPermissionChangeCommand> templatePermissions =
-			templateService.defaultPermissions(command.template());
+			templateService.defaultPermissions(command.templateId());
 		creationPolicy.validate(command, creator.getId(), templatePermissions);
 		requireAssignableDepartments(command.departmentIds());
 		memberService.requireInvitableUsers(command.members().stream().map(InitialMember::userId).toList());
@@ -100,7 +100,7 @@ public class ProjectCreationService {
 			command.startDate(),
 			command.endDate(),
 			command.visibility(),
-			command.template(),
+			command.templateId(),
 			command.methodology(),
 			command.departmentType(),
 			creator.getId()
@@ -126,7 +126,7 @@ public class ProjectCreationService {
 		auditLogger.record(actor, AuditAction.PROJECT_CREATED, AuditTargetType.PROJECT, project.getId(), AuditChanges.create()
 			.value("code", project.getCode())
 			.value("name", project.getName())
-			.value("template", project.getTemplate())
+			.value("templateId", project.getTemplateId())
 			.value("methodology", project.getMethodology())
 			.value("departmentType", project.getDepartmentType())
 			.value("actors", actors)
@@ -142,7 +142,7 @@ public class ProjectCreationService {
 
 	/** phases를 생략하면 지금 저장된 템플릿 기본 단계를 쓴다. 요청에 단계가 있으면 그 값을 유지한다. */
 	private CreateProjectCommand applyTemplatePhases(final CreateProjectCommand command) {
-		final List<String> defaultPhases = templateService.defaultPhases(command.template());
+		final List<String> defaultPhases = templateService.defaultPhases(command.templateId());
 		if (command.phases() != null && command.methodology() != null) {
 			return command;
 		}
@@ -150,7 +150,7 @@ public class ProjectCreationService {
 		final boolean needsPhases = command.features().contains(ProjectFeature.WBS)
 			|| command.features().contains(ProjectFeature.DELIVERABLE);
 		final List<String> phases = command.phases() != null ? command.phases()
-			: ProjectTemplate.EMPTY_KEY.equals(command.template()) || !needsPhases ? List.of() : defaultPhases;
+			: Long.valueOf(ProjectTemplate.EMPTY_ID).equals(command.templateId()) || !needsPhases ? List.of() : defaultPhases;
 		return new CreateProjectCommand(
 			command.name(),
 			command.code(),
@@ -158,8 +158,8 @@ public class ProjectCreationService {
 			command.endDate(),
 			command.departmentIds(),
 			command.visibility(),
-			command.template(),
-			command.methodology() == null ? templateService.defaultMethodology(command.template()) : command.methodology(),
+			command.templateId(),
+			command.methodology() == null ? templateService.defaultMethodology(command.templateId()) : command.methodology(),
 			phases,
 			command.departmentType(),
 			command.actors(),

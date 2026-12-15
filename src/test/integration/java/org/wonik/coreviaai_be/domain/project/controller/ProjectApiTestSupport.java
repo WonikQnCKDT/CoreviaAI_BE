@@ -77,7 +77,7 @@ public abstract class ProjectApiTestSupport extends ApiIntegrationTestSupport {
 			"endDate", "2027-03-31",
 			"departmentIds", List.of(devTeam.getId()),
 			"visibility", "COMPANY",
-			"template", "IT_PROJECT",
+			"templateId", 2L,
 			"methodology", "WATERFALL",
 			"departmentType", "SW",
 			"actors", List.of("PM", "BUSINESS_OWNER", "DEVELOPER"),
