@@ -81,7 +81,7 @@ class RiskAnalysisIntegrationTest extends ApiIntegrationTestSupport {
 		final User pm = saveUser("risk-pm", USER_PASSWORD, SystemRole.USER, null);
 		final Project project = projectRepository.save(Project.create(
 			"RISK01", "리스크 프로젝트", LocalDate.of(2026, 11, 1), LocalDate.of(2026, 12, 31),
-			ProjectVisibility.COMPANY, "IT_PROJECT", Methodology.WATERFALL,
+			ProjectVisibility.COMPANY, 2L, Methodology.WATERFALL,
 			DepartmentType.SW, pm.getId()));
 		featureAssignmentRepository.save(ProjectFeatureAssignment.of(project.getId(), ProjectFeature.WBS));
 
@@ -149,7 +149,7 @@ class RiskAnalysisIntegrationTest extends ApiIntegrationTestSupport {
 		final User assignee = saveUser("risk-owner", USER_PASSWORD, SystemRole.USER, null);
 		final Project project = projectRepository.save(Project.create(
 			"RISK02", "알림 프로젝트", LocalDate.of(2026, 11, 1), LocalDate.of(2026, 12, 31),
-			ProjectVisibility.COMPANY, "IT_PROJECT", Methodology.WATERFALL,
+			ProjectVisibility.COMPANY, 2L, Methodology.WATERFALL,
 			DepartmentType.SW, assignee.getId()));
 		featureAssignmentRepository.save(ProjectFeatureAssignment.of(project.getId(), ProjectFeature.WBS));
 		taskRepository.save(WbsTask.task(

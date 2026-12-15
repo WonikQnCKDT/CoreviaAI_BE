@@ -53,9 +53,9 @@ public record UpdateProjectTemplateRequest(
 	List<@NotNull(message = "권한 값을 확인해 주세요") @Valid ActionPermissionChangeRequest> defaultPermissions
 ) {
 
-	public UpdateProjectTemplateCommand toCommand(final String templateKey) {
+	public UpdateProjectTemplateCommand toCommand(final Long templateId) {
 		return new UpdateProjectTemplateCommand(
-			templateKey,
+			templateId,
 			version,
 			name,
 			methodology,

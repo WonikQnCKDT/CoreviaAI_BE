@@ -67,23 +67,23 @@ public class ProjectTemplateService {
 	}
 
 	@Transactional(readOnly = true)
-	public List<String> defaultPhases(final String template) {
-		return readConfig(requireActiveTemplate(template)).phases();
+	public List<String> defaultPhases(final Long templateId) {
+		return readConfig(requireActiveTemplate(templateId)).phases();
 	}
 
 	@Transactional(readOnly = true)
-	public Methodology defaultMethodology(final String template) {
-		return requireActiveTemplate(template).getMethodology();
+	public Methodology defaultMethodology(final Long templateId) {
+		return requireActiveTemplate(templateId).getMethodology();
 	}
 
 	/** 생성 시 이 템플릿이 명시한 (액터, 행위) 권한. 목록에 없는 칸은 공통 기본값을 쓴다. */
 	@Transactional(readOnly = true)
-	public List<ActionPermissionChangeCommand> defaultPermissions(final String template) {
-		return readConfig(requireActiveTemplate(template)).permissions();
+	public List<ActionPermissionChangeCommand> defaultPermissions(final Long templateId) {
+		return readConfig(requireActiveTemplate(templateId)).permissions();
 	}
 
-	private ProjectTemplateDefinition requireActiveTemplate(final String template) {
-		final ProjectTemplateDefinition definition = requireTemplate(template);
+	private ProjectTemplateDefinition requireActiveTemplate(final Long templateId) {
+		final ProjectTemplateDefinition definition = requireTemplate(templateId);
 		if (!ACTIVE.equals(definition.getStatus())) {
 			throw new CustomException(ErrorCode.TEMPLATE_NOT_FOUND);
 		}
@@ -99,7 +99,7 @@ public class ProjectTemplateService {
 
 	@Transactional
 	public ProjectTemplateResponse update(final AuditActor actor, final UpdateProjectTemplateCommand command) {
-		final ProjectTemplateDefinition template = templateRepository.findByTemplateKeyForUpdate(command.templateKey())
+		final ProjectTemplateDefinition template = templateRepository.findByIdForUpdate(command.templateId())
 			.orElseThrow(() -> new CustomException(ErrorCode.TEMPLATE_NOT_FOUND));
 		if (template.getVersion() != command.version()) {
 			throw new CustomException(ErrorCode.CONCURRENT_MODIFICATION);
@@ -120,7 +120,7 @@ public class ProjectTemplateService {
 		);
 		auditLogger.record(actor, AuditAction.PROJECT_TEMPLATE_CHANGED, AuditTargetType.PROJECT_TEMPLATE, template.getId(),
 			AuditChanges.create()
-				.value("templateKey", template.getTemplateKey())
+				.value("templateId", template.getId())
 				.change("name", beforeName, template.getName())
 				.change("methodology", beforeMethodology, template.getMethodology())
 				.change("phaseCount", before.phases().size(), after.phases().size())
@@ -130,12 +130,8 @@ public class ProjectTemplateService {
 
 	@Transactional
 	public ProjectTemplateResponse create(final AuditActor actor, final CreateProjectTemplateCommand command) {
-		if (templateRepository.findByTemplateKey(command.templateKey()).isPresent()) {
-			throw new CustomException(ErrorCode.TEMPLATE_KEY_DUPLICATED);
-		}
 		final TemplateDefaults defaults = validate(command.toValidationCommand(), command.defaultPermissions());
 		final ProjectTemplateDefinition template = templateRepository.save(ProjectTemplateDefinition.create(
-			command.templateKey(),
 			command.name().strip(),
 			command.methodology(),
 			command.departmentType(),
@@ -145,15 +141,15 @@ public class ProjectTemplateService {
 		auditLogger.record(actor, AuditAction.PROJECT_TEMPLATE_CREATED, AuditTargetType.PROJECT_TEMPLATE,
 			template.getId(),
 			AuditChanges.create()
-				.value("templateKey", template.getTemplateKey())
+				.value("templateId", template.getId())
 				.value("methodology", template.getMethodology())
 				.value("phaseCount", defaults.phases().size())
 				.value("defaultPermissionCount", defaults.permissions().size()));
 		return ProjectTemplateResponse.from(template, defaults);
 	}
 
-	private ProjectTemplateDefinition requireTemplate(final String templateKey) {
-		return templateRepository.findByTemplateKey(templateKey)
+	private ProjectTemplateDefinition requireTemplate(final Long templateId) {
+		return templateRepository.findById(templateId)
 			.orElseThrow(() -> new CustomException(ErrorCode.TEMPLATE_NOT_FOUND));
 	}
 
@@ -180,7 +176,7 @@ public class ProjectTemplateService {
 		}
 		final List<String> phases = normalizePhases(command.phases());
 		// 빈 템플릿은 단계를 가질 수 없다. 저장된 단계가 있으면 그 뒤 생성되는 빈 템플릿 프로젝트에 단계가 생긴다(SCRUM-173).
-		if (ProjectTemplate.EMPTY_KEY.equals(command.templateKey()) && !phases.isEmpty()) {
+		if (Long.valueOf(ProjectTemplate.EMPTY_ID).equals(command.templateId()) && !phases.isEmpty()) {
 			throw new CustomException(ErrorCode.INVALID_TEMPLATE_CONFIG);
 		}
 		final boolean hasPhases = !phases.isEmpty();

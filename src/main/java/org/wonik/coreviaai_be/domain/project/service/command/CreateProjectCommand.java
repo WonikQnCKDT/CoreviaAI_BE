@@ -27,7 +27,7 @@ public record CreateProjectCommand(
 	LocalDate endDate,
 	List<Long> departmentIds,
 	ProjectVisibility visibility,
-	String template,
+	Long templateId,
 	Methodology methodology,
 	List<String> phases,
 	DepartmentType departmentType,
@@ -38,10 +38,10 @@ public record CreateProjectCommand(
 	List<ActionPermissionChangeCommand> permissions
 ) {
 	public CreateProjectCommand(String name, String code, LocalDate startDate, LocalDate endDate,
-		List<Long> departmentIds, ProjectVisibility visibility, String template, Methodology methodology,
+		List<Long> departmentIds, ProjectVisibility visibility, Long templateId, Methodology methodology,
 		List<String> phases, DepartmentType departmentType, Set<ProjectActor> actors, Set<ProjectFeature> features,
 		List<InitialMember> members, ProjectActor gateApproverActor) {
-		this(name, code, startDate, endDate, departmentIds, visibility, template, methodology, phases,
+		this(name, code, startDate, endDate, departmentIds, visibility, templateId, methodology, phases,
 			departmentType, actors, features, members, gateApproverActor, List.of());
 	}
 }
