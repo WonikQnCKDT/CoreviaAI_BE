@@ -14,7 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.wonik.coreviaai_be.domain.note.crypto.NoteContentCipher;
 
-class V82EncryptNoteContentsTest {
+class V83EncryptNoteContentsTest {
 
 	private static final String KEY = Base64.getEncoder().encodeToString("0123456789abcdef0123456789abcdef".getBytes());
 	private final NoteContentCipher cipher = new NoteContentCipher(KEY);
@@ -42,8 +42,8 @@ class V82EncryptNoteContentsTest {
 
 	@Test
 	void 기존_평문_노트와_발행본을_암호문으로_바꾸고_원문은_복호화로_그대로_나온다() throws SQLException {
-		V82__encrypt_note_contents.encryptColumn(connection, cipher, "notes");
-		V82__encrypt_note_contents.encryptColumn(connection, cipher, "note_versions");
+		V83__encrypt_note_contents.encryptColumn(connection, cipher, "notes");
+		V83__encrypt_note_contents.encryptColumn(connection, cipher, "note_versions");
 
 		final String stored = read("select content from notes where id = 1");
 		assertThat(stored).doesNotContain("MARKER");
@@ -55,7 +55,7 @@ class V82EncryptNoteContentsTest {
 
 	@Test
 	void 내용이_null인_행은_null로_남는다() throws SQLException {
-		V82__encrypt_note_contents.encryptColumn(connection, cipher, "notes");
+		V83__encrypt_note_contents.encryptColumn(connection, cipher, "notes");
 
 		assertThat(read("select content from notes where id = 2")).isNull();
 	}

@@ -99,16 +99,16 @@ class ProjectCreationPolicyTest {
 		@Test
 		@DisplayName("템플릿과 다른 운영 방식도 허용한다(템플릿은 기본값일 뿐)")
 		void templateIsOnlyDefault() {
-			assertPasses(base().template(ProjectTemplate.EMPTY_KEY).methodology(Methodology.WATERFALL).phases(List.of()).build());
-			assertPasses(base().template("IT_PROJECT").methodology(Methodology.NONE).build());
+			assertPasses(base().template(ProjectTemplate.EMPTY_ID).methodology(Methodology.WATERFALL).phases(List.of()).build());
+			assertPasses(base().template(ProjectTemplate.IT_PROJECT_ID).methodology(Methodology.NONE).build());
 		}
 
 		@Test
 		@DisplayName("빈 템플릿은 요청으로 단계를 가질 수 없다(SCRUM-173). 단계가 없으면 통과한다")
 		void emptyTemplateRejectsPhases() {
-			assertError(base().template(ProjectTemplate.EMPTY_KEY).methodology(Methodology.NONE).phases(List.of("분석")).build(),
+			assertError(base().template(ProjectTemplate.EMPTY_ID).methodology(Methodology.NONE).phases(List.of("분석")).build(),
 				ErrorCode.EMPTY_TEMPLATE_PHASES_NOT_ALLOWED);
-			assertPasses(base().template(ProjectTemplate.EMPTY_KEY).methodology(Methodology.NONE).phases(List.of()).build());
+			assertPasses(base().template(ProjectTemplate.EMPTY_ID).methodology(Methodology.NONE).phases(List.of()).build());
 		}
 	}
 
@@ -247,7 +247,7 @@ class ProjectCreationPolicyTest {
 		private LocalDate startDate;
 		private LocalDate endDate;
 		private List<Long> departmentIds = List.of();
-		private String template = "IT_PROJECT";
+		private Long template = ProjectTemplate.IT_PROJECT_ID;
 		private Methodology methodology = Methodology.WATERFALL;
 		private List<String> phases = ProjectTemplate.IT_PROJECT.getDefaultPhases();
 		private DepartmentType departmentType = DepartmentType.SW;
@@ -268,7 +268,7 @@ class ProjectCreationPolicyTest {
 			return this;
 		}
 
-		CommandBuilder template(final String value) {
+		CommandBuilder template(final Long value) {
 			this.template = value;
 			return this;
 		}
