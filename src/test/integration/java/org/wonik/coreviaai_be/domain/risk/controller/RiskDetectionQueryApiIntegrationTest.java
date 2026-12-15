@@ -66,7 +66,7 @@ class RiskDetectionQueryApiIntegrationTest extends ApiIntegrationTestSupport {
 		outsider = saveUser("risk-dash-outsider", USER_PASSWORD, SystemRole.USER, department.getId());
 		final Project project = projectRepository.save(Project.create(
 			"RDSH01", "리스크 조회", LocalDate.of(2026, 11, 1), LocalDate.of(2026, 12, 31),
-			ProjectVisibility.MEMBERS_ONLY, "IT_PROJECT", Methodology.WATERFALL, DepartmentType.SW, pm.getId()));
+			ProjectVisibility.MEMBERS_ONLY, 2L, Methodology.WATERFALL, DepartmentType.SW, pm.getId()));
 		projectId = project.getId();
 		memberRepository.save(ProjectMember.of(projectId, pm.getId(), ProjectActor.PM));
 		memberRepository.save(ProjectMember.of(projectId, reader.getId(), ProjectActor.DEVELOPER));
