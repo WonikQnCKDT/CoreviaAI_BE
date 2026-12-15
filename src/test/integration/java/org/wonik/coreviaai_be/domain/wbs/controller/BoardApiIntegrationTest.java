@@ -106,7 +106,7 @@ class BoardApiIntegrationTest extends ProjectApiTestSupport {
 
 		// 단계 없음·빈 템플릿·칸반 미사용 프로젝트에도 만든다(모듈을 나중에 켜도 바로 쓸 수 있게)
 		final Map<String, Object> plain = validCreateBody("OPS-1");
-		plain.put("template", "EMPTY");
+		plain.put("templateId", 1L);
 		plain.put("methodology", "NONE");
 		plain.put("features", List.of("WBS"));
 		plain.put("gateApproverActor", null);

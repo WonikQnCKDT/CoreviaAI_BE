@@ -40,7 +40,7 @@ class ProjectCreateApiIntegrationTest extends ProjectApiTestSupport {
 	@Test
 	void rejectsUnknownTemplateEvenWithExplicitPhases() throws Exception {
 		final Map<String, Object> body = validCreateBody("BAD-TEMPLATE");
-		body.put("template", "UNKNOWN");
+		body.put("templateId", 999L);
 		body.put("phases", List.of("Plan"));
 
 		expectError(create(loginAs(creator), body), ErrorCode.TEMPLATE_NOT_FOUND);
@@ -90,7 +90,7 @@ class ProjectCreateApiIntegrationTest extends ProjectApiTestSupport {
 		final JsonNode project = readResponse(create(cookie, validCreateBody("PUR-2026")));
 
 		assertThat(project.get("code").asString()).isEqualTo("PUR-2026");
-		assertThat(project.get("template").asString()).isEqualTo("IT_PROJECT");
+		assertThat(project.get("templateId").asLong()).isEqualTo(2L);
 		assertThat(project.get("methodology").asString()).isEqualTo("WATERFALL");
 		assertThat(project.get("status").asString()).isEqualTo("PLANNED");
 		assertThat(project.get("pms").valueStream().map(pm -> pm.get("id").asLong()).toList())
@@ -155,7 +155,7 @@ class ProjectCreateApiIntegrationTest extends ProjectApiTestSupport {
 	@DisplayName("방법론 미지정 프로젝트도 생성 요청의 이름·순서대로 사용자 정의 단계를 만들 수 있다")
 	void createCustomPhasesWithoutMethodology() throws Exception {
 		final Map<String, Object> body = validCreateBody("CUS-1");
-		body.put("template", "IT_PROJECT");
+		body.put("templateId", 2L);
 		body.put("methodology", "NONE");
 		body.put("phases", List.of("준비", "실행", "검토"));
 
@@ -169,7 +169,7 @@ class ProjectCreateApiIntegrationTest extends ProjectApiTestSupport {
 	@DisplayName("빈 템플릿은 요청으로 단계를 넣으면 거부한다(SCRUM-173)")
 	void emptyTemplateRejectsRequestPhases() throws Exception {
 		final Map<String, Object> body = validCreateBody("CUS-3");
-		body.put("template", "EMPTY");
+		body.put("templateId", 1L);
 		body.put("methodology", "NONE");
 		body.put("features", List.of("MEETING", "FILE"));
 		body.put("gateApproverActor", null);
@@ -211,7 +211,7 @@ class ProjectCreateApiIntegrationTest extends ProjectApiTestSupport {
 	void requiredFieldsAndCodeFormat() throws Exception {
 		final Cookie cookie = loginAs(creator);
 		for (final String field : List.of(
-			"name", "code", "visibility", "template", "departmentType", "actors", "features")) {
+			"name", "code", "visibility", "templateId", "departmentType", "actors", "features")) {
 			final Map<String, Object> body = validCreateBody("ERP-1");
 			body.put(field, null);
 			create(cookie, body).andExpect(status().isBadRequest()).andExpect(jsonPath("$.success").value(false));
@@ -271,14 +271,14 @@ class ProjectCreateApiIntegrationTest extends ProjectApiTestSupport {
 	void createNoPhaseProject() throws Exception {
 		final Cookie cookie = loginAs(creator);
 		final Map<String, Object> body = validCreateBody("OPS-1");
-		body.put("template", "EMPTY");
+		body.put("templateId", 1L);
 		body.put("methodology", "NONE");
 		body.put("features", List.of("MEETING", "FILE"));
 		body.put("gateApproverActor", null);
 
 		final JsonNode project = readResponse(create(cookie, body));
 
-		assertThat(project.get("template").asString()).isEqualTo("EMPTY");
+		assertThat(project.get("templateId").asLong()).isEqualTo(1L);
 		assertThat(project.get("methodology").asString()).isEqualTo("NONE");
 		assertThat(phasesOf(cookie, project.get("id").asLong())).isEmpty();
 	}
@@ -456,9 +456,9 @@ class ProjectCreateApiIntegrationTest extends ProjectApiTestSupport {
 	void creationOptions() throws Exception {
 		getAs(loginAs(developer), PROJECTS + "/creation-options")
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.response.templates[0].value").value("EMPTY"))
+			.andExpect(jsonPath("$.response.templates[0].id").value(1))
 			.andExpect(jsonPath("$.response.templates[0].defaultMethodology").value("NONE"))
-			.andExpect(jsonPath("$.response.templates[1].value").value("IT_PROJECT"))
+			.andExpect(jsonPath("$.response.templates[1].id").value(2))
 			.andExpect(jsonPath("$.response.templates[1].defaultMethodology").value("WATERFALL"))
 			.andExpect(jsonPath("$.response.templates[0].defaultPhases.length()").value(0))
 			.andExpect(jsonPath("$.response.templates[1].defaultPhases.length()").value(5))

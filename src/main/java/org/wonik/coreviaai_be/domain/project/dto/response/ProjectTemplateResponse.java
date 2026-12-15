@@ -11,7 +11,6 @@ import org.wonik.coreviaai_be.domain.project.service.result.TemplateDefaults;
 
 public record ProjectTemplateResponse(
 	Long id,
-	String templateKey,
 	String name,
 	Methodology methodology,
 	DepartmentType departmentType,
@@ -27,7 +26,6 @@ public record ProjectTemplateResponse(
 	public static ProjectTemplateResponse from(final ProjectTemplateDefinition template, final TemplateDefaults defaults) {
 		return new ProjectTemplateResponse(
 			template.getId(),
-			template.getTemplateKey(),
 			template.getName(),
 			template.getMethodology(),
 			template.getDepartmentType(),
