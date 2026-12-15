@@ -33,6 +33,9 @@ public class DatabaseCleaner {
 		jdbcTemplate.update("DELETE FROM note_folders");
 		jdbcTemplate.update("DELETE FROM personal_todos");
 		jdbcTemplate.update("DELETE FROM personal_events");
+		jdbcTemplate.update("DELETE FROM user_files");
+		jdbcTemplate.update("DELETE FROM user_file_folders WHERE parent_id IS NOT NULL");
+		jdbcTemplate.update("DELETE FROM user_file_folders");
 		jdbcTemplate.update("DELETE FROM project_calendar_events");
 		jdbcTemplate.update("DELETE FROM worklog_tasks");
 		jdbcTemplate.update("DELETE FROM worklogs");
