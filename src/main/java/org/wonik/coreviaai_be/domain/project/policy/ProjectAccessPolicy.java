@@ -79,6 +79,11 @@ public class ProjectAccessPolicy {
 		return memberRepository.existsByProjectIdAndUserIdAndActor(projectId, userId, ProjectActor.PM);
 	}
 
+	/** 예외 없이 열람 가능 여부만 본다(삭제된 프로젝트는 false). 목록에서 프로젝트별로 거를 때 쓴다. */
+	public boolean isVisibleTo(final User viewer, final Project project) {
+		return project.getDeletedAt() == null && canView(viewer, project);
+	}
+
 	private Project requireVisible(final Long viewerId, final Project project) {
 		if (project.getDeletedAt() != null || !canView(getViewer(viewerId), project)) {
 			throw new CustomException(ErrorCode.PROJECT_NOT_FOUND);

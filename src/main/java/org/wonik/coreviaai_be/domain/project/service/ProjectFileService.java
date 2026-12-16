@@ -4,8 +4,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.time.Instant;
 
-import org.springframework.http.InvalidMediaTypeException;
-import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -29,6 +27,7 @@ import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
 import org.wonik.global.common.pagination.CursorPage;
 import org.wonik.global.common.pagination.CursorPageRequest;
+import org.wonik.global.storage.FileNameRules;
 import org.wonik.global.storage.FileStorage;
 import org.wonik.global.storage.FileStorageProperties;
 
@@ -55,10 +54,6 @@ import java.io.OutputStream;
 @Service
 @RequiredArgsConstructor
 public class ProjectFileService {
-
-	private static final String DEFAULT_CONTENT_TYPE = "application/octet-stream";
-	private static final int NAME_MAX_LENGTH = 255;
-	private static final int CONTENT_TYPE_MAX_LENGTH = 100;
 
 	private final ProjectAccessPolicy accessPolicy;
 	private final IdempotentRequestExecutor idempotentRequests;
@@ -196,7 +191,7 @@ public class ProjectFileService {
 	public FileFolderResult createFolder(final AuditActor actor, final Long projectId, final CreateFileFolderRequest request) {
 		requireAccess(actor.userId(), projectId);
 		projectActionGate.require(actor.userId(), projectId, ProjectAction.FILE_UPLOAD);
-		final String name = folderName(request.name());
+		final String name = FileNameRules.folderName(request.name());
 		final Long parentId = request.parentId();
 		if (parentId != null) {
 			folderRepository.findByIdAndProjectId(parentId, projectId)
@@ -227,14 +222,6 @@ public class ProjectFileService {
 		return ProjectFileResult.from(file);
 	}
 
-	private static String folderName(final String raw) {
-		final String name = raw == null ? "" : raw.strip();
-		if (name.isEmpty() || name.length() > 100 || name.indexOf('/') >= 0 || name.indexOf('\\') >= 0) {
-			throw new CustomException(ErrorCode.INVALID_FILE_FOLDER);
-		}
-		return name;
-	}
-
 	private void requireAccess(final Long userId, final Long projectId) {
 		accessPolicy.getVisibleProject(userId, projectId);
 		if (!memberRepository.existsByProjectIdAndUserId(projectId, userId)) {
@@ -250,29 +237,14 @@ public class ProjectFileService {
 			.orElseThrow(() -> new CustomException(ErrorCode.PROJECT_FILE_NOT_FOUND));
 	}
 
-	/** 경로 구분자와 제어 문자를 걷어낸 표시용 파일명. 저장 경로에는 쓰지 않는다. */
+	/** 표시용 파일명. 규칙은 {@link FileNameRules#displayName}. */
 	static String displayName(final String raw) {
-		final String source = raw == null ? "" : raw;
-		final String base = source.substring(Math.max(source.lastIndexOf('/'), source.lastIndexOf('\\')) + 1);
-		final String cleaned = base.replaceAll("\\p{Cntrl}", "").strip();
-		if (cleaned.isEmpty()) {
-			return "file";
-		}
-		return cleaned.length() > NAME_MAX_LENGTH ? cleaned.substring(0, NAME_MAX_LENGTH) : cleaned;
+		return FileNameRules.displayName(raw);
 	}
 
-	/** 형식이 잘못됐거나 너무 긴 Content-Type은 기본값(application/octet-stream)으로 바꾼다. */
+	/** 저장할 Content-Type. 규칙은 {@link FileNameRules#contentType}. */
 	static String contentType(final String raw) {
-		if (raw == null || raw.isBlank()) {
-			return DEFAULT_CONTENT_TYPE;
-		}
-		try {
-			final MediaType parsed = MediaType.parseMediaType(raw);
-			final String type = parsed.getType() + "/" + parsed.getSubtype();
-			return type.length() > CONTENT_TYPE_MAX_LENGTH ? DEFAULT_CONTENT_TYPE : type;
-		} catch (final InvalidMediaTypeException e) {
-			return DEFAULT_CONTENT_TYPE;
-		}
+		return FileNameRules.contentType(raw);
 	}
 
 	/** 다운로드 결과. content는 호출자가 닫는다. */

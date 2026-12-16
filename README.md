@@ -24,6 +24,7 @@
   - FR-TSK-01 업무 CRUD (Jira SCRUM-109): 업무 = WBS 작업·하위작업. 업무 상세 조회, 유형(TASK·DEFECT)·우선순위(HIGH·MEDIUM·LOW)·완료 조건 수정(낙관적 잠금, WBS 등록 때 선택 입력 가능), 변경 이력(`task_histories`: 등록·배정·해제·일정·상세·이동·삭제, 업무별 시간순 커서 조회). 등록·담당자 배정·기간·삭제는 FR-WBS-01 API를 그대로 쓴다. 담당자 TODO와 개인 통합 일정은 `assignee_user_id` 원본을 조회하므로 배정·재배정·기간·상태 변경이 복제 없이 즉시 반영
   - FR-PRJ-04 멤버·역할 관리 (Jira SCRUM-106): 멤버 초대·역할 변경·제외(PM만), 복수 PM(역할 변경으로 추가·해제, 최소 1명), 멤버 이력, PM 재지정(활성 PM이 없을 때 시스템 관리자). 담당 업무 수는 완료 여부와 관계없이 해당 프로젝트의 담당 업무·하위 업무를 집계하며, 미완료 담당 업무가 있으면 멤버를 제외할 수 없다.
   - FR-AIR-01 일정 지연 감지 (Jira SCRUM-127): 매일 UTC cron으로 규칙 기반 계산(LLM 미사용). 마감 경과(`OVERDUE`), 진척률이 기간 경과율보다 낮음(`PROGRESS_BEHIND`), 선행 지연 전파(`PREDECESSOR_DELAY`), 마일스톤 지연·예상(`MILESTONE_AT_RISK`)을 `risk_analysis_runs`·`risk_detections`에 저장. AI 진척률 추정은 미사용. 조회 API·점수·알림·병목·편중은 후속
+  - FR-DOC-09 파일 메뉴·개인 파일 (Jira SCRUM-206): 파일 메뉴용 내 프로젝트 목록(멤버·FILE 기능·보관 아님, `pm`·`canUpload`), 개인 파일 업로드·목록(커서)·다운로드·소프트 삭제·폴더 만들기·폴더 이동. 소유자 본인만 다루고 남의 파일·폴더는 404. 시스템 관리자도 개인 파일을 쓰지만 프로젝트 목록은 404. 저장·암호화·크기 제한은 프로젝트 파일과 같고 사람당 전체 용량 제한은 없다
   - FR-KB-03 AI KB 질문 응답 (Jira SCRUM-143): 질문을 받아 질문자가 볼 수 있는 지식 허브의 승인된 버전에서 근거 문서(최대 5건)를 찾고, aiserver가 그 문서만으로 답(3~6문장)을 만들어 근거 문서 링크 정보와 함께 돌려준다. 근거가 없으면 AI를 부르지 않고 '관련 문서 없음'으로 답한다. AI 호출은 28초까지만 기다린다(NFR-03). 지식사전·게시글·허브에 등록하지 않은 회의록 검색과 질문·답 저장은 후속
 - 기술 stack: Java 17, Spring Boot 4.1.2 (Web MVC, Security, Data JPA, Data Redis, Validation, Flyway), jjwt 0.13, PostgreSQL, Redis 7.4
 
@@ -156,6 +157,7 @@ org.wonik
 │  │  │  ├─ command                  서비스 입력 (요청 DTO와 분리)
 │  │  │  └─ result                   서비스 결과 (응답 DTO는 컨트롤러에서 변환)
 │  │  └─ dto                         request / response
+│  ├─ domain/personalfile            개인 파일(SCRUM-206): PersonalFileController(/api/me/files), PersonalFileService(소유자 본인만, 저장은 global.storage), UserFile·UserFileFolder. 파일 메뉴 프로젝트 목록은 domain/project의 FileMenuProjectController·FileMenuProjectService
 │  ├─ domain/kb                      지식 허브 질문 응답 (FR-KB-03, SCRUM-143)
 │  │  ├─ controller                  KbQaController(POST /api/kb/qa)
 │  │  ├─ service                     KbQaService(근거 찾기 → AI 호출 → 근거 연결 → 감사 로그), KbEvidenceFinder(의미 검색 → 없으면 키워드 검색, 근거 문서 5건 이내), KbChunkSyncService(승인 버전과 의미 검색 색인 맞추기)
@@ -268,6 +270,13 @@ org.wonik
 | DELETE | `/api/projects/{projectId}/wbs/milestones/{milestoneId}` | PM | 삭제(연결 정보 함께 삭제, 작업은 남음). 감사 로그 `MILESTONE_DELETED` |
 | POST | `/api/projects/{projectId}/wbs/ai-draft` | PM | AI WBS 초안 생성(저장 없음). 응답에 초안과 1회용 `draftToken`(1시간) |
 | POST | `/api/projects/{projectId}/wbs/ai-draft/apply` | PM | PM이 승인·수정한 항목과 각 작업의 `phaseId`를 WBS에 반영. 생략 시 첫 단계, 다른 프로젝트 단계면 400. 응답은 tempId → 정식 ID |
+| GET | `/api/me/file-projects` | USER·EXECUTIVE | 파일 메뉴용 내 프로젝트 목록(배열, 이름·id 오름차순). 활성 멤버·삭제/보관 아님·FILE 기능 켜짐. 항목 `projectId`·`code`·`name`·`pm`·`canUpload`(FILE_UPLOAD 판정, 표시용). 시스템 관리자 404 |
+| GET | `/api/me/files` | 로그인 사용자(시스템 관리자 포함) | 본인 개인 파일 목록(커서, id 내림차순, 삭제 제외). `cursor`, `size` |
+| POST | `/api/me/files` | 로그인 사용자(시스템 관리자 포함) | multipart 파트 `file`(필수)·`folderId`(선택, 본인 폴더). 201. 빈 파일 400 `PERSONAL_FILE_EMPTY`, 크기 초과 413 `PERSONAL_FILE_TOO_LARGE`, 남의·없는 폴더 404 `PERSONAL_FILE_FOLDER_NOT_FOUND`. 감사 로그 `FILE_UPLOADED`(대상 `PERSONAL_FILE`) |
+| GET | `/api/me/files/{fileId}/download` | 로그인 사용자(시스템 관리자 포함) | 복호화한 원본(attachment, nosniff). 남의·없는·삭제된 파일 404 `PERSONAL_FILE_NOT_FOUND`. 감사 로그 `FILE_DOWNLOADED` |
+| DELETE | `/api/me/files/{fileId}` | 로그인 사용자(시스템 관리자 포함) | 소프트 삭제, 200 `response=null`. 감사 로그 `FILE_DELETED` |
+| GET·POST | `/api/me/files/folders` | 로그인 사용자(시스템 관리자 포함) | 본인 폴더 목록(배열, id 오름차순) · 만들기 `{name, parentId?}` 201(이름 규칙은 프로젝트 폴더와 같음, 400 `INVALID_FILE_FOLDER`) |
+| PATCH | `/api/me/files/{fileId}/folder` | 로그인 사용자(시스템 관리자 포함) | `{folderId}`(null = 폴더 밖)로 이동 |
 | POST | `/api/kb/qa` | 로그인 사용자 | 지식 허브 질문 응답(AI). `{question}`(필수, 500자 이하) → `{found, answer, aiGenerated, sources[{registrationId, versionNo, title}]}`. 질문자가 볼 수 있는 승인된 허브 버전만 근거로 쓰고, 근거가 없으면 AI를 부르지 않고 `found=false`·`answer="관련 문서 없음"`. 응답은 저장하지 않음, 감사 로그 `AI_KB_QA_REQUESTED` |
 
 ### 인증 방식 (세션 + JWT)
@@ -478,7 +487,7 @@ org.wonik
 
 ## 7. Database와 Migration
 
-- 저장소: PostgreSQL (`users`, `local_credentials`, `login_history`, `departments`, `audit_logs`, `projects`, `project_departments`, `project_actors`, `project_features`, `project_members`, `project_phases`, `project_member_histories`, `wbs_tasks`, `wbs_dependencies`, `milestones`, `milestone_tasks`, `task_histories`, `board_columns`, `ai_drafts`, `risk_analysis_runs`, `risk_detections`, `code_groups`, `codes`, `i18n_labels`, `error_logs`), Redis (세션, AI 초안 토큰). 테이블 정의는 Confluence [BE_ERD](https://jnu-team-aaptc1y6.atlassian.net/wiki/spaces/CoreviaAI/folder/12878096) 도메인 페이지 참고. ERD 원본은 `docs/erd/`(draw.io: `01-user-auth`, `02-admin`, `04-wbs`, `05-task-board`), 시퀀스 원본은 `docs/sequence/`.
+- 저장소: PostgreSQL (`users`, `local_credentials`, `login_history`, `departments`, `audit_logs`, `projects`, `project_departments`, `project_actors`, `project_features`, `project_members`, `project_phases`, `project_member_histories`, `wbs_tasks`, `wbs_dependencies`, `milestones`, `milestone_tasks`, `task_histories`, `board_columns`, `ai_drafts`, `risk_analysis_runs`, `risk_detections`, `user_files`, `user_file_folders`, `code_groups`, `codes`, `i18n_labels`, `error_logs`), Redis (세션, AI 초안 토큰). 테이블 정의는 Confluence [BE_ERD](https://jnu-team-aaptc1y6.atlassian.net/wiki/spaces/CoreviaAI/folder/12878096) 도메인 페이지 참고. ERD 원본은 `docs/erd/`(draw.io: `01-user-auth`, `02-admin`, `04-wbs`, `05-task-board`, `06-4-personal-files`), 시퀀스 원본은 `docs/sequence/`.
 - 시각은 모두 UTC instant(`timestamptz`)로 저장한다. KST 표시는 응답·화면 경계에서 변환한다.
 - 동시성: 로그인 시 `users` → `local_credentials` 순서로 `SELECT … FOR UPDATE`해 같은 계정의 동시 로그인과 실패 횟수 갱신을 순서대로 처리한다. 비밀번호 변경·초기화는 `local_credentials`만 잠근다. 두 테이블 모두 `version`으로 낙관적 잠금도 건다.
 - 동시성(관리자 기능): `users`·`departments`는 `version` 낙관적 잠금으로 동시 수정을 막고 충돌 시 409 `CONCURRENT_MODIFICATION`. 마지막 관리자 보호는 활성 관리자 행을 `FOR UPDATE`로 잠근 뒤 확인한다. 아이디·부서 이름 중복은 사전 검사 + DB 유니크 제약으로 막는다(최상위 부서 이름은 NULL 특성상 사전 검사만).
@@ -490,6 +499,7 @@ org.wonik
 - V7(`V7__create_ai_drafts.sql`): `ai_drafts`(ERD 10)만 새로 만든다. `feature`·`status`는 닫힌 값이라 CHECK(AI 기능이 늘면 CHECK도 새 버전으로 수정). `output`은 TEXT(AI 결과 JSON). 보관 기간(1년, NFR-07) 정리는 FR-ADM-04. 되돌릴 때는 테이블을 지우는 새 버전을 추가한다.
 - V21(`V21__create_risk_analysis.sql`): `risk_analysis_runs`·`risk_detections`(ERD 10)만 새로 만든다. `status`·`detection_type`·`reason_code`·`target_type` CHECK, `uk_risk_analysis_runs_run_date`, 감지 인덱스 2개. 점수·대응 테이블은 후속. 되돌릴 때는 두 테이블을 지우는 새 버전을 추가한다.
 - V8(`V8__create_code_groups_and_codes.sql`): `code_groups`, `codes`만 새로 만들고 4개 그룹(RISK_LEVEL·TASK_STATUS·REQUEST_RESULT·PROJECT_STATUS)과 코드를 시드한다(기존 테이블 변경 없음). 되돌릴 때는 두 테이블을 지우는 새 버전을 추가한다.
+- V88(`V88__create_user_files.sql`, SCRUM-206): 개인 파일 `user_file_folders`·`user_files`만 새로 만든다(기존 테이블 변경 없음, DB 방식 A). 폴더 연결은 `(id, owner_user_id)` 복합 FK라 같은 소유자의 폴더만 가리킨다. develop에 V87(`V87__unify_request_idempotency.sql`)까지 반영되어 있어 V88로 매겼다(통합 전 번호 재확인). 되돌릴 때는 두 테이블을 지우는 새 버전을 추가한다. 사람당 전체 용량 제한이 없어 서버 디스크가 찰 수 있다(운영 모니터링 필요, 미정).
 - 공통 코드 규칙(FR-ADM-07, NFR-20): 화면은 상태값을 하드코딩하지 않고 `GET /api/codes/{groupCode}`의 코드·`labelKey`로 표시한다. 코드 값·라벨 키는 고정이고 관리자는 정렬 순서만 바꾼다(재배포 없음). 코드 추가·삭제와 사용 여부(`active`) 변경은 마이그레이션으로만 한다(FR-ADM-07 인수 기준: 코드 값 수정·삭제 불가). 표시 텍스트는 라벨 키로 다국어 라벨(FR-ADM-06)에서 바꾼다. 라벨 키 규칙: 그룹 `codeGroup.<GROUP>`, 코드 `code.<GROUP>.<CODE>`(서버가 만듦, `CommonCode.groupLabelKey`·`codeLabelKey`). 코드 그룹·코드 추가와 enum과 짝인 그룹(TASK_STATUS = `WbsTaskStatus`, PROJECT_STATUS = `ProjectStatus`)의 값 변경은 기능 수정이라 새 마이그레이션 + enum 변경을 함께 한다(`CodeSeedConsistencyTest`가 어긋나면 실패).
 - V9(`V9__create_i18n_labels.sql`): `i18n_labels`만 새로 만들고 V8 공통 코드의 라벨 키 18개(그룹 4 + 코드 14)를 한국어·영어·번체 중국어로 시드한다(기존 테이블 변경 없음). 되돌릴 때는 테이블을 지우는 새 버전을 추가한다.
 - V10(`V10__create_error_logs.sql`): `error_logs`와 인덱스 `idx_error_logs_occurred_at`, `idx_error_logs_error_type_occurred_at`만 새로 만든다(기존 테이블 변경 없음). 되돌릴 때는 테이블을 지우는 새 버전을 추가한다.
@@ -568,6 +578,8 @@ org.wonik
 - unit(FR-KB-03, aiserver): `KbPromptBuilderTest`(고정 시스템 지시의 핵심 규칙, 질문·문서 JSON 구성, 3,000자 잘림·`truncated`, 질문·문서 없음 거부), `KbAnswerResponseParserTest`(문서 번호와 답 읽기, JSON 앞뒤 글·코드 블록 무시, 번호 형식·중복 정리, 답 없음 처리, 규칙을 어긴 답 502), `LlmKbAnswerGeneratorTest`(`KB_ANSWER`로 호출해 답 읽기, 답 없음, 요청에 없는 문서 번호 502, LLM 오류 그대로 전달, 문서 없으면 LLM 미호출, 제한 시간 초과 504, 제한 시간 값 검증), `AiGovernancePropertiesTest`(`KB_ANSWER`는 외부 모델 설정이어도 사내 범위 유지)
 - unit(FR-KB-03): `KbKeywordExtractorTest`(조사·질문 말 제거, 영문 소문자, 최대 5개, 너무 짧아지는 조사는 유지·중복 제거), `KbEvidenceFinderTest`(여러 단어에 걸린 문서 우선, 5건 제한·같으면 최근 문서, 핵심 단어가 없으면 검색 안 함, 질문자 권한으로 검색), `KbQaRequestTest`(질문 필수·500자 경계, `toString`에 질문 미노출), `KbQaResultTest`(근거 없는 답·빈 답 거부), `KbQaResponseTest`(근거는 링크 정보만), `KbQaServiceTest`(근거 없음이면 AI 미호출, AI가 쓴 문서만 순서대로 근거로 연결, 후보에 없는 번호·답 없음은 '관련 문서 없음', 감사 로그에 질문 원문 미기록, AI 실패 기록 후 원래 오류 전달, 감사 기록이 실패해도 원래 오류 전달)
 - integration(FR-KB-03): `KbQaApiIntegrationTest`(승인된 허브 문서로 답·근거·`aiGenerated`, 근거가 없으면 AI 미호출, 승인 전·해제된 문서 미사용, AI 실패 응답과 감사 로그, 빈 질문·긴 질문 400, 미로그인 401)
+- unit(SCRUM-206): `FileNameRulesTest`(표시 파일명·Content-Type 정규화, 폴더 이름 0·1·100·101자와 경로 구분자)
+- integration(SCRUM-206): `PersonalFileApiIntegrationTest`(암호화 저장·201·다운로드 헤더·감사 대상 `PERSONAL_FILE`, 남의 파일·폴더 404와 무변경, 빈 파일·최대 크기 경계 413, 잘못된 요청 400, 소프트 삭제·재삭제 404, 커서·size 경계·잘못된 커서, 폴더 만들기·이동·이름 규칙, 시스템 관리자 사용, 미로그인 401), `FileMenuProjectApiIntegrationTest`(멤버·FILE 기능·보관 제외와 이름·id 정렬, `pm`·`canUpload` 반영, 빈 목록, 시스템 관리자 404·미로그인 401)
 - 수동(FR-KB-03): `LlmKbAnswerGeneratorLiveTest`(실제 LLM: 답 있음·답 없음·문서 속 섞인 지시문 무시, 응답 30초 이내 확인. `AI_LLM_API_KEY`가 없으면 건너뛴다)
 - 미검증: 같은 사용자 동시 초대·같은 코드 동시 생성의 유니크 제약 경쟁은 DB 제약으로 막지만 자동 테스트는 없다. H2로 검증하므로 PostgreSQL 고유 동작(잠금 대기 시간 등)은 운영 DB에서 확인이 필요하다.
 - 테스트 공통(`src/test/integration`): `support.ApiIntegrationTestSupport`(로그인·요청·오류 검증), `support.DatabaseCleaner`(테스트 클래스 간 공유 H2를 FK 역순으로 비움. 테이블을 추가하면 여기도 추가)
