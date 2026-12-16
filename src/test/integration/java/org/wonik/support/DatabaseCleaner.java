@@ -19,6 +19,7 @@ public class DatabaseCleaner {
 
 	public void clearAll() {
 		// 챗봇 데이터는 FK 역순으로 삭제한다.
+		jdbcTemplate.update("DELETE FROM indexing_outbox");
 		jdbcTemplate.update("DELETE FROM chat_contexts");
 		jdbcTemplate.update("DELETE FROM chat_messages");
 		jdbcTemplate.update("DELETE FROM chat_sessions");

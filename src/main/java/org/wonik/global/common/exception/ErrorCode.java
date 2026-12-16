@@ -211,6 +211,8 @@ public enum ErrorCode {
 	WEEKLY_REPORT_RANGE_INVALID(400, "주간 리포트 기간은 시작일부터 종료일까지 31일 이내여야 합니다"),
 	AI_NOT_READY(503, "AI 기능을 준비 중입니다"),
 	AI_TIMEOUT(504, "AI 응답 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요"),
+	CHAT_REQUEST_IN_PROGRESS(409, "같은 대화에서 이전 질문을 처리하고 있습니다"),
+	PENDING_ACTION_NOT_FOUND(404, "승인 대기 중인 작업을 찾을 수 없거나 만료되었습니다"),
 
 	FILE_NOT_FOUND(404, "파일을 찾을 수 없습니다"),
 	FILE_STORAGE_ERROR(500, "파일 저장소 처리 중 오류가 발생했습니다"),

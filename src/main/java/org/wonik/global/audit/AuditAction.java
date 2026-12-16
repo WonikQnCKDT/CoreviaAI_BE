@@ -58,6 +58,14 @@ public enum AuditAction {
 	/** AI 지식 허브 질문 응답 요청(FR-KB-03). 질문 내용은 기록하지 않고 길이와 건수만 남긴다. 대상은 요청한 사용자. */
 	AI_KB_QA_REQUESTED,
 	AI_NOTE_SUMMARY_REQUESTED,
+	/** 챗봇 질문 한 건(SCRUM-203). 질문 원문은 남기지 않고 길이와 결과 종류만 남긴다. */
+	AI_ASSISTANT_REQUESTED,
+	/** 챗봇 도구 호출(SCRUM-203). 도구 이름·인자 길이·결과 길이만 남기고 원문은 남기지 않는다. */
+	AI_ASSISTANT_TOOL_CALLED,
+	/** 챗봇 저장 제안 승인. 저장된 노트 ID만 남긴다. */
+	AI_ASSISTANT_ACTION_CONFIRMED,
+	/** 챗봇 저장 제안 거절. 본문은 바꾸지 않는다. */
+	AI_ASSISTANT_ACTION_REJECTED,
 	/** AI 업무 구체화 초안 요청(FR-TSK-11). 프롬프트와 초안 본문은 남기지 않고 taskId만 남긴다. */
 	AI_TASK_ELABORATION_REQUESTED,
 	/** AI 업무 구체화 초안 수락. 반영한 필드 이름만 남긴다. */

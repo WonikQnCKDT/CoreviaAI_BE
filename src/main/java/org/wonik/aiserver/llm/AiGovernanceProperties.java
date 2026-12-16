@@ -34,7 +34,7 @@ public record AiGovernanceProperties(
 			case MEETING_SUMMARY -> meetingSummary;
 			case WORKLOG_SUMMARY, KB_ANSWER, NOTE_SUMMARY,
 				 WEEKLY_REPORT, TASK_ELABORATION,
-				 CHAT_CONTEXT_SUMMARY -> "INTERNAL";
+				 CHAT_CONTEXT_SUMMARY, CHAT_ASSISTANT -> "INTERNAL";
 		};
 		if (raw == null || raw.isBlank()) {
 			return AiModelScope.INTERNAL;
