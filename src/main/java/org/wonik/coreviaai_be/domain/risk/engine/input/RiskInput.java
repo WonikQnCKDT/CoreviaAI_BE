@@ -17,7 +17,14 @@ public record RiskInput(
         List<TaskInput> projectTasks,
         List<TaskInput> personTasks,
         List<DependencyInput> dependencies,
-        List<MilestoneInput> milestones) {
+        List<MilestoneInput> milestones,
+        ApprovedPlan approvedPlan) {
+
+    public RiskInput(long projectId, LocalDate projectPlannedEnd, LocalDate baseDate,
+            List<TaskInput> projectTasks, List<TaskInput> personTasks,
+            List<DependencyInput> dependencies, List<MilestoneInput> milestones) {
+        this(projectId, projectPlannedEnd, baseDate, projectTasks, personTasks, dependencies, milestones, null);
+    }
 
     public RiskInput {
         projectTasks = List.copyOf(projectTasks);

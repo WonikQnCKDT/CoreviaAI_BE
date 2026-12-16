@@ -17,6 +17,7 @@ import org.wonik.coreviaai_be.domain.risk.engine.judge.ImpactJudge;
 import org.wonik.coreviaai_be.domain.risk.engine.judge.OverloadJudge;
 import org.wonik.coreviaai_be.domain.risk.engine.result.PersonLoadResult;
 import org.wonik.coreviaai_be.domain.risk.engine.result.RiskResult;
+import org.wonik.coreviaai_be.domain.risk.engine.result.RiskScoreBasis;
 import org.wonik.coreviaai_be.domain.risk.engine.result.TaskRiskResult;
 
 /**
@@ -67,6 +68,7 @@ public final class RiskEngine {
                 impact.projectExpectedEnd(),
                 impact.projectDelayDays(),
                 taskResults,
-                persons);
+                persons,
+                RiskScoreBasis.calculate(input, impact, taskResults, persons));
     }
 }

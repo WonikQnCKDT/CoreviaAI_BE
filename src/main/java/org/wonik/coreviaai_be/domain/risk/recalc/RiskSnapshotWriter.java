@@ -17,6 +17,7 @@ import org.wonik.coreviaai_be.domain.risk.repository.RiskSnapshotRepository;
 import org.wonik.coreviaai_be.domain.risk.repository.RiskTaskResultRepository;
 
 import lombok.RequiredArgsConstructor;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * 엔진 결과를 스냅샷으로 저장하고 최신 포인터를 옮긴다.
@@ -30,8 +31,10 @@ public class RiskSnapshotWriter {
 	private final RiskTaskResultRepository taskResultRepository;
 	private final RiskPersonLoadResultRepository personLoadResultRepository;
 	private final ProjectRiskLatestRepository latestRepository;
+	private final ObjectMapper objectMapper;
 
 	public long save(final RiskResult result, final String ruleVersion, final Instant calculatedAt) {
+		final var basis = result.scoreBasis();
 		final RiskSnapshot snapshot = snapshotRepository.save(new RiskSnapshot(
 			result.projectId(),
 			result.baseDate(),
@@ -40,7 +43,9 @@ public class RiskSnapshotWriter {
 			result.projectPlannedEnd(),
 			result.projectExpectedEnd(),
 			result.projectDelayDays(),
-			result.tasks().size()));
+			result.tasks().size(),
+			basis == null ? null : basis.total().setScale(30, java.math.RoundingMode.HALF_UP),
+			basis == null ? null : objectMapper.writeValueAsString(basis)));
 		final Long snapshotId = snapshot.getId();
 
 		taskResultRepository.saveAll(result.tasks().stream()
