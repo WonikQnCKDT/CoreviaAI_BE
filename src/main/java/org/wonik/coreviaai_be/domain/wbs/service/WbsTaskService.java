@@ -30,11 +30,11 @@ import org.wonik.coreviaai_be.domain.wbs.repository.MilestoneTaskRepository;
 import org.wonik.coreviaai_be.domain.wbs.repository.WbsDependencyRepository;
 import org.wonik.coreviaai_be.domain.wbs.repository.WbsTaskRepository;
 import org.wonik.coreviaai_be.domain.worklog.repository.WorklogTaskRepository;
-import org.wonik.coreviaai_be.domain.wbs.dto.response.WbsTaskChangeResponse;
 import org.wonik.coreviaai_be.domain.wbs.service.command.CreateWbsTaskCommand;
 import org.wonik.coreviaai_be.domain.wbs.service.command.MoveWbsTaskCommand;
 import org.wonik.coreviaai_be.domain.wbs.service.command.UpdateWbsTaskCommand;
 import org.wonik.coreviaai_be.domain.wbs.service.result.WbsTaskChange;
+import org.wonik.coreviaai_be.domain.wbs.service.result.WbsTaskItem;
 import org.wonik.coreviaai_be.domain.wbs.service.result.WbsTreeNode;
 import org.wonik.global.audit.AuditAction;
 import org.wonik.global.audit.AuditActor;
@@ -106,24 +106,24 @@ public class WbsTaskService {
 	 * 같은 requestId 재전송에는 최초 등록 응답을 돌려주고 업무를 다시 만들지 않는다. 같은 requestId에 다른 입력이면 409.
 	 */
 	@Transactional
-	public WbsTaskChangeResponse createIdempotent(final AuditActor actor, final Long projectId, final UUID requestId,
+	public WbsTaskChange createIdempotent(final AuditActor actor, final Long projectId, final UUID requestId,
 		final CreateWbsTaskCommand command) {
 		return createIdempotent(actor, projectId, requestId, command, false);
 	}
 
 	/** 프로젝트 캘린더에 등록하는 업무(재전송 안전). WBS 비활성 프로젝트에서는 단계 없이 생성한다. */
 	@Transactional
-	public WbsTaskChangeResponse createFromCalendarIdempotent(final AuditActor actor, final Long projectId,
+	public WbsTaskChange createFromCalendarIdempotent(final AuditActor actor, final Long projectId,
 		final UUID requestId, final CreateWbsTaskCommand command) {
 		return createIdempotent(actor, projectId, requestId, command, true);
 	}
 
-	private WbsTaskChangeResponse createIdempotent(final AuditActor actor, final Long projectId, final UUID requestId,
+	private WbsTaskChange createIdempotent(final AuditActor actor, final Long projectId, final UUID requestId,
 		final CreateWbsTaskCommand command, final boolean fromCalendar) {
 		final String hash = requestHash(projectId, command, fromCalendar);
 		return idempotentRequests.execute(actor.userId(), fromCalendar ? PROJECT_CALENDAR_TASK_CREATE : WBS_TASK_CREATE,
-			requestId, hash, WbsTaskChangeResponse.class,
-			() -> WbsTaskChangeResponse.from(create(actor, projectId, command, fromCalendar)));
+			requestId, hash, WbsTaskChange.class,
+			() -> create(actor, projectId, command, fromCalendar));
 	}
 
 	private static String requestHash(final Long projectId, final CreateWbsTaskCommand command,
@@ -450,6 +450,6 @@ public class WbsTaskService {
 
 	private WbsTaskChange changed(final Long taskId, final Long projectId) {
 		taskRepository.flush();
-		return new WbsTaskChange(taskId, treeReader.read(projectId));
+		return new WbsTaskChange(taskId, treeReader.read(projectId).stream().map(WbsTaskItem::from).toList());
 	}
 }

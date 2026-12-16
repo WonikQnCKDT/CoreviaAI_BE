@@ -20,20 +20,36 @@ public record DeliverableDetailResponse(
 	DeliverableApprovalResponse latestRequest
 ) {
 	public static DeliverableDetailResponse from(final DeliverableDetail detail) {
-		final var deliverable = detail.deliverable();
-		final DeliverableApprovalResponse latest = detail.latestRequest() == null
+		final DeliverableDetail.Approval request = detail.latestRequest();
+		final DeliverableApprovalResponse latest = request == null
 			? null
-			: DeliverableApprovalResponse.from(detail.latestRequest(), detail.histories());
+			: new DeliverableApprovalResponse(
+				request.id(),
+				request.deliverableId(),
+				request.deliverableVersionId(),
+				request.projectId(),
+				request.requesterUserId(),
+				request.approverActor(),
+				request.status(),
+				request.resolvedAt(),
+				request.createdAt(),
+				request.histories().stream()
+					.map(h -> new DeliverableApprovalHistoryResponse(h.id(), h.action(), h.comment(), h.actorUserId(),
+						h.occurredAt()))
+					.toList());
 		return new DeliverableDetailResponse(
-			deliverable.getId(),
-			deliverable.getProjectId(),
-			deliverable.getPhaseId(),
-			deliverable.getTitle(),
-			deliverable.getDescription(),
-			deliverable.getCreatedBy(),
-			deliverable.getCreatedAt(),
-			deliverable.getUpdatedAt(),
-			detail.versions().stream().map(DeliverableVersionResponse::from).toList(),
+			detail.id(),
+			detail.projectId(),
+			detail.phaseId(),
+			detail.title(),
+			detail.description(),
+			detail.createdBy(),
+			detail.createdAt(),
+			detail.updatedAt(),
+			detail.versions().stream()
+				.map(v -> new DeliverableVersionResponse(v.id(), v.versionNo(), v.comment(), v.fileId(), v.createdBy(),
+					v.createdAt()))
+				.toList(),
 			latest == null ? null : latest.status(),
 			latest
 		);

@@ -102,6 +102,32 @@ class DeliverableApiIntegrationTest extends ProjectApiTestSupport {
 	}
 
 	@Test
+	@DisplayName("같은 requestId 버전 추가 재전송은 최초 응답을 돌려주고 버전을 다시 만들지 않으며, 다른 입력은 409")
+	void retryWithSameRequestIdReplaysVersionWithoutDuplicatingIt() throws Exception {
+		final Cookie pm = loginAs(creator);
+		final long projectId = createProject(validCreateBody("DLV-REPLAY"));
+		final long phaseId = phasesOf(pm, projectId).get(0).get("id").asLong();
+		final long deliverableId = created(postJson(url(projectId), pm, body(
+			"title", TITLE,
+			"description", DESCRIPTION,
+			"phaseId", phaseId,
+			"requestApproval", false))).get("id").asLong();
+		final String requestId = UUID.randomUUID().toString();
+		final String versionUrl = url(projectId) + "/" + deliverableId + "/versions";
+
+		final JsonNode first = created(postJson(versionUrl, pm,
+			body("requestId", requestId, "comment", "재전송 버전", "requestApproval", false)));
+		final JsonNode replay = created(postJson(versionUrl, pm,
+			body("requestId", requestId, "comment", "재전송 버전", "requestApproval", false)));
+		assertThat(replay).isEqualTo(first);
+		final JsonNode detail = readResponse(getAs(pm, url(projectId) + "/{deliverableId}", deliverableId));
+		assertThat(detail.get("versions").size()).isEqualTo(2);
+
+		expectError(postJson(versionUrl, pm,
+			body("requestId", requestId, "comment", "다른 버전", "requestApproval", false)), ErrorCode.REQUEST_ID_CONFLICT);
+	}
+
+	@Test
 	@DisplayName("승인 액터를 가진 요청자는 자신의 요청을 판정할 수 없고, 다른 보유자는 판정한다")
 	void holderCannotApproveOwnRequest() throws Exception {
 		final User reviewer = saveUser("owner02", USER_PASSWORD, SystemRole.USER, salesTeam.getId());

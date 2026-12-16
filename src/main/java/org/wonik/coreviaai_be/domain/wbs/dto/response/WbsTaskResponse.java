@@ -4,8 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
-import org.wonik.coreviaai_be.domain.wbs.entity.WbsTask;
-import org.wonik.coreviaai_be.domain.wbs.service.result.WbsTreeNode;
+import org.wonik.coreviaai_be.domain.wbs.service.result.WbsTaskItem;
 
 /**
  * WBS 트리의 항목 하나. 작업이면 subtasks에 하위작업이(표시 순서대로), 하위작업이면 빈 배열이 온다.
@@ -40,19 +39,19 @@ public record WbsTaskResponse(
 	List<WbsTaskResponse> subtasks
 ) {
 
-	public static WbsTaskResponse from(final WbsTreeNode node) {
-		final WbsTask task = node.task();
-		final List<AssigneeResponse> assignees = task.getAssigneeUserIds().stream().sorted()
-			.map(id -> new AssigneeResponse(id, node.assigneeNames().get(id))).toList();
+	public static WbsTaskResponse from(final WbsTaskItem item) {
+		final List<AssigneeResponse> assignees = item.assignees().stream()
+			.map(a -> new AssigneeResponse(a.id(), a.name())).toList();
 		final AssigneeResponse assignee = assignees.isEmpty() ? null : assignees.get(0);
-		return new WbsTaskResponse(task.getId(), task.getPhaseId(), task.getParentTaskId(), task.getSortOrder(), task.getName(),
-			task.getDescription(), assignee, assignees, task.getStartDate(), task.getEndDate(), node.scheduleDerived(),
-			task.getEstimatedEffort(), task.getTaskType().name(), task.getPriority().name(), task.getProgress(), task.getStatus().name(), task.getSource().name(),
-			task.getVersion(), node.predecessorTaskIds(), listOf(node.subtasks()));
+		return new WbsTaskResponse(item.id(), item.phaseId(), item.parentTaskId(), item.sortOrder(), item.name(),
+			item.description(), assignee, assignees, item.startDate(), item.endDate(), item.scheduleDerived(),
+			item.estimatedEffort(), item.taskType().name(), item.priority().name(), item.progress(),
+			item.status().name(), item.source().name(), item.version(), item.predecessorTaskIds(),
+			listOf(item.subtasks()));
 	}
 
-	public static List<WbsTaskResponse> listOf(final List<WbsTreeNode> nodes) {
-		return nodes.stream().map(WbsTaskResponse::from).toList();
+	public static List<WbsTaskResponse> listOf(final List<WbsTaskItem> items) {
+		return items.stream().map(WbsTaskResponse::from).toList();
 	}
 
 	/** 담당자 ID·이름. 사용자를 찾지 못하면 name이 null이다. */
