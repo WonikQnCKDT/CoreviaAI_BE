@@ -1,5 +1,6 @@
 package org.wonik.aiserver.domain.wbs.service;
 
+import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.stereotype.Service;
 import org.wonik.aiserver.domain.wbs.api.AiWbsDraftResult;
 import org.wonik.aiserver.domain.wbs.api.AiWbsGenerateRequest;
@@ -8,7 +9,7 @@ import org.wonik.aiserver.domain.wbs.policy.WbsDraftResponseParser;
 import org.wonik.aiserver.domain.wbs.policy.WbsDraftResultNormalizer;
 import org.wonik.aiserver.domain.wbs.policy.WbsDraftResultValidator;
 import org.wonik.aiserver.llm.AiFeature;
-import org.wonik.aiserver.llm.LlmClient;
+import org.wonik.aiserver.llm.AiPrompt;
 
 /**
  * LLM으로 WBS 초안을 만든다. 질문 만들기 → LLM 호출 → 답 읽기 → 공수 맞추기 → 결과 검사 순서로 진행한다.
@@ -19,19 +20,19 @@ import org.wonik.aiserver.llm.LlmClient;
 public class LlmWbsDraftGenerator implements WbsDraftGenerator {
 
 	private final WbsPromptBuilder promptBuilder;
-	private final LlmClient llmClient;
+	private final ChatModel chatModel;
 	private final WbsDraftResponseParser responseParser;
 	private final WbsDraftResultNormalizer resultNormalizer;
 	private final WbsDraftResultValidator resultValidator;
 
 	public LlmWbsDraftGenerator(
 		final WbsPromptBuilder promptBuilder,
-		final LlmClient llmClient,
+		final ChatModel chatModel,
 		final WbsDraftResponseParser responseParser,
 		final WbsDraftResultNormalizer resultNormalizer,
 		final WbsDraftResultValidator resultValidator) {
 		this.promptBuilder = promptBuilder;
-		this.llmClient = llmClient;
+		this.chatModel = chatModel;
 		this.responseParser = responseParser;
 		this.resultNormalizer = resultNormalizer;
 		this.resultValidator = resultValidator;
@@ -42,7 +43,7 @@ public class LlmWbsDraftGenerator implements WbsDraftGenerator {
 		String systemPrompt = promptBuilder.systemPrompt();
 		String userPrompt = promptBuilder.userPrompt(request);
 
-		String answer = llmClient.chat(AiFeature.WBS_DRAFT, systemPrompt, userPrompt);
+		String answer = AiPrompt.text(chatModel.call(AiPrompt.of(AiFeature.WBS_DRAFT, systemPrompt, userPrompt)));
 
 		AiWbsDraftResult parsed = responseParser.parse(request.projectId(), answer);
 		AiWbsDraftResult normalized = resultNormalizer.normalize(parsed);

@@ -8,7 +8,9 @@ import java.util.Queue;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.wonik.aiserver.llm.LlmClient;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.prompt.Prompt;
+import org.wonik.aiserver.llm.ChatModels;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
 
@@ -52,7 +54,7 @@ class TaskElaborationGeneratorTest {
 		return new TaskElaborationSource("제목", "설명", null, java.util.List.of());
 	}
 
-	private static final class ScriptedClient implements LlmClient {
+	private static final class ScriptedClient implements org.springframework.ai.chat.model.ChatModel {
 		private final Queue<String> answers = new ArrayDeque<>();
 		private int calls;
 
@@ -62,9 +64,9 @@ class TaskElaborationGeneratorTest {
 		}
 
 		@Override
-		public String chat(final String systemPrompt, final String userPrompt) {
+		public ChatResponse call(final Prompt prompt) {
 			calls++;
-			return answers.remove();
+			return ChatModels.reply(answers.remove());
 		}
 	}
 }

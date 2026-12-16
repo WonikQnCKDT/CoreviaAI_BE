@@ -39,7 +39,8 @@ class AiGovernancePropertiesTest {
 		for (final AiFeature feature : AiFeature.values()) {
 			final boolean fixedInternal = feature == AiFeature.WORKLOG_SUMMARY || feature == AiFeature.KB_ANSWER
 				|| feature == AiFeature.NOTE_SUMMARY || feature == AiFeature.WEEKLY_REPORT
-				|| feature == AiFeature.TASK_ELABORATION;
+				|| feature == AiFeature.TASK_ELABORATION || feature == AiFeature.CHAT_CONTEXT_SUMMARY
+				|| feature == AiFeature.CHAT_ASSISTANT;
 			final AiModelScope expected = fixedInternal
 				? AiModelScope.INTERNAL
 				: AiModelScope.EXTERNAL;
