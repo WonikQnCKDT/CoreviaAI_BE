@@ -4,10 +4,14 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.time.Instant;
 
+import java.util.Set;
+
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.wonik.coreviaai_be.domain.project.dto.request.CreateFileFolderRequest;
+import org.wonik.coreviaai_be.domain.project.entity.FileFavorite;
 import org.wonik.coreviaai_be.domain.project.entity.FileFolder;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectFile;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
@@ -15,6 +19,7 @@ import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectActionGate;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectFeatureAssignmentRepository;
+import org.wonik.coreviaai_be.domain.project.repository.FileFavoriteRepository;
 import org.wonik.coreviaai_be.domain.project.repository.FileFolderRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectFileRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberRepository;
@@ -26,7 +31,8 @@ import org.wonik.global.audit.AuditTargetType;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
 import org.wonik.global.common.pagination.CursorPage;
-import org.wonik.global.common.pagination.CursorPageRequest;
+import org.wonik.global.storage.FileListQuery;
+import org.wonik.global.storage.FileListSpecification;
 import org.wonik.global.storage.FileNameRules;
 import org.wonik.global.storage.FileStorage;
 import org.wonik.global.storage.FileStorageProperties;
@@ -36,6 +42,7 @@ import org.wonik.global.idempotency.IdempotentRequestExecutor;
 import org.wonik.global.idempotency.RequestFingerprint;
 import org.wonik.coreviaai_be.domain.project.service.result.ProjectFileResult;
 import org.wonik.coreviaai_be.domain.project.service.result.FileFolderResult;
+import org.wonik.coreviaai_be.domain.project.service.result.ProjectFileItem;
 import java.util.UUID;
 import java.util.HexFormat;
 import java.security.MessageDigest;
@@ -65,6 +72,7 @@ public class ProjectFileService {
 	private final ProjectFeatureAssignmentRepository featureRepository;
 	private final ProjectFileRepository fileRepository;
 	private final FileFolderRepository folderRepository;
+	private final FileFavoriteRepository favoriteRepository;
 	private final FileStorage fileStorage;
 	private final FileStorageProperties properties;
 	private final AuditLogger auditLogger;
@@ -152,14 +160,24 @@ public class ProjectFileService {
 		return ProjectFileResult.from(saved);
 	}
 
+	/**
+	 * 검색·정렬·종류·즐겨찾기 조건 목록(SCRUM-207). 커서는 프로젝트와 조건에 묶여, 다른 조건의 커서는 400이다.
+	 * 쪽 조회 1회 + 즐겨찾기 표시 조회 1회로 끝낸다(count 쿼리 없음).
+	 */
 	@Transactional(readOnly = true)
-	public CursorPage<ProjectFileResult> findPage(final Long viewerId, final Long projectId, final CursorPageRequest page) {
+	public CursorPage<ProjectFileItem> findPage(final Long viewerId, final Long projectId, final FileListQuery query,
+		final String cursor, final int size) {
 		requireAccess(viewerId, projectId);
-		return CursorPage.of(
-			fileRepository.findPageByProjectId(projectId, page.cursorId(), page.fetchPageable()),
-			page.size(),
-			ProjectFile::getId
-		).map(ProjectFileResult::from);
+		final String scope = "project:" + projectId;
+		final Long cursorId = query.decodeCursor(scope, cursor);
+		final Specification<ProjectFile> spec = ProjectFileRepository.inProject(projectId)
+			.and(FileListSpecification.of(query, FileFavorite.class, viewerId, cursorId));
+		final CursorPage<ProjectFile> page = query.toPage(scope,
+			fileRepository.findBy(spec, fluent -> fluent.sortBy(query.sort()).limit(size + 1).all()),
+			size, ProjectFile::getId);
+		final Set<Long> favoriteIds = page.items().isEmpty() ? Set.of()
+			: Set.copyOf(favoriteRepository.findFileIds(viewerId, page.items().stream().map(ProjectFile::getId).toList()));
+		return page.map(file -> new ProjectFileItem(ProjectFileResult.from(file), favoriteIds.contains(file.getId())));
 	}
 
 	@Transactional
@@ -209,7 +227,7 @@ public class ProjectFileService {
 	}
 
 	@Transactional
-	public ProjectFileResult move(final AuditActor actor, final Long projectId, final Long fileId, final Long folderId) {
+	public ProjectFileItem move(final AuditActor actor, final Long projectId, final Long fileId, final Long folderId) {
 		requireAccess(actor.userId(), projectId);
 		projectActionGate.require(actor.userId(), projectId, ProjectAction.FILE_UPLOAD);
 		final ProjectFile file = findFile(projectId, fileId);
@@ -219,7 +237,8 @@ public class ProjectFileService {
 		}
 		file.moveTo(folderId);
 		activityRecorder.record(projectId);
-		return ProjectFileResult.from(file);
+		return new ProjectFileItem(ProjectFileResult.from(file),
+			favoriteRepository.existsByUserIdAndFileId(actor.userId(), fileId));
 	}
 
 	private void requireAccess(final Long userId, final Long projectId) {

@@ -225,6 +225,7 @@ public enum ErrorCode {
 	PERSONAL_FILE_EMPTY(400, "빈 파일은 올릴 수 없습니다"),
 	PERSONAL_FILE_TOO_LARGE(413, "파일 크기가 허용 한도를 넘었습니다"),
 	PERSONAL_FILE_FOLDER_NOT_FOUND(404, "폴더를 찾을 수 없습니다"),
+	INVALID_FILE_LIST_QUERY(400, "파일 검색·정렬·종류·즐겨찾기 조건을 확인해 주세요"),
 	JSON_PARSING_FAILURE(500, "JSON 매핑에 실패했습니다"),
 	INTERNAL_SERVER_ERROR(500, "서버에서 오류가 발생했습니다");
 

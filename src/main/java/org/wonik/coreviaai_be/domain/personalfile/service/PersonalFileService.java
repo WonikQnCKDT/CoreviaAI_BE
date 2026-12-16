@@ -4,14 +4,18 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.time.Clock;
 import java.util.List;
+import java.util.Set;
 
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.wonik.coreviaai_be.domain.personalfile.dto.response.PersonalFileFolderResponse;
 import org.wonik.coreviaai_be.domain.personalfile.dto.response.PersonalFileResponse;
 import org.wonik.coreviaai_be.domain.personalfile.entity.UserFile;
+import org.wonik.coreviaai_be.domain.personalfile.entity.UserFileFavorite;
 import org.wonik.coreviaai_be.domain.personalfile.entity.UserFileFolder;
+import org.wonik.coreviaai_be.domain.personalfile.repository.UserFileFavoriteRepository;
 import org.wonik.coreviaai_be.domain.personalfile.repository.UserFileFolderRepository;
 import org.wonik.coreviaai_be.domain.personalfile.repository.UserFileRepository;
 import org.wonik.global.audit.AuditAction;
@@ -22,7 +26,8 @@ import org.wonik.global.audit.AuditTargetType;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
 import org.wonik.global.common.pagination.CursorPage;
-import org.wonik.global.common.pagination.CursorPageRequest;
+import org.wonik.global.storage.FileListQuery;
+import org.wonik.global.storage.FileListSpecification;
 import org.wonik.global.storage.FileNameRules;
 import org.wonik.global.storage.FileStorage;
 import org.wonik.global.storage.FileStorageProperties;
@@ -44,6 +49,7 @@ public class PersonalFileService {
 
 	private final UserFileRepository fileRepository;
 	private final UserFileFolderRepository folderRepository;
+	private final UserFileFavoriteRepository favoriteRepository;
 	private final FileStorage fileStorage;
 	private final FileStorageProperties properties;
 	private final AuditLogger auditLogger;
@@ -84,16 +90,26 @@ public class PersonalFileService {
 		}
 		auditLogger.record(actor, AuditAction.FILE_UPLOADED, AuditTargetType.PERSONAL_FILE, saved.getId(),
 			AuditChanges.create().value("sizeBytes", saved.getSizeBytes()));
-		return PersonalFileResponse.from(saved);
+		return PersonalFileResponse.from(saved, false);
 	}
 
+	/**
+	 * 검색·정렬·종류·즐겨찾기 조건 목록(SCRUM-207, 프로젝트 파일 목록과 같은 규칙). 커서는 소유자와 조건에 묶인다.
+	 * 쪽 조회 1회 + 즐겨찾기 표시 조회 1회로 끝낸다(count 쿼리 없음).
+	 */
 	@Transactional(readOnly = true)
-	public CursorPage<PersonalFileResponse> findPage(final Long ownerId, final CursorPageRequest page) {
-		return CursorPage.of(
-			fileRepository.findPageByOwnerUserId(ownerId, page.cursorId(), page.fetchPageable()),
-			page.size(),
-			UserFile::getId
-		).map(PersonalFileResponse::from);
+	public CursorPage<PersonalFileResponse> findPage(final Long ownerId, final FileListQuery query, final String cursor,
+		final int size) {
+		final String scope = "owner:" + ownerId;
+		final Long cursorId = query.decodeCursor(scope, cursor);
+		final Specification<UserFile> spec = UserFileRepository.ownedBy(ownerId)
+			.and(FileListSpecification.of(query, UserFileFavorite.class, ownerId, cursorId));
+		final CursorPage<UserFile> page = query.toPage(scope,
+			fileRepository.findBy(spec, fluent -> fluent.sortBy(query.sort()).limit(size + 1).all()),
+			size, UserFile::getId);
+		final Set<Long> favoriteIds = page.items().isEmpty() ? Set.of()
+			: Set.copyOf(favoriteRepository.findFileIds(ownerId, page.items().stream().map(UserFile::getId).toList()));
+		return page.map(file -> PersonalFileResponse.from(file, favoriteIds.contains(file.getId())));
 	}
 
 	@Transactional
@@ -137,7 +153,7 @@ public class PersonalFileService {
 			requireOwnFolder(folderId, ownerId);
 		}
 		file.moveTo(folderId);
-		return PersonalFileResponse.from(file);
+		return PersonalFileResponse.from(file, favoriteRepository.existsByUserIdAndFileId(ownerId, fileId));
 	}
 
 	private UserFile findOwnFile(final Long fileId, final Long ownerId) {

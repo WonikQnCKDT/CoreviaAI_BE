@@ -23,10 +23,12 @@ import org.wonik.coreviaai_be.domain.project.dto.request.MoveProjectFileRequest;
 import org.wonik.coreviaai_be.domain.project.dto.response.FileFolderResponse;
 import org.wonik.coreviaai_be.domain.project.dto.response.ProjectFileResponse;
 import org.wonik.coreviaai_be.domain.project.service.ProjectFileService;
+import org.wonik.coreviaai_be.domain.project.service.result.ProjectFileItem;
 import org.wonik.global.audit.AuditActor;
 import org.wonik.global.common.pagination.CursorPage;
 import org.wonik.global.common.pagination.CursorPageRequest;
 import org.wonik.global.common.response.ApiResponse;
+import org.wonik.global.storage.FileListQuery;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -55,16 +57,22 @@ public class ProjectFileController {
 		return ApiResponse.success(ProjectFileResponse.from(fileService.uploadIdempotent(actor, requestId, projectId, file)));
 	}
 
+	/** 검색 q·정렬 sort(latest|oldest)·종류 type·즐겨찾기 favorite(true|false) 조건 목록(SCRUM-207). 조건은 AND다. */
 	@GetMapping
 	public ApiResponse<CursorPage<ProjectFileResponse>> findPage(
 		final AuditActor actor,
 		@PathVariable @Positive final Long projectId,
 		@RequestParam(required = false) final String cursor,
 		@RequestParam(defaultValue = "" + CursorPageRequest.DEFAULT_SIZE)
-		@Min(1) @Max(CursorPageRequest.MAX_SIZE) final int size
+		@Min(1) @Max(CursorPageRequest.MAX_SIZE) final int size,
+		@RequestParam(required = false) final String q,
+		@RequestParam(required = false) final String sort,
+		@RequestParam(required = false) final String type,
+		@RequestParam(required = false) final String favorite
 	) {
-		return ApiResponse.success(fileService.findPage(actor.userId(), projectId, CursorPageRequest.of(cursor, size))
-			.map(file -> ProjectFileResponse.from(file)));
+		final FileListQuery query = FileListQuery.of(q, sort, type, favorite);
+		return ApiResponse.success(fileService.findPage(actor.userId(), projectId, query, cursor, size)
+			.map(item -> ProjectFileResponse.from(item.file(), item.favorite())));
 	}
 
 	@GetMapping("/{fileId}/download")
@@ -109,7 +117,8 @@ public class ProjectFileController {
 		@PathVariable @Positive final Long fileId,
 		@RequestBody final MoveProjectFileRequest request
 	) {
-		return ApiResponse.success(ProjectFileResponse.from(fileService.move(actor, projectId, fileId, request.folderId())));
+		final ProjectFileItem moved = fileService.move(actor, projectId, fileId, request.folderId());
+		return ApiResponse.success(ProjectFileResponse.from(moved.file(), moved.favorite()));
 	}
 
 	@DeleteMapping("/{fileId}")

@@ -212,6 +212,68 @@ class PersonalFileApiIntegrationTest extends ProjectApiTestSupport {
 	}
 
 	@Test
+	@DisplayName("목록 검색·종류·즐겨찾기·정렬 조건을 함께 걸어도 결과와 커서가 맞고, 본인 즐겨찾기만 보이며 남의 파일은 섞이지 않는다")
+	void listsWithCombinedConditions() throws Exception {
+		final Cookie dev = loginAs(developer);
+		final long pdf = createdId(dev, "Plan_A.pdf");
+		final long xlsx = createdId(dev, "plan_b.XLSX");
+		final long zip = createdId(dev, "백업.tar.gz");
+		final long noExt = createdId(dev, "plan.");
+		final long othersPdf = createdId(loginAs(outsider), "Plan_C.pdf");
+		jdbcTemplate.update("insert into user_file_favorites (user_id, file_id, created_at) values (?, ?, current_timestamp)",
+			developer.getId(), xlsx);
+		jdbcTemplate.update("insert into user_file_favorites (user_id, file_id, created_at) values (?, ?, current_timestamp)",
+			outsider.getId(), othersPdf);
+
+		assertThat(ids(list(dev, "q", "PLAN"))).containsExactly(noExt, xlsx, pdf);
+		assertThat(ids(list(dev, "q", "_a"))).containsExactly(pdf);
+		assertThat(ids(list(dev, "type", "pdf"))).containsExactly(pdf);
+		assertThat(ids(list(dev, "type", "archive"))).containsExactly(zip);
+		assertThat(ids(list(dev, "type", "other"))).containsExactly(noExt);
+		final JsonNode favorites = list(dev, "favorite", "true");
+		assertThat(ids(favorites)).containsExactly(xlsx);
+		assertThat(favorites.get("items").get(0).get("favorite").asBoolean()).isTrue();
+		assertThat(list(dev).get("items").get(0).get("favorite").asBoolean()).isFalse();
+
+		final JsonNode first = list(dev, "q", "plan", "sort", "oldest", "size", "2");
+		assertThat(ids(first)).containsExactly(pdf, xlsx);
+		final JsonNode second = list(dev, "q", "plan", "sort", "oldest", "size", "2",
+			"cursor", first.get("nextCursor").asString());
+		assertThat(ids(second)).containsExactly(noExt);
+		assertThat(second.get("hasNext").asBoolean()).isFalse();
+		expectError(listAs(dev, "q", "plan", "size", "2", "cursor", first.get("nextCursor").asString()),
+			ErrorCode.INVALID_CURSOR);
+		// 다른 사람의 커서는 범위(소유자)가 달라 쓸 수 없다
+		expectError(listAs(loginAs(outsider), "q", "plan", "sort", "oldest", "size", "2",
+			"cursor", first.get("nextCursor").asString()), ErrorCode.INVALID_CURSOR);
+
+		expectError(listAs(dev, "sort", "OLDEST"), ErrorCode.INVALID_FILE_LIST_QUERY);
+		expectError(listAs(dev, "type", "image2"), ErrorCode.INVALID_FILE_LIST_QUERY);
+		expectError(listAs(dev, "favorite", "1"), ErrorCode.INVALID_FILE_LIST_QUERY);
+		expectError(listAs(dev, "q", "a".repeat(101)), ErrorCode.INVALID_FILE_LIST_QUERY);
+
+		// 지운 파일은 즐겨찾기 목록에서도 빠진다
+		deleteAs(dev, FILES + "/{id}", xlsx).andExpect(status().isOk());
+		assertThat(ids(list(dev, "favorite", "true"))).isEmpty();
+	}
+
+	private long createdId(final Cookie cookie, final String name) throws Exception {
+		return created(upload(cookie, name, "application/octet-stream", CONTENT, null)).get("id").asLong();
+	}
+
+	private ResultActions listAs(final Cookie cookie, final String... params) throws Exception {
+		final var request = get(FILES).cookie(cookie);
+		for (int i = 0; i < params.length; i += 2) {
+			request.param(params[i], params[i + 1]);
+		}
+		return mockMvc.perform(request);
+	}
+
+	private JsonNode list(final Cookie cookie, final String... params) throws Exception {
+		return readResponse(listAs(cookie, params));
+	}
+
+	@Test
 	@DisplayName("폴더를 만들고 파일을 넣고 빼며, 폴더 목록은 본인 것만 준다. 이름 규칙은 프로젝트 폴더와 같다")
 	void managesOwnFolders() throws Exception {
 		final Cookie dev = loginAs(developer);
