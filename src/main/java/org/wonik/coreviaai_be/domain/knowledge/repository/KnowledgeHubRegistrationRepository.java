@@ -30,7 +30,7 @@ public interface KnowledgeHubRegistrationRepository extends JpaRepository<Knowle
 	@Query("""
 		select new org.wonik.coreviaai_be.domain.knowledge.service.result.KnowledgeHubEntryView(
 			r.id, r.noteId, v.id, v.versionNo, v.title, v.content)
-		from KnowledgeHubRegistration r, org.wonik.coreviaai_be.domain.note.entity.NoteVersion v
+		from KnowledgeHubRegistration r, org.wonik.coreviaai_be.domain.feature.note.entity.NoteVersion v
 		where r.status = org.wonik.coreviaai_be.domain.knowledge.entity.type.KnowledgeRegistrationStatus.APPROVED
 		  and v.id = r.approvedVersionId
 		  and (:cursorId is null or r.id < :cursorId)

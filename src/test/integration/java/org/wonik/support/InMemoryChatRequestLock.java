@@ -8,7 +8,7 @@ import java.util.Map;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
-import org.wonik.coreviaai_be.domain.assistant.lock.ChatRequestLock;
+import org.wonik.coreviaai_be.domain.ai.assistant.lock.ChatRequestLock;
 
 import lombok.RequiredArgsConstructor;
 

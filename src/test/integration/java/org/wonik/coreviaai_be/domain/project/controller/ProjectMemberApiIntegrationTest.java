@@ -24,10 +24,10 @@ import org.wonik.global.audit.AuditTargetType;
 import org.wonik.global.common.exception.ErrorCode;
 import org.wonik.global.common.type.SystemRole;
 import org.wonik.global.user.entity.User;
-import org.wonik.coreviaai_be.domain.wbs.entity.TaskDetails;
-import org.wonik.coreviaai_be.domain.wbs.entity.WbsTask;
-import org.wonik.coreviaai_be.domain.wbs.entity.type.WbsItemSource;
-import org.wonik.coreviaai_be.domain.wbs.repository.WbsTaskRepository;
+import org.wonik.coreviaai_be.domain.feature.wbs.entity.TaskDetails;
+import org.wonik.coreviaai_be.domain.feature.wbs.entity.WbsTask;
+import org.wonik.coreviaai_be.domain.feature.wbs.entity.type.WbsItemSource;
+import org.wonik.coreviaai_be.domain.feature.wbs.repository.WbsTaskRepository;
 
 import jakarta.servlet.http.Cookie;
 import tools.jackson.databind.JsonNode;

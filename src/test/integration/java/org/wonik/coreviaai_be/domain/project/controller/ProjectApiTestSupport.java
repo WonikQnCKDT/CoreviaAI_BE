@@ -5,7 +5,7 @@ import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.test.web.servlet.ResultActions;
-import org.wonik.coreviaai_be.domain.department.entity.Department;
+import org.wonik.coreviaai_be.domain.organization.department.entity.Department;
 import org.wonik.global.common.type.SystemRole;
 import org.wonik.global.user.entity.User;
 import org.wonik.support.ApiIntegrationTestSupport;
