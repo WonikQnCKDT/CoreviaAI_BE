@@ -11,6 +11,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.wonik.coreviaai_be.domain.account.controller.AccountRequestController;
 import org.wonik.coreviaai_be.domain.department.controller.DepartmentController;
 import org.wonik.coreviaai_be.domain.i18n.controller.LabelController;
+import org.wonik.coreviaai_be.domain.project.controller.FileMenuProjectController;
 import org.wonik.coreviaai_be.domain.user.controller.UserSearchController;
 import org.wonik.global.common.type.SystemRole;
 import org.wonik.global.security.AllowedRequest;
@@ -53,6 +54,9 @@ public class CoreviaSecurityConfig {
 			// 시스템 관리자는 프로젝트 데이터에 접근할 수 없다(요구사항 명세서 3.1). PM 재지정 예외는 FR-PRJ-04에서 다룬다.
 			.requestMatchers("/api/projects/**").hasAnyRole(SystemRole.USER.name(), SystemRole.EXECUTIVE.name())
 			// 초대할 사용자·주관 부서를 고르는 조회도 프로젝트 API와 같은 대상만 쓴다(시스템 관리자 차단).
+			// 파일 메뉴의 내 프로젝트 목록도 프로젝트 데이터라 시스템 관리자를 막는다(SCRUM-206). 개인 파일(/api/me/files/**)은 로그인 사용자 전원이 쓴다.
+			.requestMatchers(HttpMethod.GET, FileMenuProjectController.PATH)
+			.hasAnyRole(SystemRole.USER.name(), SystemRole.EXECUTIVE.name())
 			.requestMatchers(HttpMethod.GET, UserSearchController.PATH, DepartmentController.PATH)
 			.hasAnyRole(SystemRole.USER.name(), SystemRole.EXECUTIVE.name())
 			.anyRequest().authenticated()
