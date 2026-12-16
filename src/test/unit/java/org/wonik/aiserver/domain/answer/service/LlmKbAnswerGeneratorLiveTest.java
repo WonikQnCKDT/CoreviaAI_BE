@@ -17,8 +17,8 @@ import org.wonik.aiserver.domain.answer.api.AiKbDocument;
 import org.wonik.aiserver.domain.answer.policy.KbAnswerResponseParser;
 import org.wonik.aiserver.llm.AiGovernanceProperties;
 import org.wonik.aiserver.llm.AiLlmProperties;
-import org.wonik.aiserver.llm.LlmClient;
-import org.wonik.aiserver.llm.WixAiLlmClient;
+import org.springframework.ai.chat.model.ChatModel;
+import org.wonik.aiserver.llm.GovernedChatModel;
 import org.wonik.global.common.exception.CustomException;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -100,7 +100,7 @@ class LlmKbAnswerGeneratorLiveTest {
 		return result;
 	}
 
-	private LlmClient realClient() {
+	private ChatModel realClient() {
 		final String baseUrl = System.getenv("AI_LLM_BASE_URL");
 		final String model = System.getenv("AI_LLM_MODEL");
 		final String apiKey = System.getenv("AI_LLM_API_KEY");
@@ -109,6 +109,6 @@ class LlmKbAnswerGeneratorLiveTest {
 
 		final AiLlmProperties properties = new AiLlmProperties(baseUrl, model, apiKey, Duration.ofSeconds(5),
 			Duration.ofSeconds(120), Duration.ofSeconds(180), 2, Duration.ofMillis(500), Duration.ofSeconds(4));
-		return new WixAiLlmClient(properties, AiGovernanceProperties.internalOnly(), clock);
+		return GovernedChatModel.connected(properties, AiGovernanceProperties.internalOnly(), clock);
 	}
 }

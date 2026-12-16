@@ -3,9 +3,6 @@ package org.wonik.coreviaai_be.domain.assistant.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.contains;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -21,7 +18,10 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.wonik.aiserver.llm.AiFeature;
-import org.wonik.aiserver.llm.LlmClient;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.prompt.Prompt;
+import org.wonik.aiserver.llm.AiPrompt;
+import org.wonik.aiserver.llm.ChatModels;
 import org.wonik.coreviaai_be.domain.assistant.policy.AssistantRouter;
 import org.wonik.coreviaai_be.domain.assistant.service.result.AssistantResult;
 import org.wonik.coreviaai_be.domain.assistant.service.AssistantQaService;
@@ -43,11 +43,11 @@ class AssistantServiceTest {
 
 	private final AssistantRouter router = new AssistantRouter();
 	private final NoteService noteService = mock(NoteService.class);
-	private final LlmClient llmClient = mock(LlmClient.class);
+	private final ChatModel chatModel = mock(ChatModel.class);
 	private final AssistantQaService kbQaService = mock(AssistantQaService.class);
 	private final AuditLogger auditLogger = mock(AuditLogger.class);
 	private final TransactionTemplate transactionTemplate = mock(TransactionTemplate.class);
-	private final AssistantService service = new AssistantService(router, noteService, llmClient, kbQaService,
+	private final AssistantService service = new AssistantService(router, noteService, chatModel, kbQaService,
 		auditLogger, transactionTemplate);
 
 	@BeforeEach
@@ -62,7 +62,12 @@ class AssistantServiceTest {
 	void 요약_요청은_열람_가능한_현재_노트만_사내_모델로_요약한다() {
 		final Note note = noteWith("출장 경비 정산 절차를 적은 노트", "1. 영수증 제출 2. 결재");
 		when(noteService.getNote(12L, NOTE_ID)).thenReturn(new NoteView(note, false));
-		when(llmClient.chat(eq(AiFeature.NOTE_SUMMARY), anyString(), contains("영수증 제출"))).thenReturn("영수증을 내고 결재를 받는다.");
+		when(chatModel.call(any(Prompt.class))).thenAnswer(call -> {
+			final Prompt prompt = call.getArgument(0);
+			assertThat(AiPrompt.feature(prompt)).isEqualTo(AiFeature.NOTE_SUMMARY);
+			assertThat(AiPrompt.user(prompt).getText()).contains("영수증 제출");
+			return ChatModels.reply("영수증을 내고 결재를 받는다.");
+		});
 
 		final AssistantResult result = service.ask(ACTOR, "현재 노트 요약해줘", NOTE_ID);
 
@@ -81,7 +86,7 @@ class AssistantServiceTest {
 			.isInstanceOf(CustomException.class)
 			.extracting(ex -> ((CustomException) ex).getErrorCode())
 			.isEqualTo(ErrorCode.NOTE_NOT_FOUND);
-		verifyNoInteractions(llmClient, kbQaService);
+		verifyNoInteractions(chatModel, kbQaService);
 	}
 
 	@Test
@@ -91,7 +96,7 @@ class AssistantServiceTest {
 		final AssistantResult result = service.ask(ACTOR, "요약해줘", null);
 
 		verify(kbQaService).ask(ACTOR, "요약해줘");
-		verifyNoInteractions(noteService, llmClient);
+		verifyNoInteractions(noteService, chatModel);
 		assertThat(result.mode()).isEqualTo(AssistantResult.Mode.NO_EVIDENCE);
 	}
 
@@ -103,7 +108,7 @@ class AssistantServiceTest {
 
 		assertThat(result.mode()).isEqualTo(AssistantResult.Mode.KB_ANSWER);
 		assertThat(result.sources()).containsExactly(RELEASE);
-		verifyNoInteractions(noteService, llmClient);
+		verifyNoInteractions(noteService, chatModel);
 	}
 
 	@Test
@@ -124,13 +129,13 @@ class AssistantServiceTest {
 		final AssistantResult result = service.ask(ACTOR, "요약해줘", NOTE_ID);
 
 		assertThat(result.mode()).isEqualTo(AssistantResult.Mode.NO_EVIDENCE);
-		verifyNoInteractions(llmClient);
+		verifyNoInteractions(chatModel);
 	}
 
 	@Test
 	void AI가_빈_답을_주면_생성_실패로_처리한다() {
 		when(noteService.getNote(12L, NOTE_ID)).thenReturn(new NoteView(noteWith("제목", "본문"), false));
-		when(llmClient.chat(eq(AiFeature.NOTE_SUMMARY), anyString(), anyString())).thenReturn("  ");
+		when(chatModel.call(any(Prompt.class))).thenReturn(ChatModels.reply("  "));
 
 		assertThatThrownBy(() -> service.ask(ACTOR, "요약해줘", NOTE_ID))
 			.isInstanceOf(CustomException.class)
@@ -142,13 +147,14 @@ class AssistantServiceTest {
 	void 긴_노트는_최대_글자_수까지만_AI에_보낸다() {
 		final String longBody = "가".repeat(AssistantService.MAX_NOTE_CHARS + 500);
 		when(noteService.getNote(12L, NOTE_ID)).thenReturn(new NoteView(noteWith("제목", longBody), false));
-		when(llmClient.chat(eq(AiFeature.NOTE_SUMMARY), anyString(), anyString())).thenReturn("요약");
+		when(chatModel.call(any(Prompt.class))).thenReturn(ChatModels.reply("요약"));
 
 		service.ask(ACTOR, "요약해줘", NOTE_ID);
 
-		final ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
-		verify(llmClient).chat(eq(AiFeature.NOTE_SUMMARY), anyString(), prompt.capture());
-		assertThat(prompt.getValue()).doesNotContain("가".repeat(AssistantService.MAX_NOTE_CHARS + 1));
+		final ArgumentCaptor<Prompt> prompt = ArgumentCaptor.forClass(Prompt.class);
+		verify(chatModel).call(prompt.capture());
+		assertThat(AiPrompt.feature(prompt.getValue())).isEqualTo(AiFeature.NOTE_SUMMARY);
+		assertThat(AiPrompt.user(prompt.getValue()).getText()).doesNotContain("가".repeat(AssistantService.MAX_NOTE_CHARS + 1));
 	}
 
 	@Test

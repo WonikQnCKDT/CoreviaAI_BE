@@ -1,8 +1,9 @@
 package org.wonik.aiserver.domain.chat.service;
 
+import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.stereotype.Component;
 import org.wonik.aiserver.llm.AiFeature;
-import org.wonik.aiserver.llm.LlmClient;
+import org.wonik.aiserver.llm.AiPrompt;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
 
@@ -34,7 +35,7 @@ public class ChatContextCompressor {
             - 누적 요약 내용만 반환한다.
             """;
 
-    private final LlmClient llmClient;
+    private final ChatModel chatModel;
 
     public String compress(
             final String existingSummary,
@@ -59,11 +60,11 @@ public class ChatContextCompressor {
                         dialogue
                 );
 
-        final String summary = llmClient.chat(
+        final String summary = AiPrompt.text(chatModel.call(AiPrompt.of(
                 AiFeature.CHAT_CONTEXT_SUMMARY,
                 SYSTEM_PROMPT,
                 userPrompt
-        );
+        )));
 
         if (summary == null || summary.isBlank()) {
             throw new CustomException(

@@ -1,9 +1,10 @@
 package org.wonik.coreviaai_be.domain.assistant.service;
 
+import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.wonik.aiserver.llm.AiFeature;
-import org.wonik.aiserver.llm.LlmClient;
+import org.wonik.aiserver.llm.AiPrompt;
 import org.wonik.coreviaai_be.domain.assistant.policy.AssistantRouter;
 import org.wonik.coreviaai_be.domain.assistant.service.result.AssistantResult;
 import org.wonik.coreviaai_be.domain.assistant.service.AssistantQaService;
@@ -44,7 +45,7 @@ public class AssistantService {
 
 	private final AssistantRouter router;
 	private final NoteService noteService;
-	private final LlmClient llmClient;
+	private final ChatModel chatModel;
 	private final AssistantQaService kbQaService;
 	private final AuditLogger auditLogger;
 	private final TransactionTemplate transactionTemplate;
@@ -67,8 +68,8 @@ public class AssistantService {
 			recordAudit(actor, 0, "NO_CONTENT");
 			return AssistantResult.noSummaryContent();
 		}
-		final String answer = llmClient.chat(AiFeature.NOTE_SUMMARY, SUMMARY_SYSTEM_PROMPT,
-			userPrompt(note.getTitle(), truncate(body))).strip();
+		final String answer = AiPrompt.text(chatModel.call(AiPrompt.of(AiFeature.NOTE_SUMMARY, SUMMARY_SYSTEM_PROMPT,
+			userPrompt(note.getTitle(), truncate(body))))).strip();
 		if (answer.isEmpty()) {
 			recordAudit(actor, body.length(), ErrorCode.AI_GENERATION_FAILED.name());
 			throw new CustomException(ErrorCode.AI_GENERATION_FAILED);

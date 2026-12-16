@@ -12,6 +12,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.wonik.aiserver.domain.answer.api.AiKbAnswerRequest;
@@ -19,7 +20,7 @@ import org.wonik.aiserver.domain.answer.api.AiKbAnswerResult;
 import org.wonik.aiserver.domain.answer.api.KbAnswerGenerator;
 import org.wonik.aiserver.domain.answer.policy.KbAnswerResponseParser;
 import org.wonik.aiserver.llm.AiFeature;
-import org.wonik.aiserver.llm.LlmClient;
+import org.wonik.aiserver.llm.AiPrompt;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
 
@@ -42,7 +43,7 @@ public class LlmKbAnswerGenerator implements KbAnswerGenerator {
 	private static final int MAX_CONCURRENT_CALLS = 16;
 
 	private final KbPromptBuilder promptBuilder;
-	private final LlmClient llmClient;
+	private final ChatModel chatModel;
 	private final KbAnswerResponseParser responseParser;
 	private final Duration llmTimeLimit;
 	private final ExecutorService executor;
@@ -50,22 +51,22 @@ public class LlmKbAnswerGenerator implements KbAnswerGenerator {
 	@Autowired
 	public LlmKbAnswerGenerator(
 		final KbPromptBuilder promptBuilder,
-		final LlmClient llmClient,
+		final ChatModel chatModel,
 		final KbAnswerResponseParser responseParser) {
-		this(promptBuilder, llmClient, responseParser, LLM_TIME_LIMIT);
+		this(promptBuilder, chatModel, responseParser, LLM_TIME_LIMIT);
 	}
 
 	/** 테스트에서 짧은 제한 시간을 끼우기 위한 생성자 */
 	LlmKbAnswerGenerator(
 		final KbPromptBuilder promptBuilder,
-		final LlmClient llmClient,
+		final ChatModel chatModel,
 		final KbAnswerResponseParser responseParser,
 		final Duration llmTimeLimit) {
 		if (llmTimeLimit.isZero() || llmTimeLimit.isNegative()) {
 			throw new IllegalArgumentException("LLM 제한 시간은 0보다 커야 한다");
 		}
 		this.promptBuilder = promptBuilder;
-		this.llmClient = llmClient;
+		this.chatModel = chatModel;
 		this.responseParser = responseParser;
 		this.llmTimeLimit = llmTimeLimit;
 		this.executor = newExecutor();
@@ -85,7 +86,7 @@ public class LlmKbAnswerGenerator implements KbAnswerGenerator {
 	private String callWithTimeLimit(final String systemPrompt, final String userPrompt) {
 		final Future<String> call;
 		try {
-			call = executor.submit(() -> llmClient.chat(AiFeature.KB_ANSWER, systemPrompt, userPrompt));
+			call = executor.submit(() -> AiPrompt.text(chatModel.call(AiPrompt.of(AiFeature.KB_ANSWER, systemPrompt, userPrompt))));
 		} catch (final RejectedExecutionException e) {
 			throw new CustomException(ErrorCode.AI_NOT_READY, e);
 		}

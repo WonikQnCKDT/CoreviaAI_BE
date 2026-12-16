@@ -18,7 +18,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MvcResult;
-import org.wonik.aiserver.llm.LlmClient;
+import org.springframework.ai.chat.model.ChatModel;
+import org.wonik.aiserver.llm.ChatModels;
 import org.wonik.coreviaai_be.domain.project.controller.ProjectApiTestSupport;
 import org.wonik.global.audit.AuditAction;
 import org.wonik.global.audit.AuditLog;
@@ -32,7 +33,7 @@ import tools.jackson.databind.JsonNode;
 /**
  * FR-TSK-11 누락 의심 조회와 요청형 업무 구체화. LLM은 테스트 빈으로 바꾸고 실제 모델은 호출하지 않는다.
  */
-@SpringBootTest
+@SpringBootTest(properties = "spring.main.allow-bean-definition-overriding=true")
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class MissingTaskElaborationIntegrationTest extends ProjectApiTestSupport {
@@ -224,15 +225,10 @@ class MissingTaskElaborationIntegrationTest extends ProjectApiTestSupport {
 	@TestConfiguration
 	static class FakeLlmConfig {
 
-		@Bean
+		@Bean(name = "governedChatModel")
 		@Primary
-		LlmClient llmClient() {
-			return new LlmClient() {
-				@Override
-				public String chat(final String systemPrompt, final String userPrompt) {
-					return DRAFT_JSON;
-				}
-			};
+		ChatModel governedChatModel() {
+			return prompt -> ChatModels.reply(DRAFT_JSON);
 		}
 	}
 }

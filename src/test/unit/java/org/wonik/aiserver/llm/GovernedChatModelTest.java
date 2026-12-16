@@ -32,7 +32,7 @@ import com.sun.net.httpserver.HttpServer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-class WixAiLlmClientTest {
+class GovernedChatModelTest {
 
 	private static final String OK_BODY =
 		"{\"id\":\"chatcmpl-test\",\"object\":\"chat.completion\",\"created\":1,\"model\":\"model-a\","
@@ -66,7 +66,7 @@ class WixAiLlmClientTest {
 	void success() {
 		server.reply(200, OK_BODY);
 
-		final String answer = defaultClient(2).chat("역할 지시", "처리할 내용");
+		final String answer = ask(defaultClient(2), "역할 지시", "처리할 내용");
 
 		assertThat(answer).isEqualTo("초안 JSON");
 		assertThat(server.calls()).isEqualTo(1);
@@ -89,7 +89,7 @@ class WixAiLlmClientTest {
 		server.reply(200, OK_BODY);
 		final java.util.Map<String, Object> schema = java.util.Map.of("type", "object");
 
-		defaultClient(0).chat(AiFeature.TASK_ELABORATION, "역할", "내용", schema);
+		ask(defaultClient(0), AiFeature.TASK_ELABORATION, "역할", "내용", schema);
 
 		final JsonNode sent = jsonMapper.readTree(server.requestBodies().get(0));
 		assertThat(sent.path("format").path("type").asString()).isEqualTo("object");
@@ -103,20 +103,20 @@ class WixAiLlmClientTest {
 	@DisplayName("주소 끝에 슬래시가 있어도 호출된다")
 	void trailingSlashInBaseUrl() {
 		server.reply(200, OK_BODY);
-		final WixAiLlmClient client = client(
+		final GovernedChatModel client = client(
 			props(server.baseUrl() + "/", API_KEY, 0, Duration.ofSeconds(2), Duration.ofSeconds(10)));
 
-		assertThat(client.chat("s", "u")).isEqualTo("초안 JSON");
+		assertThat(ask(client, "s", "u")).isEqualTo("초안 JSON");
 	}
 
 	@Test
 	@DisplayName("키가 비어 있으면 Authorization 머리말을 보내지 않는다")
 	void noAuthorizationWithoutKey() {
 		server.reply(200, OK_BODY);
-		final WixAiLlmClient client = client(
+		final GovernedChatModel client = client(
 			props(server.baseUrl(), "", 0, Duration.ofSeconds(2), Duration.ofSeconds(10)));
 
-		client.chat("s", "u");
+		ask(client, "s", "u");
 
 		assertThat(server.lastAuthorization()).isNull();
 	}
@@ -128,7 +128,7 @@ class WixAiLlmClientTest {
 		server.reply(503, "busy");
 		server.reply(200, OK_BODY);
 
-		final String answer = defaultClient(2).chat("s", "u");
+		final String answer = ask(defaultClient(2), "s", "u");
 
 		assertThat(answer).isEqualTo("초안 JSON");
 		assertThat(server.calls()).isEqualTo(3);
@@ -144,7 +144,7 @@ class WixAiLlmClientTest {
 		server.reply(504, "x");
 		server.reply(200, OK_BODY);
 
-		assertThat(defaultClient(4).chat("s", "u")).isEqualTo("초안 JSON");
+		assertThat(ask(defaultClient(4), "s", "u")).isEqualTo("초안 JSON");
 		assertThat(server.calls()).isEqualTo(5);
 		assertThat(sleeps).hasSize(4);
 	}
@@ -154,7 +154,7 @@ class WixAiLlmClientTest {
 	void givesUpAfterMaxRetries() {
 		server.reply(503, "busy");
 
-		assertErrorCode(() -> defaultClient(2).chat("s", "u"), ErrorCode.AI_NOT_READY);
+		assertErrorCode(() -> ask(defaultClient(2), "s", "u"), ErrorCode.AI_NOT_READY);
 
 		assertThat(server.calls()).isEqualTo(3);
 		assertThat(sleeps).hasSize(2);
@@ -165,7 +165,7 @@ class WixAiLlmClientTest {
 	void noRetriesWhenMaxRetriesIsZero() {
 		server.reply(503, "busy");
 
-		assertErrorCode(() -> defaultClient(0).chat("s", "u"), ErrorCode.AI_NOT_READY);
+		assertErrorCode(() -> ask(defaultClient(0), "s", "u"), ErrorCode.AI_NOT_READY);
 
 		assertThat(server.calls()).isEqualTo(1);
 		assertThat(sleeps).isEmpty();
@@ -176,10 +176,10 @@ class WixAiLlmClientTest {
 	void doesNotRetryClientErrors() {
 		server.reply(400, "SECRET-BODY-xyz");
 
-		assertThatThrownBy(() -> defaultClient(2).chat("s", "u"))
+		assertThatThrownBy(() -> ask(defaultClient(2), "s", "u"))
 			.isInstanceOf(CustomException.class)
 			.extracting("errorCode").isEqualTo(ErrorCode.AI_NOT_READY);
-		assertThatThrownBy(() -> defaultClient(2).chat("s", "u"))
+		assertThatThrownBy(() -> ask(defaultClient(2), "s", "u"))
 			.hasMessageNotContaining("SECRET-BODY-xyz")
 			.hasMessageNotContaining(API_KEY)
 			.hasNoCause();
@@ -193,10 +193,10 @@ class WixAiLlmClientTest {
 	void readTimeoutIsNotRetried() {
 		// 진짜 시간이 필요한 유일한 시험: 서버가 0.6초 뒤에 답하고, 클라이언트는 0.1초만 기다린다
 		server.reply(200, OK_BODY, 600);
-		final WixAiLlmClient client = client(
+		final GovernedChatModel client = client(
 			props(server.baseUrl(), API_KEY, 2, Duration.ofMillis(100), Duration.ofSeconds(10)));
 
-		assertErrorCode(() -> client.chat("s", "u"), ErrorCode.AI_TIMEOUT);
+		assertErrorCode(() -> ask(client, "s", "u"), ErrorCode.AI_TIMEOUT);
 
 		assertThat(server.calls()).isEqualTo(1);
 		assertThat(sleeps).isEmpty();
@@ -206,10 +206,10 @@ class WixAiLlmClientTest {
 	@DisplayName("재시도까지 합친 전체 제한 시간을 넘기게 되면 504(AI_TIMEOUT)")
 	void overallDeadlineExceeded() {
 		server.reply(503, "busy");
-		final WixAiLlmClient client = client(
+		final GovernedChatModel client = client(
 			props(server.baseUrl(), API_KEY, 5, Duration.ofSeconds(2), Duration.ofMillis(250)));
 
-		assertErrorCode(() -> client.chat("s", "u"), ErrorCode.AI_TIMEOUT);
+		assertErrorCode(() -> ask(client, "s", "u"), ErrorCode.AI_TIMEOUT);
 
 		// 첫 대기(100ms)는 마감 안이라 쉬고, 두 번째 대기(200ms)는 남은 150ms보다 길어서 포기한다
 		assertThat(server.calls()).isEqualTo(2);
@@ -220,10 +220,10 @@ class WixAiLlmClientTest {
 	@DisplayName("서버에 연결할 수 없으면 재시도한 뒤 503(AI_NOT_READY)")
 	void connectionRefused() throws IOException {
 		final String deadUrl = "http://127.0.0.1:" + freePort();
-		final WixAiLlmClient client = client(
+		final GovernedChatModel client = client(
 			props(deadUrl, API_KEY, 2, Duration.ofSeconds(2), Duration.ofSeconds(10)));
 
-		assertErrorCode(() -> client.chat("s", "u"), ErrorCode.AI_NOT_READY);
+		assertErrorCode(() -> ask(client, "s", "u"), ErrorCode.AI_NOT_READY);
 
 		assertThat(sleeps).hasSize(2);
 	}
@@ -235,10 +235,10 @@ class WixAiLlmClientTest {
 		server.reply(200, "{\"choices\":[]}");
 		server.reply(200, "{\"choices\":[{\"message\":{\"content\":null}}]}");
 		server.reply(200, "{\"choices\":[{\"message\":{\"content\":\"   \"}}]}");
-		final WixAiLlmClient client = defaultClient(2);
+		final GovernedChatModel client = defaultClient(2);
 
 		for (int i = 0; i < 4; i++) {
-			assertErrorCode(() -> client.chat("s", "u"), ErrorCode.AI_GENERATION_FAILED);
+			assertErrorCode(() -> ask(client, "s", "u"), ErrorCode.AI_GENERATION_FAILED);
 		}
 
 		assertThat(server.calls()).isEqualTo(4);
@@ -248,13 +248,13 @@ class WixAiLlmClientTest {
 	@Test
 	@DisplayName("주소나 모델이 비어 있으면 서버를 부르지 않고 503(AI_NOT_READY)")
 	void notConfigured() {
-		final WixAiLlmClient noUrl = client(
+		final GovernedChatModel noUrl = client(
 			props(null, API_KEY, 2, Duration.ofSeconds(2), Duration.ofSeconds(10)));
-		final WixAiLlmClient blankUrl = client(
+		final GovernedChatModel blankUrl = client(
 			props("  ", API_KEY, 2, Duration.ofSeconds(2), Duration.ofSeconds(10)));
 
-		assertErrorCode(() -> noUrl.chat("s", "u"), ErrorCode.AI_NOT_READY);
-		assertErrorCode(() -> blankUrl.chat("s", "u"), ErrorCode.AI_NOT_READY);
+		assertErrorCode(() -> ask(noUrl, "s", "u"), ErrorCode.AI_NOT_READY);
+		assertErrorCode(() -> ask(blankUrl, "s", "u"), ErrorCode.AI_NOT_READY);
 
 		assertThat(server.calls()).isZero();
 	}
@@ -263,10 +263,10 @@ class WixAiLlmClientTest {
 	@DisplayName("주소 형식이 잘못되면(스킴 없음·http 아님·호스트 없음) 서버를 부르지 않고 503(AI_NOT_READY)")
 	void invalidBaseUrl() {
 		for (final String url : List.of("llm.example", "ftp://llm.example", "file:///etc/passwd", "http://")) {
-			final WixAiLlmClient client = client(
+			final GovernedChatModel client = client(
 				props(url, API_KEY, 2, Duration.ofSeconds(2), Duration.ofSeconds(10)));
 
-			assertErrorCode(() -> client.chat("s", "u"), ErrorCode.AI_NOT_READY);
+			assertErrorCode(() -> ask(client, "s", "u"), ErrorCode.AI_NOT_READY);
 		}
 
 		assertThat(server.calls()).isZero();
@@ -275,11 +275,11 @@ class WixAiLlmClientTest {
 	@Test
 	@DisplayName("지시문이 null이거나 처리할 내용이 비어 있으면 서버를 부르지 않고 거부")
 	void rejectsEmptyPrompts() {
-		final WixAiLlmClient client = defaultClient(2);
+		final GovernedChatModel client = defaultClient(2);
 
-		assertThatThrownBy(() -> client.chat(null, "u")).isInstanceOf(IllegalArgumentException.class);
-		assertThatThrownBy(() -> client.chat("s", null)).isInstanceOf(IllegalArgumentException.class);
-		assertThatThrownBy(() -> client.chat("s", "  ")).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> ask(client, null, "u")).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> ask(client, "s", null)).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> ask(client, "s", "  ")).isInstanceOf(IllegalArgumentException.class);
 
 		assertThat(server.calls()).isZero();
 	}
@@ -296,12 +296,66 @@ class WixAiLlmClientTest {
 			overallDeadline, maxRetries, Duration.ofMillis(200), Duration.ofSeconds(1));
 	}
 
-	private WixAiLlmClient client(final AiLlmProperties properties) {
+	private GovernedChatModel client(final AiLlmProperties properties) {
 		// 무작위 값은 항상 0으로 고정해 쉬는 시간을 예측 가능하게 한다(상한의 절반)
-		return new WixAiLlmClient(properties, clock, sleeper, () -> 0L);
+		return new GovernedChatModel(transport(properties), properties, clock, sleeper, () -> 0L,
+			new PromptGovernance(AiGovernanceProperties.internalOnly()), AiFastModelProperties.none());
 	}
 
-	private WixAiLlmClient defaultClient(final int maxRetries) {
+	private static String ask(final GovernedChatModel model, final String system, final String user) {
+		return ask(model, AiFeature.WBS_DRAFT, system, user);
+	}
+
+	private static String ask(final GovernedChatModel model, final AiFeature feature, final String system, final String user) {
+		return AiPrompt.text(model.call(AiPrompt.of(feature, system, user)));
+	}
+
+	private static String ask(
+		final GovernedChatModel model,
+		final AiFeature feature,
+		final String system,
+		final String user,
+		final java.util.Map<String, Object> schema
+	) {
+		return AiPrompt.text(model.call(AiPrompt.of(feature, system, user, schema)));
+	}
+
+	private static org.springframework.ai.chat.model.ChatModel transport(final AiLlmProperties properties) {
+		if (!isHttp(properties.baseUrl())) {
+			return prompt -> {
+				throw new AssertionError("transport called");
+			};
+		}
+		String baseUrl = properties.baseUrl().trim();
+		while (baseUrl.endsWith("/")) {
+			baseUrl = baseUrl.substring(0, baseUrl.length() - 1);
+		}
+		final String apiKey = properties.apiKey() == null ? "" : properties.apiKey();
+		return org.springframework.ai.openai.OpenAiChatModel.builder()
+			.options(org.springframework.ai.openai.OpenAiChatOptions.builder()
+				.baseUrl(baseUrl)
+				.apiKey(apiKey)
+				.model(properties.model())
+				.timeout(properties.readTimeout())
+				.maxRetries(0)
+				.build())
+			.build();
+	}
+
+	private static boolean isHttp(final String baseUrl) {
+		if (baseUrl == null || baseUrl.isBlank()) {
+			return false;
+		}
+		try {
+			final java.net.URI uri = java.net.URI.create(baseUrl.trim());
+			final String scheme = uri.getScheme();
+			return uri.getHost() != null && ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme));
+		} catch (IllegalArgumentException exception) {
+			return false;
+		}
+	}
+
+	private GovernedChatModel defaultClient(final int maxRetries) {
 		return client(props(server.baseUrl(), API_KEY, maxRetries, Duration.ofSeconds(2), Duration.ofSeconds(10)));
 	}
 
@@ -310,7 +364,7 @@ class WixAiLlmClientTest {
 	void internalModelKeepsSourceAndMasksEmail() {
 		server.reply(200, OK_BODY);
 
-		defaultClient(0).chat("역할", "연락처 user@example.com\n```java\npublic class Secret {}\n```");
+		ask(defaultClient(0), "역할", "연락처 user@example.com\n```java\npublic class Secret {}\n```");
 
 		final String sent = server.requestBodies().get(0);
 		assertThat(sent).contains("public class Secret");
@@ -323,9 +377,9 @@ class WixAiLlmClientTest {
 	@DisplayName("외부 모델에는 소스 본문 대신 메타데이터만 보내고 이메일은 가린다")
 	void externalModelOmitsSourceBody() {
 		server.reply(200, OK_BODY);
-		final WixAiLlmClient client = governedClient(AiGovernanceProperties.external("external-claude"));
+		final GovernedChatModel client = governedClient(AiGovernanceProperties.external("external-claude"));
 
-		client.chat(AiFeature.WBS_DRAFT, "역할", "연락처 user@example.com\n```java\npublic class Secret {}\n```");
+		ask(client, AiFeature.WBS_DRAFT, "역할", "연락처 user@example.com\n```java\npublic class Secret {}\n```");
 
 		final String sent = server.requestBodies().get(0);
 		assertThat(sent).doesNotContain("public class Secret").doesNotContain("user@example.com");
@@ -335,10 +389,10 @@ class WixAiLlmClientTest {
 	@Test
 	@DisplayName("닫히지 않은 코드 블록은 외부 모델로 전송하지 않는다")
 	void unclosedSourceFenceIsNotSent() {
-		final WixAiLlmClient client = governedClient(AiGovernanceProperties.external("external-claude"));
+		final GovernedChatModel client = governedClient(AiGovernanceProperties.external("external-claude"));
 
 		assertErrorCode(
-			() -> client.chat("역할", "```java\npublic class Secret {}"),
+			() -> ask(client, "역할", "```java\npublic class Secret {}"),
 			ErrorCode.AI_SOURCE_EXPORT_BLOCKED
 		);
 		assertThat(server.calls()).isZero();
@@ -348,9 +402,9 @@ class WixAiLlmClientTest {
 	@DisplayName("외부 모델 이름이 없으면 사내 모델로 보내고 소스 본문을 유지한다")
 	void blankExternalModelFallsBackToInternal() {
 		server.reply(200, OK_BODY);
-		final WixAiLlmClient client = governedClient(new AiGovernanceProperties("", "EXTERNAL", "EXTERNAL"));
+		final GovernedChatModel client = governedClient(new AiGovernanceProperties("", "EXTERNAL", "EXTERNAL"));
 
-		client.chat("역할", "```java\npublic class Secret {}\n```");
+		ask(client, "역할", "```java\npublic class Secret {}\n```");
 
 		final String sent = server.requestBodies().get(0);
 		assertThat(sent).contains("public class Secret");
@@ -361,9 +415,9 @@ class WixAiLlmClientTest {
 	@DisplayName("경량 모델 목록에 있는 KB 질의응답은 경량 모델로 보낸다")
 	void kbAnswerUsesFastModel() {
 		server.reply(200, OK_BODY);
-		final WixAiLlmClient client = fastModelClient(new AiFastModelProperties("model-haiku", Set.of(AiFeature.KB_ANSWER)));
+		final GovernedChatModel client = fastModelClient(new AiFastModelProperties("model-haiku", Set.of(AiFeature.KB_ANSWER)));
 
-		client.chat(AiFeature.KB_ANSWER, "역할", "질문");
+		ask(client, AiFeature.KB_ANSWER, "역할", "질문");
 
 		assertThat(jsonMapper.readTree(server.requestBodies().get(0)).path("model").asString()).isEqualTo("model-haiku");
 	}
@@ -372,23 +426,23 @@ class WixAiLlmClientTest {
 	@DisplayName("경량 모델 목록에 없는 초안 생성은 기본 모델로 보낸다")
 	void draftKeepsDefaultModel() {
 		server.reply(200, OK_BODY);
-		final WixAiLlmClient client = fastModelClient(new AiFastModelProperties("model-haiku", Set.of(AiFeature.KB_ANSWER)));
+		final GovernedChatModel client = fastModelClient(new AiFastModelProperties("model-haiku", Set.of(AiFeature.KB_ANSWER)));
 
-		client.chat(AiFeature.WBS_DRAFT, "역할", "요구사항");
+		ask(client, AiFeature.WBS_DRAFT, "역할", "요구사항");
 
 		assertThat(jsonMapper.readTree(server.requestBodies().get(0)).path("model").asString()).isEqualTo("model-a");
 	}
 
-	private WixAiLlmClient fastModelClient(final AiFastModelProperties fastModel) {
+	private GovernedChatModel fastModelClient(final AiFastModelProperties fastModel) {
 		final AiLlmProperties properties = props(server.baseUrl(), API_KEY, 0, Duration.ofSeconds(2), Duration.ofSeconds(10));
-		return new WixAiLlmClient(properties, clock, sleeper, () -> 0L,
+		return new GovernedChatModel(transport(properties), properties, clock, sleeper, () -> 0L,
 			new PromptGovernance(AiGovernanceProperties.internalOnly()), fastModel);
 	}
 
-	private WixAiLlmClient governedClient(final AiGovernanceProperties governance) {
+	private GovernedChatModel governedClient(final AiGovernanceProperties governance) {
 		final AiLlmProperties properties = props(server.baseUrl(), API_KEY, 0, Duration.ofSeconds(2), Duration.ofSeconds(10));
-		return new WixAiLlmClient(properties, clock, sleeper, () -> 0L, new PromptGovernance(governance),
-			AiFastModelProperties.none());
+		return new GovernedChatModel(transport(properties), properties, clock, sleeper, () -> 0L,
+			new PromptGovernance(governance), AiFastModelProperties.none());
 	}
 
 	private static int freePort() throws IOException {
