@@ -13,6 +13,8 @@ import org.wonik.coreviaai_be.domain.risk.engine.input.MilestoneInput;
 import org.wonik.coreviaai_be.domain.risk.engine.input.RiskInput;
 import org.wonik.coreviaai_be.domain.risk.engine.input.TaskInput;
 import org.wonik.coreviaai_be.domain.risk.engine.judge.DelayJudgment;
+import org.wonik.coreviaai_be.domain.risk.engine.judge.ImpactCause;
+import org.wonik.coreviaai_be.domain.risk.engine.judge.ImpactStatus;
 import org.wonik.coreviaai_be.domain.risk.engine.judge.OverloadJudge;
 import org.wonik.coreviaai_be.domain.risk.engine.result.PersonLoadResult;
 import org.wonik.coreviaai_be.domain.risk.engine.result.RiskResult;
@@ -117,6 +119,29 @@ class RiskEnginePdfExampleTest {
     }
 
     @Test
+    void 업무별_영향_범위와_원인이_PDF_8쪽_표와_같다() {
+        RiskResult result = compute();
+
+        // 업무, I02 완료, I03 지연, I05 유입, I14 자체, I06 후행, I07 마일스톤, I12 경로, 영향 범위, 원인
+        assertImpact(result, A, "2026-12-15", 2, 0, 2, 3, 2, 1, ImpactStatus.PROJECT_END, ImpactCause.SELF_DELAY);
+        assertImpact(result, B, "2026-12-17", 2, 2, 0, 2, 2, 1, ImpactStatus.PROJECT_END, ImpactCause.PREDECESSOR_DELAY);
+        assertImpact(result, C, "2026-12-18", 1, 1, 0, 1, 2, 1, ImpactStatus.PROJECT_END, ImpactCause.PREDECESSOR_DELAY);
+        assertImpact(result, D, "2026-12-21", 1, 1, 0, 0, 1, 1, ImpactStatus.PROJECT_END, ImpactCause.PREDECESSOR_DELAY);
+        assertImpact(result, E, "2026-12-18", 0, 0, 0, 0, 0, 0, ImpactStatus.NONE, ImpactCause.NO_DELAY);
+        assertImpact(result, F, "2026-12-10", 2, 0, 2, 0, 0, 0, ImpactStatus.NONE, ImpactCause.SELF_DELAY);
+        assertImpact(result, G, "2026-12-14", 0, 0, 0, 0, 0, 0, ImpactStatus.NONE, ImpactCause.NO_DELAY);
+    }
+
+    @Test
+    void 선후행_여유와_전달_지연_I04_I05가_PDF와_같다() {
+        RiskResult result = compute();
+        // A→B: 여유 0, 전달 2 / B→C: 여유 1, 전달 1 / C→D: 여유 0, 전달 1
+        assertThat(find(result, B).impact().i05Inbound()).isEqualTo(2);
+        assertThat(find(result, C).impact().i05Inbound()).isEqualTo(1);
+        assertThat(find(result, D).impact().i05Inbound()).isEqualTo(1);
+    }
+
+    @Test
     void 엔진은_같은_입력이면_같은_결과를_낸다() {
         assertThat(compute()).isEqualTo(compute());
     }
@@ -133,6 +158,22 @@ class RiskEnginePdfExampleTest {
                 .filter(p -> p.personId() == personId)
                 .findFirst()
                 .orElseThrow();
+    }
+
+    private static void assertImpact(final RiskResult result, final long taskId, final String finish,
+                                     final int i03, final int i05Inbound, final int i14, final int i06,
+                                     final int i07, final int i12, final ImpactStatus status,
+                                     final ImpactCause cause) {
+        TaskRiskResult t = find(result, taskId);
+        assertThat(t.impact().i02()).isEqualTo(LocalDate.parse(finish));
+        assertThat(t.impact().i03()).isEqualTo(i03);
+        assertThat(t.impact().i05Inbound()).isEqualTo(i05Inbound);
+        assertThat(t.impact().i14()).isEqualTo(i14);
+        assertThat(t.impact().i06()).isEqualTo(i06);
+        assertThat(t.impact().i07()).isEqualTo(i07);
+        assertThat(t.impact().i12()).isEqualTo(i12);
+        assertThat(t.impactStatus()).isEqualTo(status);
+        assertThat(t.impactCause()).isEqualTo(cause);
     }
 
     private static TaskInput task(final long id, final long assignee, final String start, final String end,
