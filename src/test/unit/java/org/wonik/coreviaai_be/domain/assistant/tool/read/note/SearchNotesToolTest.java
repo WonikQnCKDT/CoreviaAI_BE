@@ -1,0 +1,74 @@
+package org.wonik.coreviaai_be.domain.assistant.tool.read.note;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.util.List;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.Pageable;
+import org.wonik.coreviaai_be.domain.aiagent.service.result.AgentSourceType;
+import org.wonik.coreviaai_be.domain.assistant.collector.ToolCallCollector;
+import org.wonik.coreviaai_be.domain.assistant.collector.ToolExecutionContext;
+import org.wonik.coreviaai_be.domain.note.entity.Note;
+import org.wonik.coreviaai_be.domain.note.repository.NoteRepository;
+import org.wonik.coreviaai_be.domain.note.service.NoteAccessPolicy;
+
+import tools.jackson.databind.json.JsonMapper;
+
+class SearchNotesToolTest {
+
+	private final JsonMapper jsonMapper = JsonMapper.builder().build();
+	private final NoteRepository noteRepository = mock(NoteRepository.class);
+	private final NoteAccessPolicy noteAccessPolicy = mock(NoteAccessPolicy.class);
+	private final SearchNotesTool tool = new SearchNotesTool(noteRepository, noteAccessPolicy);
+
+	@Test
+	@DisplayName("소유 노트 중 읽을 수 있는 것만 출처로 남긴다")
+	void keepsReadableOwnedNotes() {
+		final Note visible = Note.of(4L, 1L, "프로젝트 일정", "월요일 회의");
+		setId(visible, 11L);
+		final Note hidden = Note.of(4L, 1L, "비밀 일정", "숨김");
+		setId(hidden, 12L);
+		when(noteRepository.searchOwnedPersonal(eq(4L), eq("%일정%"), any(Pageable.class)))
+			.thenReturn(List.of(visible, hidden));
+		when(noteAccessPolicy.canRead(visible, 4L)).thenReturn(true);
+		when(noteAccessPolicy.canRead(hidden, 4L)).thenReturn(false);
+		final ToolCallCollector collector = new ToolCallCollector();
+
+		final String result = tool.execute(
+			new ToolExecutionContext(4L, 1L, null, collector),
+			jsonMapper.readTree("{\"query\":\"일정\"}"));
+
+		assertThat(result).contains("프로젝트 일정").doesNotContain("비밀 일정");
+		assertThat(collector.sources()).hasSize(1);
+		assertThat(collector.sources().get(0).type()).isEqualTo(AgentSourceType.NOTE);
+		assertThat(collector.sources().get(0).sourceId()).isEqualTo(11L);
+		verify(noteRepository).searchOwnedPersonal(eq(4L), eq("%일정%"), any(Pageable.class));
+	}
+
+	@Test
+	@DisplayName("와일드카드 문자는 검색어 그대로 이스케이프한다")
+	void escapesLikeWildcards() {
+		when(noteRepository.searchOwnedPersonal(eq(4L), eq("%10\\%%"), any(Pageable.class))).thenReturn(List.of());
+		tool.execute(new ToolExecutionContext(4L, null, null, new ToolCallCollector()),
+			jsonMapper.readTree("{\"query\":\"10%\"}"));
+
+		verify(noteRepository).searchOwnedPersonal(eq(4L), eq("%10\\%%"), any(Pageable.class));
+	}
+
+	private static void setId(final Note note, final Long id) {
+		try {
+			final var field = Note.class.getDeclaredField("id");
+			field.setAccessible(true);
+			field.set(note, id);
+		} catch (ReflectiveOperationException exception) {
+			throw new IllegalStateException(exception);
+		}
+	}
+}

@@ -16,5 +16,7 @@ public enum AiFeature {
 	/** 업무 구체화 초안(FR-TSK-11). 업무·회의록 본문이라 사내 모델로 고정 */
 	TASK_ELABORATION,
 	/** 챗봇 대화 컨텍스트 압축. 사내 모델 고정. */
-	CHAT_CONTEXT_SUMMARY
+	CHAT_CONTEXT_SUMMARY,
+	/** 챗봇 Agent 답변(도구 선택 포함). 대화·노트 원문이라 사내 모델 고정. */
+	CHAT_ASSISTANT
 }

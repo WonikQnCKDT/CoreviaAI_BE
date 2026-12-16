@@ -1,6 +1,9 @@
 package org.wonik.aiserver.llm;
 
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.net.ConnectException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -11,6 +14,8 @@ import java.net.http.HttpTimeoutException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,8 +28,16 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Component;
+import org.wonik.aiserver.llm.tool.LlmChatMessage;
+import org.wonik.aiserver.llm.tool.LlmCompletion;
+import org.wonik.aiserver.llm.tool.LlmCompletionRequest;
+import org.wonik.aiserver.llm.tool.LlmToolCall;
+import org.wonik.aiserver.llm.tool.LlmToolChoice;
+import org.wonik.aiserver.llm.tool.LlmToolDefinition;
+import org.wonik.aiserver.llm.tool.OpenAiChatStreamParser;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
+import org.wonik.global.common.masking.SensitiveValueMasker;
 import org.wonik.global.common.time.Sleeper;
 
 import tools.jackson.core.JacksonException;
@@ -113,6 +126,91 @@ public class WixAiLlmClient implements LlmClient {
 		final Map<String, Object> jsonSchema
 	) {
 		return complete(feature, systemPrompt, userPrompt, jsonSchema);
+	}
+
+	/**
+	 * 도구 목록과 tool_choice를 넣고 SSE로 받는다. 글자 조각은 요청의 listener로 넘긴다.
+	 * 응답 본문을 읽기 시작하면 재시도하지 않는다. 질문·도구 인자 원문은 로그에 남기지 않는다.
+	 */
+	@Override
+	public LlmCompletion complete(final LlmCompletionRequest request) {
+		if (request == null) {
+			throw new IllegalArgumentException("요청은 비어 있을 수 없다");
+		}
+		if (!properties.isConfigured()) {
+			throw new CustomException(ErrorCode.AI_NOT_READY);
+		}
+		final String model = fastModel.modelFor(request.feature(), properties.model());
+		final String body = streamBody(model, mask(request.messages()), request.tools(), request.toolChoice());
+		final Instant deadline = request.deadline() == null
+			? clock.instant().plus(properties.overallDeadline())
+			: request.deadline();
+		final URI endpoint = endpoint();
+		final OpenAiChatStreamParser parser = new OpenAiChatStreamParser(jsonMapper, clock);
+		Throwable lastFailure = null;
+
+		for (int attempt = 0;; attempt++) {
+			final Duration remaining = Duration.between(clock.instant(), deadline);
+			if (remaining.isZero() || remaining.isNegative()) {
+				throw new CustomException(ErrorCode.AI_TIMEOUT, lastFailure);
+			}
+			String failureReason;
+			boolean started = false;
+			try {
+				final Duration readLimit = remaining.compareTo(properties.readTimeout()) < 0
+					? remaining
+					: properties.readTimeout();
+				final HttpResponse<InputStream> response = httpClient.send(
+					request(endpoint, body, readLimit), HttpResponse.BodyHandlers.ofInputStream());
+				final int status = response.statusCode();
+				if (status >= 200 && status < 300) {
+					started = true;
+					try (InputStream input = response.body();
+						BufferedReader reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8))) {
+						final OpenAiChatStreamParser.Parsed parsed = parser.parse(reader, request.deltaListener(), deadline);
+						if (parsed.content().isBlank() && parsed.toolCalls().isEmpty()) {
+							throw new CustomException(ErrorCode.AI_GENERATION_FAILED);
+						}
+						if (parsed.usage() != null) {
+							logUsage(model, parsed.usage());
+						}
+						return new LlmCompletion(parsed.content(), parsed.toolCalls(), parsed.finishReason());
+					}
+				}
+				drain(response.body());
+				if (!RETRYABLE_STATUS.contains(status)) {
+					log.warn("LLM 스트리밍 호출이 거절되었습니다. status={}, model={}", status, model);
+					throw new CustomException(ErrorCode.AI_NOT_READY);
+				}
+				failureReason = "status " + status;
+				lastFailure = new IllegalStateException("LLM 일시 오류 " + failureReason);
+			} catch (HttpConnectTimeoutException | ConnectException e) {
+				failureReason = e.getClass().getSimpleName();
+				lastFailure = e;
+			} catch (HttpTimeoutException e) {
+				throw new CustomException(ErrorCode.AI_TIMEOUT, e);
+			} catch (IOException e) {
+				if (started) {
+					throw new CustomException(ErrorCode.AI_GENERATION_FAILED, e);
+				}
+				failureReason = e.getClass().getSimpleName();
+				lastFailure = e;
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+				throw new CustomException(ErrorCode.AI_NOT_READY, e);
+			}
+
+			if (attempt >= properties.maxRetries()) {
+				throw new CustomException(ErrorCode.AI_NOT_READY, lastFailure);
+			}
+			final Duration delay = backoffDelay(attempt);
+			if (delay.compareTo(Duration.between(clock.instant(), deadline)) >= 0) {
+				throw new CustomException(ErrorCode.AI_TIMEOUT, lastFailure);
+			}
+			log.warn("LLM 스트리밍 호출 실패, 재시도합니다. attempt={}/{}, reason={}",
+				attempt + 1, properties.maxRetries() + 1, failureReason);
+			sleep(delay);
+		}
 	}
 
 	private String complete(
@@ -222,6 +320,93 @@ public class WixAiLlmClient implements LlmClient {
 			builder.header("Authorization", "Bearer " + properties.apiKey());
 		}
 		return builder.build();
+	}
+
+	private static void drain(final InputStream input) {
+		if (input == null) {
+			return;
+		}
+		try (InputStream ignored = input) {
+			ignored.readAllBytes();
+		} catch (IOException ignored) {
+			// 오류 응답 본문은 로그에 남기지 않고 버린다.
+		}
+	}
+
+	private String streamBody(
+		final String model,
+		final List<LlmChatMessage> messages,
+		final List<LlmToolDefinition> tools,
+		final LlmToolChoice toolChoice
+	) {
+		final Map<String, Object> payload = new LinkedHashMap<>();
+		payload.put("model", model);
+		payload.put("stream", true);
+		payload.put("messages", toWireMessages(messages));
+		if (tools != null && !tools.isEmpty()) {
+			payload.put("tools", toWireTools(tools));
+			payload.put("tool_choice", toolChoice == LlmToolChoice.NONE ? "none" : "auto");
+		}
+		return jsonMapper.writeValueAsString(payload);
+	}
+
+	private static List<LlmChatMessage> mask(final List<LlmChatMessage> messages) {
+		final List<LlmChatMessage> masked = new ArrayList<>();
+		for (final LlmChatMessage message : messages) {
+			final List<LlmToolCall> calls = new ArrayList<>();
+			for (final LlmToolCall call : message.toolCalls()) {
+				calls.add(new LlmToolCall(call.id(), call.name(), SensitiveValueMasker.mask(call.arguments())));
+			}
+			masked.add(new LlmChatMessage(
+				message.role(),
+				SensitiveValueMasker.mask(message.content()),
+				message.toolCallId(),
+				calls));
+		}
+		return masked;
+	}
+
+	private static List<Map<String, Object>> toWireMessages(final List<LlmChatMessage> messages) {
+		final List<Map<String, Object>> wire = new ArrayList<>();
+		for (final LlmChatMessage message : messages) {
+			final Map<String, Object> item = new LinkedHashMap<>();
+			item.put("role", message.role());
+			item.put("content", message.content());
+			if (message.toolCallId() != null) {
+				item.put("tool_call_id", message.toolCallId());
+			}
+			if (!message.toolCalls().isEmpty()) {
+				final List<Map<String, Object>> calls = new ArrayList<>();
+				for (final LlmToolCall call : message.toolCalls()) {
+					final Map<String, Object> function = new LinkedHashMap<>();
+					function.put("name", call.name());
+					function.put("arguments", call.arguments());
+					final Map<String, Object> toolCall = new LinkedHashMap<>();
+					toolCall.put("id", call.id());
+					toolCall.put("type", "function");
+					toolCall.put("function", function);
+					calls.add(toolCall);
+				}
+				item.put("tool_calls", calls);
+			}
+			wire.add(item);
+		}
+		return wire;
+	}
+
+	private static List<Map<String, Object>> toWireTools(final List<LlmToolDefinition> tools) {
+		final List<Map<String, Object>> wire = new ArrayList<>();
+		for (final LlmToolDefinition tool : tools) {
+			final Map<String, Object> function = new LinkedHashMap<>();
+			function.put("name", tool.name());
+			function.put("description", tool.description());
+			function.put("parameters", tool.parameters());
+			final Map<String, Object> item = new LinkedHashMap<>();
+			item.put("type", "function");
+			item.put("function", function);
+			wire.add(item);
+		}
+		return wire;
 	}
 
 	private String requestBody(
