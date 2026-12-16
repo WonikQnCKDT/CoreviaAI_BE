@@ -8,22 +8,21 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.data.domain.Pageable;
 import org.wonik.coreviaai_be.domain.aiagent.service.result.AgentSourceType;
 import org.wonik.coreviaai_be.domain.assistant.collector.ToolCallCollector;
-import org.wonik.coreviaai_be.domain.assistant.collector.ToolExecutionContext;
+import org.wonik.coreviaai_be.domain.assistant.collector.ToolContextKeys;
 import org.wonik.coreviaai_be.domain.note.entity.Note;
 import org.wonik.coreviaai_be.domain.note.repository.NoteRepository;
 import org.wonik.coreviaai_be.domain.note.service.NoteAccessPolicy;
 
-import tools.jackson.databind.json.JsonMapper;
-
 class SearchNotesToolTest {
 
-	private final JsonMapper jsonMapper = JsonMapper.builder().build();
 	private final NoteRepository noteRepository = mock(NoteRepository.class);
 	private final NoteAccessPolicy noteAccessPolicy = mock(NoteAccessPolicy.class);
 	private final SearchNotesTool tool = new SearchNotesTool(noteRepository, noteAccessPolicy);
@@ -41,9 +40,7 @@ class SearchNotesToolTest {
 		when(noteAccessPolicy.canRead(hidden, 4L)).thenReturn(false);
 		final ToolCallCollector collector = new ToolCallCollector();
 
-		final String result = tool.execute(
-			new ToolExecutionContext(4L, 1L, null, collector),
-			jsonMapper.readTree("{\"query\":\"일정\"}"));
+		final String result = tool.searchNotes("일정", context(4L, collector));
 
 		assertThat(result).contains("프로젝트 일정").doesNotContain("비밀 일정");
 		assertThat(collector.sources()).hasSize(1);
@@ -56,10 +53,15 @@ class SearchNotesToolTest {
 	@DisplayName("와일드카드 문자는 검색어 그대로 이스케이프한다")
 	void escapesLikeWildcards() {
 		when(noteRepository.searchOwnedPersonal(eq(4L), eq("%10\\%%"), any(Pageable.class))).thenReturn(List.of());
-		tool.execute(new ToolExecutionContext(4L, null, null, new ToolCallCollector()),
-			jsonMapper.readTree("{\"query\":\"10%\"}"));
+		tool.searchNotes("10%", context(4L, new ToolCallCollector()));
 
 		verify(noteRepository).searchOwnedPersonal(eq(4L), eq("%10\\%%"), any(Pageable.class));
+	}
+
+	private static ToolContext context(final Long userId, final ToolCallCollector collector) {
+		return new ToolContext(Map.of(
+			ToolContextKeys.USER_ID, userId,
+			ToolContextKeys.COLLECTOR, collector));
 	}
 
 	private static void setId(final Note note, final Long id) {

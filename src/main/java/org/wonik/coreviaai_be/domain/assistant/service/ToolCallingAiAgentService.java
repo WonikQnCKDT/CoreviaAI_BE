@@ -1,17 +1,27 @@
 package org.wonik.coreviaai_be.domain.assistant.service;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.stereotype.Service;
-import org.wonik.aiserver.domain.chat.api.AiChatAnswer;
 import org.wonik.aiserver.domain.chat.api.AiChatRequest;
 import org.wonik.aiserver.domain.chat.api.AssistantIntent;
-import org.wonik.aiserver.domain.chat.service.LlmChatAnswerGenerator;
+import org.wonik.aiserver.domain.chat.api.IntentDecision;
+import org.wonik.aiserver.domain.chat.service.ChatPromptBuilder;
+import org.wonik.aiserver.llm.AiFastModelProperties;
+import org.wonik.aiserver.llm.AiFeature;
+import org.wonik.aiserver.llm.AiLlmProperties;
 import org.wonik.aiserver.llm.tool.AgentToolNames;
-import org.wonik.aiserver.llm.tool.ChatAgent;
 import org.wonik.coreviaai_be.domain.aiagent.service.AgentProgressListener;
 import org.wonik.coreviaai_be.domain.aiagent.service.AgentStage;
 import org.wonik.coreviaai_be.domain.aiagent.service.AiAgentService;
@@ -20,14 +30,14 @@ import org.wonik.coreviaai_be.domain.aiagent.service.command.AgentRequest;
 import org.wonik.coreviaai_be.domain.aiagent.service.result.AgentIntent;
 import org.wonik.coreviaai_be.domain.aiagent.service.result.AgentResult;
 import org.wonik.coreviaai_be.domain.assistant.collector.ToolCallCollector;
-import org.wonik.coreviaai_be.domain.assistant.collector.ToolExecutionContext;
-import org.wonik.coreviaai_be.domain.assistant.tool.DataToolRegistry;
+import org.wonik.coreviaai_be.domain.assistant.collector.ToolContextKeys;
+import org.wonik.coreviaai_be.domain.assistant.config.AssistantToolSet;
 import org.wonik.global.audit.AuditActor;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
 
 /**
- * 도구 호출로 답하는 AI Agent. 세션 테이블, SSE, Redis에는 접근하지 않고 제안만 돌려준다.
+ * Spring AI {@code @Tool}로 답하는 AI Agent. 세션 테이블, SSE, Redis에는 접근하지 않고 제안만 돌려준다.
  * 읽기 도구가 근거를 못 찾으면 모델 문장 대신 정해진 안내를 돌려 없는 사실을 만들지 않는다.
  */
 @Service
@@ -36,17 +46,26 @@ public class ToolCallingAiAgentService implements AiAgentService {
 	static final String UNSUPPORTED_MESSAGE =
 		"아직 연결되지 않은 조회입니다. 지식 허브와 내 노트 검색, 노트 저장 제안만 사용할 수 있습니다.";
 
-	private final LlmChatAnswerGenerator answerGenerator;
-	private final DataToolRegistry toolRegistry;
+	private final ChatClient chatClient;
+	private final ChatPromptBuilder promptBuilder;
+	private final AssistantToolSet toolSet;
+	private final AiLlmProperties llmProperties;
+	private final AiFastModelProperties fastModel;
 	private final Clock clock;
 
 	public ToolCallingAiAgentService(
-		final LlmChatAnswerGenerator answerGenerator,
-		final DataToolRegistry toolRegistry,
+		final ChatClient.Builder chatClientBuilder,
+		final ChatPromptBuilder promptBuilder,
+		final AssistantToolSet toolSet,
+		final AiLlmProperties llmProperties,
+		final AiFastModelProperties fastModel,
 		final Clock clock
 	) {
-		this.answerGenerator = answerGenerator;
-		this.toolRegistry = toolRegistry;
+		this.chatClient = chatClientBuilder.build();
+		this.promptBuilder = promptBuilder;
+		this.toolSet = toolSet;
+		this.llmProperties = llmProperties;
+		this.fastModel = fastModel;
 		this.clock = clock;
 	}
 
@@ -59,40 +78,43 @@ public class ToolCallingAiAgentService implements AiAgentService {
 		if (actor == null || actor.userId() == null) {
 			throw new CustomException(ErrorCode.UNAUTHORIZED);
 		}
+		if (!llmProperties.isConfigured()) {
+			throw new CustomException(ErrorCode.AI_NOT_READY);
+		}
 		final AgentProgressListener progress = listener == null ? AgentProgressListener.NONE : listener;
 		if (progress.isCancelled() || !clock.instant().isBefore(request.deadline())) {
 			throw new CustomException(ErrorCode.AI_TIMEOUT);
 		}
 		notifyStage(progress, AgentStage.ANALYZING);
 		final ToolCallCollector collector = new ToolCallCollector();
-		final ToolExecutionContext context = new ToolExecutionContext(
-			actor.userId(), request.sessionId(), request.pageContext(), collector);
+		final List<String> toolNames = new ArrayList<>();
+		final AiChatRequest chatRequest = toChatRequest(request);
 		final AtomicBoolean generating = new AtomicBoolean();
-		final AiChatAnswer generated = answerGenerator.generate(
-			toChatRequest(request),
-			(name, arguments) -> toolRegistry.execute(actor, context, name, arguments),
-			request.deadline(),
-			text -> {
-				if (generating.compareAndSet(false, true)) {
-					notifyStage(progress, AgentStage.GENERATING);
-				}
-				notifyDelta(progress, text);
-			},
-			new ChatAgent.ToolRoundListener() {
-				@Override
-				public void onTool(final String name) {
+		final StringBuilder answer = new StringBuilder();
+		final Duration remaining = Duration.between(clock.instant(), request.deadline());
+		try {
+			chatClient.prompt()
+				.system(promptBuilder.systemText(chatRequest))
+				.messages(promptBuilder.history(chatRequest))
+				.user(chatRequest.question().strip())
+				.tools(toolSet.callbacks())
+				.toolContext(toolContext(actor, request, collector, name -> {
+					toolNames.add(name);
 					notifyStage(progress, AgentToolNames.PROPOSE_NOTE_DRAFT.equals(name)
 						? AgentStage.TOOL_EXECUTING
 						: AgentStage.SEARCHING);
-				}
-
-				@Override
-				public boolean isCancelled() {
-					return progress.isCancelled();
-				}
-			});
+				}))
+				.options(OpenAiChatOptions.builder().model(fastModel.modelFor(AiFeature.CHAT_ASSISTANT, llmProperties.model())))
+				.stream()
+				.content()
+				.timeout(remaining)
+				.doOnNext(text -> appendDelta(progress, generating, answer, text, request))
+				.blockLast();
+		} catch (RuntimeException exception) {
+			throw unwrap(exception);
+		}
 		notifyStage(progress, AgentStage.VERIFYING);
-		return toResult(generated, collector);
+		return toResult(answer.toString().strip(), decide(toolNames), collector);
 	}
 
 	private AiChatRequest toChatRequest(final AgentRequest request) {
@@ -107,16 +129,51 @@ public class ToolCallingAiAgentService implements AiAgentService {
 			turns,
 			request.question(),
 			request.pageContext().noteId(),
-			request.pageContext().projectId(),
-			toolRegistry.definitions());
+			request.pageContext().projectId());
 	}
 
-	private AgentResult toResult(final AiChatAnswer generated, final ToolCallCollector collector) {
-		final AgentIntent intent = toIntent(generated.intent().intent());
+	private Map<String, Object> toolContext(
+		final AuditActor actor,
+		final AgentRequest request,
+		final ToolCallCollector collector,
+		final Consumer<String> progress
+	) {
+		final Map<String, Object> context = new HashMap<>();
+		context.put(ToolContextKeys.USER_ID, actor.userId());
+		context.put(ToolContextKeys.SESSION_ID, request.sessionId());
+		context.put(ToolContextKeys.NOTE_ID, request.pageContext().noteId());
+		context.put(ToolContextKeys.PROJECT_ID, request.pageContext().projectId());
+		context.put(ToolContextKeys.COLLECTOR, collector);
+		context.put(ToolContextKeys.ACTOR, actor);
+		context.put(ToolContextKeys.SEEN_CALLS, new HashSet<String>());
+		context.put(ToolContextKeys.PROGRESS, progress);
+		return context;
+	}
+
+	private void appendDelta(
+		final AgentProgressListener progress,
+		final AtomicBoolean generating,
+		final StringBuilder answer,
+		final String text,
+		final AgentRequest request
+	) {
+		if (progress.isCancelled() || !clock.instant().isBefore(request.deadline())) {
+			throw new CustomException(ErrorCode.AI_TIMEOUT);
+		}
+		if (text == null || text.isEmpty()) {
+			return;
+		}
+		if (generating.compareAndSet(false, true)) {
+			notifyStage(progress, AgentStage.GENERATING);
+		}
+		answer.append(text);
+		notifyDelta(progress, text);
+	}
+
+	private AgentResult toResult(final String text, final IntentDecision decision, final ToolCallCollector collector) {
+		final AgentIntent intent = toIntent(decision.intent());
 		if (collector.pendingAction() != null) {
-			final String answer = generated.text().isBlank()
-				? "노트로 저장하려면 승인해 주세요."
-				: generated.text();
+			final String answer = text.isBlank() ? "노트로 저장하려면 승인해 주세요." : text;
 			return AgentResult.needsConfirmation(intent, answer, true, collector.sources(), collector.pendingAction());
 		}
 		if (collector.notConnected() && !collector.searched()) {
@@ -125,7 +182,33 @@ public class ToolCallingAiAgentService implements AiAgentService {
 		if (collector.searched() && collector.sources().isEmpty()) {
 			return AgentResult.noEvidence(intent);
 		}
-		return AgentResult.answered(intent, generated.text(), true, collector.sources());
+		if (text.isBlank()) {
+			throw new CustomException(ErrorCode.AI_GENERATION_FAILED);
+		}
+		return AgentResult.answered(intent, text, true, collector.sources());
+	}
+
+	private static IntentDecision decide(final List<String> toolNames) {
+		AssistantIntent intent = AssistantIntent.GENERAL;
+		String toolName = null;
+		for (final String name : toolNames) {
+			toolName = name;
+			intent = switch (name) {
+				case AgentToolNames.SEARCH_KNOWLEDGE -> AssistantIntent.KB_SEARCH;
+				case AgentToolNames.SEARCH_NOTES -> AssistantIntent.NOTE_SEARCH;
+				case AgentToolNames.SEARCH_TASKS -> AssistantIntent.TASK_QUERY;
+				case AgentToolNames.SEARCH_CALENDAR -> AssistantIntent.CALENDAR_QUERY;
+				case AgentToolNames.SEARCH_WORKLOGS -> AssistantIntent.WORKLOG_QUERY;
+				case AgentToolNames.SEARCH_PROJECTS -> AssistantIntent.PROJECT_QUERY;
+				case AgentToolNames.PROPOSE_NOTE_DRAFT -> AssistantIntent.SAVE_NOTE;
+				default -> intent;
+			};
+		}
+		if (toolNames.contains(AgentToolNames.PROPOSE_NOTE_DRAFT)) {
+			intent = AssistantIntent.SAVE_NOTE;
+			toolName = AgentToolNames.PROPOSE_NOTE_DRAFT;
+		}
+		return new IntentDecision(intent, toolName);
 	}
 
 	private static AgentIntent toIntent(final AssistantIntent intent) {
@@ -138,6 +221,20 @@ public class ToolCallingAiAgentService implements AiAgentService {
 			case SAVE_NOTE -> AgentIntent.SAVE_NOTE;
 			case PROJECT_QUERY, GENERAL -> AgentIntent.COMPOSITE;
 		};
+	}
+
+	private static RuntimeException unwrap(final RuntimeException exception) {
+		Throwable current = exception;
+		while (current != null) {
+			if (current instanceof CustomException custom) {
+				return custom;
+			}
+			if (current instanceof TimeoutException) {
+				return new CustomException(ErrorCode.AI_TIMEOUT, current);
+			}
+			current = current.getCause();
+		}
+		return exception;
 	}
 
 	private static void notifyStage(final AgentProgressListener listener, final AgentStage stage) {

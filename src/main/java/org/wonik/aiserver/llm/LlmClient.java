@@ -2,11 +2,6 @@ package org.wonik.aiserver.llm;
 
 import java.util.Map;
 
-import org.wonik.aiserver.llm.tool.LlmCompletion;
-import org.wonik.aiserver.llm.tool.LlmCompletionRequest;
-import org.wonik.global.common.exception.CustomException;
-import org.wonik.global.common.exception.ErrorCode;
-
 /**
  * LLM에 지시문을 보내고 답을 받는 약속.
  * 기능(WBS, 업무일지 등)은 이 약속만 알고, 실제 통신 방식은 모른다.
@@ -38,13 +33,5 @@ public interface LlmClient {
 	 */
 	default String chat(AiFeature feature, String systemPrompt, String userPrompt, Map<String, Object> jsonSchema) {
 		return chat(feature, systemPrompt, userPrompt);
-	}
-
-	/**
-	 * 도구를 고를 수 있는 스트리밍 호출. 기본 구현은 준비되지 않은 상태(503)로 본다.
-	 * 글자 답만 필요한 기존 기능은 {@link #chat(AiFeature, String, String)}를 그대로 쓴다.
-	 */
-	default LlmCompletion complete(LlmCompletionRequest request) {
-		throw new CustomException(ErrorCode.AI_NOT_READY);
 	}
 }
