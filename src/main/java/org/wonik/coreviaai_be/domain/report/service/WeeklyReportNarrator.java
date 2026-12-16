@@ -10,10 +10,11 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
+import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.stereotype.Component;
 import org.wonik.aiserver.llm.AiFeature;
 import org.wonik.aiserver.llm.AiLlmProperties;
-import org.wonik.aiserver.llm.LlmClient;
+import org.wonik.aiserver.llm.AiPrompt;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -30,12 +31,12 @@ public class WeeklyReportNarrator {
 	private static final int REQUEST_MAX = 200;
 	private static final int REQUESTS_MAX = 5;
 
-	private final LlmClient llmClient;
+	private final ChatModel chatModel;
 	private final AiLlmProperties properties;
 	private final JsonMapper jsonMapper;
 
-	public WeeklyReportNarrator(final LlmClient llmClient, final AiLlmProperties properties, final JsonMapper jsonMapper) {
-		this.llmClient = llmClient;
+	public WeeklyReportNarrator(final ChatModel chatModel, final AiLlmProperties properties, final JsonMapper jsonMapper) {
+		this.chatModel = chatModel;
 		this.properties = properties;
 		this.jsonMapper = jsonMapper;
 	}
@@ -50,11 +51,11 @@ public class WeeklyReportNarrator {
 			return thread;
 		});
 		try {
-			final Future<String> call = executor.submit(() -> llmClient.chat(
+			final Future<String> call = executor.submit(() -> AiPrompt.text(chatModel.call(AiPrompt.of(
 				AiFeature.WEEKLY_REPORT,
 				"너는 프로젝트 주간 리포트 작성자다. 입력된 수치와 이름만 사용하고, 없는 사실은 만들지 마라. "
 					+ "JSON만 반환한다. 키는 summary(문자열), requests(문자열 배열)이다.",
-				facts));
+				facts))));
 			final String raw = call.get(BUDGET.toSeconds(), TimeUnit.SECONDS);
 			return parse(raw);
 		} catch (final TimeoutException ex) {

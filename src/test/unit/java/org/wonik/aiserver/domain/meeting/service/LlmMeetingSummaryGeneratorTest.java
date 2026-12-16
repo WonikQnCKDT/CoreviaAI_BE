@@ -19,7 +19,8 @@ import org.wonik.aiserver.domain.meeting.policy.MeetingSummaryResponseParser;
 import org.wonik.aiserver.domain.meeting.policy.MeetingSummaryResultNormalizer;
 import org.wonik.aiserver.domain.meeting.policy.MeetingSummaryResultValidator;
 import org.wonik.aiserver.llm.AiFeature;
-import org.wonik.aiserver.llm.LlmClient;
+import org.springframework.ai.chat.model.ChatModel;
+import org.wonik.aiserver.llm.ChatModels;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
 
@@ -42,7 +43,7 @@ class LlmMeetingSummaryGeneratorTest {
 	@Test
 	@DisplayName("정상 답이면 정리·검사를 거친 회의록 초안을 돌려준다")
 	void summarizesMeeting() {
-		LlmMeetingSummaryGenerator generator = generatorWith((system, user) -> VALID_ANSWER);
+		LlmMeetingSummaryGenerator generator = generatorWith(ChatModels.answering((system, user) -> VALID_ANSWER));
 
 		AiMeetingSummaryResult result = generator.summarize(request("김개발이 다음 주 금요일까지 API 초안을 만든다."));
 
@@ -61,20 +62,12 @@ class LlmMeetingSummaryGeneratorTest {
 	void callsLlmWithMeetingFeatureAndPrompts() {
 		List<String> sent = new ArrayList<>();
 		List<AiFeature> features = new ArrayList<>();
-		LlmClient client = new LlmClient() {
-			@Override
-			public String chat(final String systemPrompt, final String userPrompt) {
-				throw new AssertionError("기능 구분 없는 호출은 쓰지 않는다");
-			}
-
-			@Override
-			public String chat(final AiFeature feature, final String systemPrompt, final String userPrompt) {
-				features.add(feature);
-				sent.add(systemPrompt);
-				sent.add(userPrompt);
-				return VALID_ANSWER;
-			}
-		};
+		ChatModel client = ChatModels.answering((feature, systemPrompt, userPrompt) -> {
+			features.add(feature);
+			sent.add(systemPrompt);
+			sent.add(userPrompt);
+			return VALID_ANSWER;
+		});
 
 		generatorWith(client).summarize(request("김개발이 다음 주 금요일까지 API 초안을 만든다."));
 
@@ -87,9 +80,9 @@ class LlmMeetingSummaryGeneratorTest {
 	@DisplayName("AI 호출 오류(504 등)는 그대로 전달한다")
 	void propagatesLlmError() {
 		CustomException timeout = new CustomException(ErrorCode.AI_TIMEOUT);
-		LlmMeetingSummaryGenerator generator = generatorWith((system, user) -> {
+		LlmMeetingSummaryGenerator generator = generatorWith(ChatModels.answering((system, user) -> {
 			throw timeout;
-		});
+		}));
 
 		assertThatThrownBy(() -> generator.summarize(request("회의 메모"))).isSameAs(timeout);
 	}
@@ -97,7 +90,7 @@ class LlmMeetingSummaryGeneratorTest {
 	@Test
 	@DisplayName("형식이 틀린 답은 502 AI_GENERATION_FAILED로 처리한다")
 	void malformedAnswerFails() {
-		LlmMeetingSummaryGenerator generator = generatorWith((system, user) -> "JSON이 없는 그냥 글");
+		LlmMeetingSummaryGenerator generator = generatorWith(ChatModels.answering((system, user) -> "JSON이 없는 그냥 글"));
 
 		assertThatThrownBy(() -> generator.summarize(request("회의 메모")))
 			.isInstanceOfSatisfying(CustomException.class,
@@ -107,7 +100,7 @@ class LlmMeetingSummaryGeneratorTest {
 	@Test
 	@DisplayName("요약이 빈 답은 검사에서 걸러 502 AI_GENERATION_FAILED로 처리한다")
 	void invalidContentFails() {
-		LlmMeetingSummaryGenerator generator = generatorWith((system, user) -> "{\"summary\":\"   \"}");
+		LlmMeetingSummaryGenerator generator = generatorWith(ChatModels.answering((system, user) -> "{\"summary\":\"   \"}"));
 
 		assertThatThrownBy(() -> generator.summarize(request("회의 메모")))
 			.isInstanceOfSatisfying(CustomException.class,
@@ -118,19 +111,19 @@ class LlmMeetingSummaryGeneratorTest {
 	@DisplayName("회의 텍스트가 비어 있으면 LLM을 부르지 않고 거부한다")
 	void blankMeetingTextIsRejectedBeforeCallingLlm() {
 		List<String> sent = new ArrayList<>();
-		LlmMeetingSummaryGenerator generator = generatorWith((system, user) -> {
+		LlmMeetingSummaryGenerator generator = generatorWith(ChatModels.answering((system, user) -> {
 			sent.add(user);
 			return VALID_ANSWER;
-		});
+		}));
 
 		assertThatThrownBy(() -> generator.summarize(request("   "))).isInstanceOf(IllegalArgumentException.class);
 		assertThat(sent).isEmpty();
 	}
 
-	private LlmMeetingSummaryGenerator generatorWith(final LlmClient llmClient) {
+	private LlmMeetingSummaryGenerator generatorWith(final ChatModel chatModel) {
 		return new LlmMeetingSummaryGenerator(
 			new MeetingPromptBuilder(jsonMapper, clock),
-			llmClient,
+			chatModel,
 			new MeetingSummaryResponseParser(jsonMapper),
 			new MeetingSummaryResultNormalizer(),
 			new MeetingSummaryResultValidator());

@@ -22,10 +22,12 @@ import org.wonik.aiserver.domain.wbs.api.AiWbsTeamMember;
 import org.wonik.aiserver.domain.wbs.policy.WbsDraftResponseParser;
 import org.wonik.aiserver.domain.wbs.policy.WbsDraftResultNormalizer;
 import org.wonik.aiserver.domain.wbs.policy.WbsDraftResultValidator;
+import org.wonik.aiserver.llm.AiFeature;
 import org.wonik.aiserver.llm.AiGovernanceProperties;
 import org.wonik.aiserver.llm.AiLlmProperties;
-import org.wonik.aiserver.llm.LlmClient;
-import org.wonik.aiserver.llm.WixAiLlmClient;
+import org.wonik.aiserver.llm.AiPrompt;
+import org.springframework.ai.chat.model.ChatModel;
+import org.wonik.aiserver.llm.GovernedChatModel;
 import org.wonik.global.common.exception.CustomException;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -43,10 +45,11 @@ class LlmWbsDraftGeneratorLiveTest {
 	@Test
 	@DisplayName("[수동] 실제 LLM에 짧은 질문을 보내 연결을 확인한다")
 	void connection() {
-		LlmClient client = realClient();
+		ChatModel client = realClient();
 
 		long start = System.nanoTime();
-		String answer = client.chat("당신은 짧게 답하는 도우미입니다.", "안녕이라고만 답해 주세요.");
+		String answer = AiPrompt.text(client.call(AiPrompt.of(
+			AiFeature.WBS_DRAFT, "당신은 짧게 답하는 도우미입니다.", "안녕이라고만 답해 주세요.")));
 		long millis = (System.nanoTime() - start) / 1_000_000;
 
 		System.out.println("[LIVE] 응답 시간(ms) = " + millis);
@@ -88,7 +91,7 @@ class LlmWbsDraftGeneratorLiveTest {
 		assertThat(result.stages()).isNotEmpty();
 	}
 
-	private LlmClient realClient() {
+	private ChatModel realClient() {
 		String baseUrl = System.getenv("AI_LLM_BASE_URL");
 		String model = System.getenv("AI_LLM_MODEL");
 		String apiKey = System.getenv("AI_LLM_API_KEY");
@@ -97,7 +100,7 @@ class LlmWbsDraftGeneratorLiveTest {
 
 		AiLlmProperties properties = new AiLlmProperties(baseUrl, model, apiKey, Duration.ofSeconds(5),
 			Duration.ofSeconds(120), Duration.ofSeconds(180), 2, Duration.ofMillis(500), Duration.ofSeconds(4));
-		return new WixAiLlmClient(properties, AiGovernanceProperties.internalOnly(), clock);
+		return GovernedChatModel.connected(properties, AiGovernanceProperties.internalOnly(), clock);
 	}
 
 	private static AiWbsGenerateRequest sampleRequest() {

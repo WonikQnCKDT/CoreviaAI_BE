@@ -22,11 +22,13 @@ import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
@@ -36,95 +38,96 @@ import com.openai.errors.OpenAIInvalidDataException;
 import com.openai.errors.OpenAIIoException;
 import com.openai.errors.OpenAIServiceException;
 
+import reactor.core.publisher.Flux;
+
 /**
- * 사내 웍스 AI를 Spring AI {@link OpenAiChatModel}로 호출한다.
- * 챗봇의 스트리밍·도구 호출과 같은 구현체이고, 여기서는 동기 응답만 받는다.
- * 시간 제한(연결·응답·전체)과 재시도(일시 오류만, 지수 백오프 + 지터)는 이 클래스가 맡는다.
- * 모델은 같은 주소·키로 고른다. 기본은 초안용 모델이고, 경량 모델 목록에 있는 기능은 빠른 모델을 쓴다.
+ * Spring이 만든 {@link OpenAiChatModel} 하나로 동기 응답을 받는다.
+ * 보내기 전 가드레일, 재시도, 마감 시간, JSON 스키마는 이 호출 앞에 둔다.
+ * 스트리밍은 챗봇이 그대로 쓰도록 같은 모델에 그대로 넘긴다.
  */
 @Component
+@Primary
 @EnableConfigurationProperties({ AiLlmProperties.class, AiGovernanceProperties.class, AiFastModelProperties.class })
-public class WixAiLlmClient implements LlmClient {
+public class GovernedChatModel implements ChatModel {
 
-	private static final Logger log = LoggerFactory.getLogger(WixAiLlmClient.class);
+	private static final Logger log = LoggerFactory.getLogger(GovernedChatModel.class);
 
 	/** LLM 서버가 잠깐 바쁘거나 재시작 중일 때 나오는 응답이라 다시 보내 볼 가치가 있다. */
 	private static final Set<Integer> RETRYABLE_STATUS = Set.of(429, 502, 503, 504);
 
+	private final ChatModel delegate;
 	private final AiLlmProperties properties;
 	private final Clock clock;
 	private final Sleeper sleeper;
 	private final RandomGenerator random;
 	private final PromptGovernance governance;
 	private final AiFastModelProperties fastModel;
-	private final ChatModel chatModel;
+
+	/** 라이브 테스트가 환경 변수로 받은 주소에 같은 정책을 붙일 때 쓴다. */
+	public static GovernedChatModel connected(
+		final AiLlmProperties properties,
+		final AiGovernanceProperties governance,
+		final Clock clock
+	) {
+		final String apiKey = properties.apiKey() == null ? "" : properties.apiKey();
+		final OpenAiChatModel model = OpenAiChatModel.builder()
+			.options(OpenAiChatOptions.builder()
+				.baseUrl(properties.baseUrl())
+				.apiKey(apiKey)
+				.model(properties.model())
+				.timeout(properties.readTimeout())
+				.maxRetries(0)
+				.build())
+			.build();
+		return new GovernedChatModel(model, properties, clock, Sleeper.SYSTEM,
+			() -> ThreadLocalRandom.current().nextLong(), new PromptGovernance(governance), AiFastModelProperties.none());
+	}
 
 	@Autowired
-	public WixAiLlmClient(final AiLlmProperties properties, final AiGovernanceProperties governanceProperties,
-		final AiFastModelProperties fastModel, final Clock clock) {
-		this(properties, clock, Sleeper.SYSTEM, () -> ThreadLocalRandom.current().nextLong(),
+	public GovernedChatModel(
+		final OpenAiChatModel delegate,
+		final AiLlmProperties properties,
+		final AiGovernanceProperties governanceProperties,
+		final AiFastModelProperties fastModel,
+		final Clock clock
+	) {
+		this(delegate, properties, clock, Sleeper.SYSTEM, () -> ThreadLocalRandom.current().nextLong(),
 			new PromptGovernance(governanceProperties), fastModel);
 	}
 
-	/** 경량 모델 지정 없이 만든다. 모든 기능이 기본 모델을 쓴다. */
-	public WixAiLlmClient(final AiLlmProperties properties, final AiGovernanceProperties governanceProperties,
-		final Clock clock) {
-		this(properties, governanceProperties, AiFastModelProperties.none(), clock);
-	}
-
-	/** 테스트에서 가짜 쉬기·가짜 무작위를 끼우기 위한 생성자. 정책이 없으면 사내 모델만 쓴다. */
-	WixAiLlmClient(final AiLlmProperties properties, final Clock clock, final Sleeper sleeper,
-		final RandomGenerator random) {
-		this(properties, clock, sleeper, random, new PromptGovernance(AiGovernanceProperties.internalOnly()),
-			AiFastModelProperties.none());
-	}
-
-	WixAiLlmClient(final AiLlmProperties properties, final Clock clock, final Sleeper sleeper,
-		final RandomGenerator random, final PromptGovernance governance, final AiFastModelProperties fastModel) {
+	public GovernedChatModel(
+		final ChatModel delegate,
+		final AiLlmProperties properties,
+		final Clock clock,
+		final Sleeper sleeper,
+		final RandomGenerator random,
+		final PromptGovernance governance,
+		final AiFastModelProperties fastModel
+	) {
+		this.delegate = delegate;
 		this.properties = properties;
 		this.clock = clock;
 		this.sleeper = sleeper;
 		this.random = random;
 		this.governance = governance;
 		this.fastModel = fastModel;
-		this.chatModel = openAiChatModel(properties);
 	}
 
 	@Override
-	public String chat(final String systemPrompt, final String userPrompt) {
-		return chat(AiFeature.WBS_DRAFT, systemPrompt, userPrompt);
-	}
-
-	@Override
-	public String chat(final AiFeature feature, final String systemPrompt, final String userPrompt) {
-		return complete(feature, systemPrompt, userPrompt, null);
-	}
-
-	@Override
-	public String chat(
-		final AiFeature feature,
-		final String systemPrompt,
-		final String userPrompt,
-		final Map<String, Object> jsonSchema
-	) {
-		return complete(feature, systemPrompt, userPrompt, jsonSchema);
-	}
-
-	private String complete(
-		final AiFeature feature,
-		final String systemPrompt,
-		final String userPrompt,
-		final Map<String, Object> jsonSchema
-	) {
-		if (systemPrompt == null || userPrompt == null || userPrompt.isBlank()) {
+	public ChatResponse call(final Prompt prompt) {
+		final String systemPrompt = AiPrompt.system(prompt);
+		final String userPrompt = AiPrompt.user(prompt).getText();
+		if (systemPrompt == null || systemPrompt.isBlank() || userPrompt == null || userPrompt.isBlank()) {
 			throw new IllegalArgumentException("지시문과 처리할 내용은 비어 있을 수 없다");
 		}
-		if (chatModel == null) {
+		if (!properties.isConfigured() || !isHttpUrl(properties.baseUrl())) {
 			throw new CustomException(ErrorCode.AI_NOT_READY);
 		}
 
+		final AiFeature feature = AiPrompt.feature(prompt);
 		final String model = fastModel.modelFor(feature, properties.model());
 		final PreparedPrompt prepared = governance.prepare(feature, model, systemPrompt, userPrompt);
+		final Map<String, Object> jsonSchema = AiPrompt.schema(prompt);
 		final Instant deadline = clock.instant().plus(properties.overallDeadline());
 		Throwable lastFailure = null;
 
@@ -141,7 +144,7 @@ public class WixAiLlmClient implements LlmClient {
 				if (attemptTimeout.toMillis() < 1) {
 					attemptTimeout = Duration.ofMillis(1);
 				}
-				return readContent(chatModel.call(prompt(prepared, jsonSchema, attemptTimeout)), prepared.model());
+				return readContent(delegate.call(outbound(prepared, jsonSchema, attemptTimeout)), prepared.model());
 			} catch (CustomException exception) {
 				throw exception;
 			} catch (RuntimeException exception) {
@@ -181,23 +184,17 @@ public class WixAiLlmClient implements LlmClient {
 		}
 	}
 
-	private static ChatModel openAiChatModel(final AiLlmProperties properties) {
-		if (!properties.isConfigured() || !isHttpUrl(properties.baseUrl())) {
-			return null;
-		}
-		final String apiKey = properties.apiKey() == null ? "" : properties.apiKey();
-		final OpenAiChatOptions options = OpenAiChatOptions.builder()
-			.baseUrl(normalizeBaseUrl(properties.baseUrl()))
-			.apiKey(apiKey)
-			.model(properties.model())
-			.timeout(properties.readTimeout())
-			.maxRetries(0)
-			.build();
-		return OpenAiChatModel.builder().options(options).build();
+	@Override
+	public Flux<ChatResponse> stream(final Prompt prompt) {
+		return delegate.stream(prompt);
 	}
 
-	private static Prompt prompt(final PreparedPrompt prepared, final Map<String, Object> jsonSchema,
-		final Duration timeout) {
+	@Override
+	public ChatOptions getOptions() {
+		return delegate.getOptions();
+	}
+
+	private static Prompt outbound(final PreparedPrompt prepared, final Map<String, Object> jsonSchema, final Duration timeout) {
 		final OpenAiChatOptions.Builder options = OpenAiChatOptions.builder()
 			.model(prepared.model())
 			.timeout(timeout);
@@ -218,12 +215,9 @@ public class WixAiLlmClient implements LlmClient {
 			new UserMessage(prepared.userPrompt())), options.build());
 	}
 
-	private static String readContent(final ChatResponse response, final String model) {
-		if (response == null || response.getResult() == null || response.getResult().getOutput() == null) {
-			throw new CustomException(ErrorCode.AI_GENERATION_FAILED);
-		}
-		final String text = response.getResult().getOutput().getText();
-		if (text == null || text.isBlank()) {
+	private static ChatResponse readContent(final ChatResponse response, final String model) {
+		final String text = AiPrompt.text(response);
+		if (text.isBlank()) {
 			throw new CustomException(ErrorCode.AI_GENERATION_FAILED);
 		}
 		if (response.getMetadata() != null && response.getMetadata().getUsage() != null) {
@@ -233,10 +227,13 @@ public class WixAiLlmClient implements LlmClient {
 				response.getMetadata().getUsage().getCompletionTokens(),
 				response.getMetadata().getUsage().getTotalTokens());
 		}
-		return text;
+		return response;
 	}
 
 	private static boolean isHttpUrl(final String baseUrl) {
+		if (baseUrl == null || baseUrl.isBlank()) {
+			return false;
+		}
 		try {
 			final URI uri = URI.create(normalizeBaseUrl(baseUrl));
 			final String scheme = uri.getScheme();

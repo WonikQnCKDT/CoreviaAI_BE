@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 
+import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.wonik.aiserver.domain.worklog.api.WorklogSummaryGenerator;
@@ -12,7 +13,7 @@ import org.wonik.aiserver.domain.worklog.api.WorklogSummaryResult;
 import org.wonik.aiserver.domain.worklog.policy.WorklogSummaryResponseParser;
 import org.wonik.aiserver.domain.worklog.policy.WorklogSummaryResultValidator;
 import org.wonik.aiserver.llm.AiFeature;
-import org.wonik.aiserver.llm.LlmClient;
+import org.wonik.aiserver.llm.AiPrompt;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
 
@@ -20,17 +21,17 @@ import org.wonik.global.common.exception.ErrorCode;
 public class LlmWorklogSummaryGenerator implements WorklogSummaryGenerator {
 
 	private final WorklogSummaryPromptBuilder promptBuilder;
-	private final LlmClient llmClient;
+	private final ChatModel chatModel;
 	private final WorklogSummaryResponseParser responseParser;
 	private final WorklogSummaryResultValidator resultValidator;
 	private final Clock clock;
 	private final boolean enabled;
 
-	public LlmWorklogSummaryGenerator(final WorklogSummaryPromptBuilder promptBuilder, final LlmClient llmClient,
+	public LlmWorklogSummaryGenerator(final WorklogSummaryPromptBuilder promptBuilder, final ChatModel chatModel,
 		final WorklogSummaryResponseParser responseParser, final WorklogSummaryResultValidator resultValidator,
 		final Clock clock, @Value("${app.ai.worklog-summary.enabled:false}") final boolean enabled) {
 		this.promptBuilder = promptBuilder;
-		this.llmClient = llmClient;
+		this.chatModel = chatModel;
 		this.responseParser = responseParser;
 		this.resultValidator = resultValidator;
 		this.clock = clock;
@@ -53,7 +54,7 @@ public class LlmWorklogSummaryGenerator implements WorklogSummaryGenerator {
 		requireTime(started, remaining);
 
 		// An in-flight synchronous call follows the shared client's own deadline.
-		final String answer = llmClient.chat(AiFeature.WORKLOG_SUMMARY, systemPrompt, userPrompt);
+		final String answer = AiPrompt.text(chatModel.call(AiPrompt.of(AiFeature.WORKLOG_SUMMARY, systemPrompt, userPrompt)));
 		requireTime(started, remaining);
 
 		final WorklogSummaryResult result = responseParser.parse(answer);
