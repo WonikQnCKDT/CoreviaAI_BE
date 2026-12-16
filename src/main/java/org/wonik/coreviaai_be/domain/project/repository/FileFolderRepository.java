@@ -15,6 +15,8 @@ public interface FileFolderRepository extends JpaRepository<FileFolder, Long> {
 
 	List<FileFolder> findAllByProjectIdOrderByIdAsc(Long projectId);
 
+	boolean existsByIdAndProjectId(Long id, Long projectId);
+
 	/**
 	 * 폴더 행을 잠그고 찾는다. 폴더 삭제와, 그 폴더로 파일을 옮기거나 하위 폴더·파일을 넣는 요청을 순서대로 처리해
 	 * 지운 폴더를 가리키는 행이 생기지 않게 한다(SCRUM-207).

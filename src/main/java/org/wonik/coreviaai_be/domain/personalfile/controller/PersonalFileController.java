@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import org.wonik.coreviaai_be.common.file.FileCopyRequest;
 import org.wonik.coreviaai_be.domain.personalfile.dto.request.CreatePersonalFileFolderRequest;
 import org.wonik.coreviaai_be.domain.personalfile.dto.request.MovePersonalFileRequest;
 import org.wonik.coreviaai_be.domain.personalfile.dto.request.RenamePersonalFileFolderRequest;
@@ -75,6 +76,13 @@ public class PersonalFileController {
 		@RequestParam(value = "folderId", required = false) @Positive final Long folderId
 	) {
 		return ApiResponse.success(fileService.upload(actor, file, folderId));
+	}
+
+	/** 프로젝트 파일을 내 파일로 복사(SCRUM-207). 201, requestId로 멱등. */
+	@PostMapping("/copies")
+	@ResponseStatus(HttpStatus.CREATED)
+	public ApiResponse<PersonalFileResponse> copy(final AuditActor actor, @RequestBody final FileCopyRequest request) {
+		return ApiResponse.success(fileService.copyIdempotent(actor, request));
 	}
 
 	@GetMapping("/{fileId}/download")

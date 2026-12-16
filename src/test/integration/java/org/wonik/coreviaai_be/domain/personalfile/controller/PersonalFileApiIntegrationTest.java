@@ -49,6 +49,7 @@ class PersonalFileApiIntegrationTest extends ProjectApiTestSupport {
 
 	private static final String FILES = "/api/me/files";
 	private static final String FOLDERS = FILES + "/folders";
+	private static final String COPIES = FILES + "/copies";
 	private static final byte[] CONTENT = "개인 메모 PLAINTEXT-MARKER".getBytes(StandardCharsets.UTF_8);
 
 	@Autowired
@@ -347,6 +348,97 @@ class PersonalFileApiIntegrationTest extends ProjectApiTestSupport {
 			ErrorCode.PERSONAL_FILE_FOLDER_NOT_FOUND);
 		expectError(upload(dev, "c.txt", "text/plain", CONTENT, target), ErrorCode.PERSONAL_FILE_FOLDER_NOT_FOUND);
 		deleteAs(null, url, top).andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	@DisplayName("프로젝트 파일을 내 폴더로 복사하면 201·favorite=false, 새 키로 다시 암호화하고 이름 없이 감사한다. 재전송은 같은 응답, 다른 본문 409")
+	void copiesProjectFileToOwnFiles() throws Exception {
+		final Cookie dev = loginAs(developer);
+		final long projectId = fileProject("PFILE-1");
+		final long sourceFile = projectUpload(dev, projectId, "계약서.pdf");
+		final long folderId = created(postJson(FOLDERS, dev, body("name", "받은 파일"))).get("id").asLong();
+		final String requestId = newRequestId();
+		final Map<String, Object> body = copyBody(requestId, "PROJECT", projectId, sourceFile, folderId);
+
+		final JsonNode copied = created(postJson(COPIES, dev, body));
+		final long copyId = copied.get("id").asLong();
+		assertThat(copied.get("originalName").asString()).isEqualTo("계약서.pdf");
+		assertThat(copied.get("sizeBytes").asLong()).isEqualTo(CONTENT.length);
+		assertThat(copied.get("folderId").asLong()).isEqualTo(folderId);
+		assertThat(copied.get("favorite").asBoolean()).isFalse();
+		final String copyKey = jdbcTemplate.queryForObject("select file_path from user_files where id = ?", String.class, copyId);
+		final String sourceKey = jdbcTemplate.queryForObject("select file_path from files where id = ?", String.class, sourceFile);
+		assertThat(copyKey).isNotEqualTo(sourceKey);
+		final MvcResult download = mockMvc.perform(get(FILES + "/{id}/download", copyId).cookie(dev))
+			.andExpect(status().isOk()).andReturn();
+		assertThat(download.getResponse().getContentAsByteArray()).isEqualTo(CONTENT);
+
+		final List<AuditLog> logs = auditLogs(AuditAction.FILE_COPIED);
+		assertThat(logs).hasSize(1);
+		assertThat(logs.get(0).getTargetType()).isEqualTo(AuditTargetType.PERSONAL_FILE);
+		assertThat(logs.get(0).getTargetId()).isEqualTo(copyId);
+		assertThat(logs.get(0).getDetails()).contains(String.valueOf(sourceFile)).doesNotContain("계약서");
+
+		assertThat(created(postJson(COPIES, dev, body)).get("id").asLong()).isEqualTo(copyId);
+		assertThat(jdbcTemplate.queryForObject("select count(*) from user_files where owner_user_id = ?", Integer.class,
+			developer.getId())).isOne();
+		expectError(postJson(COPIES, dev, copyBody(requestId, "PROJECT", projectId, sourceFile, null)),
+			ErrorCode.REQUEST_ID_CONFLICT);
+	}
+
+	@Test
+	@DisplayName("내 파일로 복사 판정: 본문 400(개인 원본 포함) → 남의 폴더 404 → 원본 비멤버 403·파일 404 → 크기 413. 시스템 관리자는 404, 미로그인 401")
+	void copyToOwnFilesRejects() throws Exception {
+		final Cookie dev = loginAs(developer);
+		final long projectId = fileProject("PFILE-2");
+		final long sourceFile = projectUpload(dev, projectId, "원본.txt");
+		final long ownFile = createdId(dev, "내 파일.txt");
+		final long othersFolder = created(postJson(FOLDERS, loginAs(outsider), body("name", "남의 폴더"))).get("id").asLong();
+
+		expectError(postJson(COPIES, dev, copyBody(newRequestId(), "PERSONAL", null, ownFile, null)),
+			ErrorCode.INVALID_FILE_COPY_REQUEST);
+		expectError(postJson(COPIES, dev, copyBody(newRequestId(), "PROJECT", projectId, -1L, null)),
+			ErrorCode.INVALID_FILE_COPY_REQUEST);
+		expectError(postJson(COPIES, dev, body("source", body("space", "PROJECT", "projectId", projectId, "fileId", sourceFile))),
+			ErrorCode.INVALID_FILE_COPY_REQUEST);
+		expectError(postJson(COPIES, dev, copyBody(newRequestId(), "PROJECT", projectId, sourceFile, othersFolder)),
+			ErrorCode.PERSONAL_FILE_FOLDER_NOT_FOUND);
+		expectError(postJson(COPIES, loginAs(outsider), copyBody(newRequestId(), "PROJECT", projectId, sourceFile, null)),
+			ErrorCode.PROJECT_FILE_FORBIDDEN);
+		expectError(postJson(COPIES, dev, copyBody(newRequestId(), "PROJECT", projectId, Long.MAX_VALUE, null)),
+			ErrorCode.PROJECT_FILE_NOT_FOUND);
+		final User admin = saveUser("sysadmin02", USER_PASSWORD, SystemRole.SYSTEM_ADMIN, null);
+		expectError(postJson(COPIES, loginAs(admin), copyBody(newRequestId(), "PROJECT", projectId, sourceFile, null)),
+			ErrorCode.PROJECT_NOT_FOUND);
+		jdbcTemplate.update("update files set size_bytes = ? where id = ?", fileStorageProperties.maxSizeBytes() + 1, sourceFile);
+		expectError(postJson(COPIES, dev, copyBody(newRequestId(), "PROJECT", projectId, sourceFile, null)),
+			ErrorCode.PERSONAL_FILE_TOO_LARGE);
+		postJson(COPIES, null, copyBody(newRequestId(), "PROJECT", projectId, sourceFile, null))
+			.andExpect(status().isUnauthorized());
+
+		assertThat(jdbcTemplate.queryForObject("select count(*) from user_files", Integer.class)).isOne();
+		assertThat(auditLogs(AuditAction.FILE_COPIED)).isEmpty();
+	}
+
+	private static Map<String, Object> copyBody(final String requestId, final String space, final Long projectId,
+		final Long fileId, final Long folderId) {
+		return body("requestId", requestId, "source", body("space", space, "projectId", projectId, "fileId", fileId),
+			"folderId", folderId);
+	}
+
+	private long fileProject(final String code) throws Exception {
+		final Map<String, Object> body = validCreateBody(code);
+		body.put("features", List.of("WBS", "FILE"));
+		body.put("gateApproverActor", null);
+		return createProject(body);
+	}
+
+	private long projectUpload(final Cookie cookie, final long projectId, final String name) throws Exception {
+		return readResponse(mockMvc.perform(multipart(PROJECTS + "/{id}/files", projectId)
+				.file(file(name, "application/octet-stream", CONTENT))
+				.param("requestId", newRequestId())
+				.cookie(cookie)))
+			.get("id").asLong();
 	}
 
 	private ResultActions putAs(final Cookie cookie, final String url, final Object... uriVariables) throws Exception {
