@@ -21,7 +21,14 @@ public final class OverloadIndicators {
     private OverloadIndicators() {
     }
 
-    /** 담당자 한 명의 과부하 결과. */
+    /**
+     * 담당자 한 명의 과부하 결과 (명세 "업무 과부하 감지").
+     *
+     * @param w01 기간 내 잔여 예상 공수(MD). 담당자가 맡은 미완료 업무의 W07 합계.
+     * @param w02 기간 내 잔여 가용 공수(MD). 분석 기간의 영업일 수 × 하루 1MD. 현재는 항상 5.
+     * @param w03 공수 초과량(MD). w01 − w02. 양수이면 과부하 위험, 0 이하이면 정상이다.
+     * @param w04 업무 부하율(%). w01 ÷ w02 × 100. w02가 0이면 null.
+     */
     public record PersonLoad(
             BigDecimal w01,
             BigDecimal w02,
@@ -38,6 +45,7 @@ public final class OverloadIndicators {
         List<LocalDate> analysis = analysisDays(baseDate);
         Set<LocalDate> analysisSet = Set.copyOf(analysis);
 
+        // W01: 담당자가 맡은 미완료 업무의 W07을 모두 더한다. 여러 프로젝트의 업무를 합산한다.
         BigDecimal w01 = BigDecimal.ZERO;
         for (TaskInput task : personTasks) {
 			if (task.completed() || !task.assigneeIds().contains(personId)) {
@@ -45,16 +53,25 @@ public final class OverloadIndicators {
             }
             w01 = w01.add(w07(task, baseDate, analysisSet));
         }
+        // W02: 기간 내 가용 공수(MD) = 분석 기간 영업일 수 × 1MD (현재 5)
+        // W03: 공수 초과량(MD) = W01 − W02. 양수이면 과부하 위험이다.
         BigDecimal w02 = BigDecimal.valueOf(analysis.size());
         BigDecimal w03 = w01.subtract(w02);
+        // W04: 업무 부하율(%) = W01 ÷ W02 × 100. W02가 0이면 계산하지 않는다.
         BigDecimal w04 = w02.signum() == 0 ? null
                 : w01.multiply(HUNDRED).divide(w02, SCALE, RoundingMode.HALF_UP);
         return new PersonLoad(w01.setScale(SCALE, RoundingMode.HALF_UP), w02, w03.setScale(SCALE, RoundingMode.HALF_UP), w04);
     }
 
     /**
-     * W07: 업무의 남은 공수(D07)를 남은 영업일(D03) 기준으로 나눈 뒤, 분석 기간과 겹치는 날 수만큼 곱한다.
-     * 마감이 지나 남은 영업일이 0이면 남은 공수 전부를 분석 기간에 둔다.
+     * W07: 기간 내 업무별 예상 공수(MD) = D07 × W06 ÷ W05.
+     * <ul>
+     *   <li>D07: 잔여 예상 공수. 예상 공수 × (100 − 진척률) ÷ 100 (DelayIndicators의 D07과 같은 식이다).</li>
+     *   <li>W05: 잔여 영업일. 기준일 다음 날(시작 전이면 시작일)부터 종료일까지의 영업일 수 (= D03).</li>
+     *   <li>W06: 기간 내 잔여 영업일. W05 중 분석 기간(5영업일)에 든 날의 수.</li>
+     * </ul>
+     * 마감이 지나 W05가 0이면 잔여 공수 전부를 분석 기간에 둔다. 분석 기간의 첫 영업일이 기준일 다음 영업일이라
+     * 항상 기간 안에 들어가므로 명세의 "기간 밖이면 0" 조건은 결과가 같다.
      */
     static BigDecimal w07(final TaskInput task, final LocalDate baseDate, final Set<LocalDate> analysisSet) {
 		BigDecimal perAssigneeEffort = task.assigneeIds().isEmpty() ? BigDecimal.ZERO
@@ -76,7 +93,7 @@ public final class OverloadIndicators {
                 .divide(BigDecimal.valueOf(window.size()), 4, RoundingMode.HALF_UP);
     }
 
-    /** 기준일 다음 영업일부터 5영업일. */
+    /** 분석 기간: 기준일 다음 날부터 영업일 5개를 고른다. 주말은 건너뛴다. */
     static List<LocalDate> analysisDays(final LocalDate baseDate) {
         List<LocalDate> days = new ArrayList<>();
         for (LocalDate d = baseDate.plusDays(1); days.size() < ANALYSIS_WORKDAYS; d = d.plusDays(1)) {
