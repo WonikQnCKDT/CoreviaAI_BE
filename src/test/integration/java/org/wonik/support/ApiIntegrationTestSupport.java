@@ -202,6 +202,10 @@ public abstract class ApiIntegrationTestSupport {
 	}
 
 	/** null 값을 넣을 수 있는 요청 본문(Map.of는 null을 허용하지 않는다). 키·값을 번갈아 넘긴다. */
+	protected static String newRequestId() {
+		return UUID.randomUUID().toString();
+	}
+
 	protected static Map<String, Object> body(final Object... keyValues) {
 		final Map<String, Object> body = new LinkedHashMap<>();
 		for (int i = 0; i < keyValues.length; i += 2) {

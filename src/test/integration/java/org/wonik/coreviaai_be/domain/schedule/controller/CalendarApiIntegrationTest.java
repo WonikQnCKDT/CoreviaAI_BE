@@ -92,7 +92,7 @@ class CalendarApiIntegrationTest extends ProjectApiTestSupport {
 
 	private long createMilestone(final String name, final String targetDate) throws Exception {
 		return readResponse(postJson(MILESTONES.replace("{projectId}", String.valueOf(projectId)), pm,
-			body("name", name, "targetDate", targetDate, "taskIds", List.of()))).get("id").asLong();
+			body("requestId", newRequestId(), "name", name, "targetDate", targetDate, "taskIds", List.of()))).get("id").asLong();
 	}
 
 	private long createMeeting(final String title, final String heldAt) throws Exception {

@@ -225,21 +225,21 @@ class MeetingApiIntegrationTest extends ProjectApiTestSupport {
 		assertThat(createMeeting(member, request).get("id").asLong()).isEqualTo(id);
 		final Map<String, Object> changed = basicMeeting("다른 내용");
 		changed.put("requestId", request.get("requestId"));
-		expectError(postJson(url(MEETINGS), member, changed), ErrorCode.MEETING_REQUEST_CONFLICT);
+		expectError(postJson(url(MEETINGS), member, changed), ErrorCode.REQUEST_ID_CONFLICT);
 		assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM meetings", Integer.class)).isEqualTo(1);
 		deleteAs(member, MEETING, projectId, id).andExpect(status().isNoContent());
-		expectError(postJson(url(MEETINGS), member, request), ErrorCode.MEETING_REQUEST_DELETED);
+		assertThat(createMeeting(member, request).get("id").asLong()).isEqualTo(id);
 		assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM meetings", Integer.class)).isZero();
 	}
 
 	@Test
-	void replayReturnsCurrentMeetingAndKeyIsScopedToAuthor() throws Exception {
+	void replayReturnsOriginalMeetingAndKeyIsScopedToAuthor() throws Exception {
 		final Map<String, Object> request = basicMeeting("원래 제목");
 		final long firstId = createMeeting(member, request).get("id").asLong();
 		readResponse(patchJson(member, updateBody("수정된 제목", 0), MEETING, projectId, firstId));
 		final JsonNode replay = createMeeting(member, request);
 		assertThat(replay.get("id").asLong()).isEqualTo(firstId);
-		assertThat(replay.get("title").asString()).isEqualTo("수정된 제목");
+		assertThat(replay.get("title").asString()).isEqualTo("원래 제목");
 		assertThat(createMeeting(pm, request).get("id").asLong()).isNotEqualTo(firstId);
 	}
 

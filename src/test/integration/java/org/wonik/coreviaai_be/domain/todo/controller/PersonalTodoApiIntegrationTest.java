@@ -67,7 +67,7 @@ class PersonalTodoApiIntegrationTest extends ProjectApiTestSupport {
 		final UUID requestId=UUID.randomUUID();
 		final JsonNode first=createTodo(cookie,"Plan",null,requestId);
 		assertThat(createTodo(cookie,"Plan",null,requestId)).isEqualTo(first);
-		expectError(postJson(URL,cookie,body("requestId",requestId,"title","Other")),ErrorCode.TODO_REQUEST_CONFLICT);
+		expectError(postJson(URL,cookie,body("requestId",requestId,"title","Other")),ErrorCode.REQUEST_ID_CONFLICT);
 		patchJson(cookie,body("title","Edited","done",true),URL+"/{id}",first.get("id").asLong()).andExpect(status().isOk());
 		assertThat(createTodo(cookie,"Plan",null,requestId)).isEqualTo(first);
 		createTodo(loginAs(outsider),"Plan",null,requestId);

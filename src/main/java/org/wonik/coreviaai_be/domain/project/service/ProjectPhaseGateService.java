@@ -33,6 +33,10 @@ import org.wonik.global.user.entity.User;
 import org.wonik.global.user.repository.UserRepository;
 
 import lombok.RequiredArgsConstructor;
+import org.wonik.global.idempotency.IdempotentRequestExecutor;
+import org.wonik.global.idempotency.RequestFingerprint;
+import org.wonik.coreviaai_be.domain.project.service.result.ProjectPhaseResult;
+import java.util.UUID;
 
 /**
  * 단계 시작·완료(FR-PRJ-05, PM만)와 선택적 게이트 판정. 단계 전환은 승인 없이 가능하고,
@@ -49,6 +53,39 @@ public class ProjectPhaseGateService {
 	private final UserRepository userRepository;
 	private final AuditLogger auditLogger;
 	private final Clock clock;
+	private final IdempotentRequestExecutor idempotentRequests;
+
+	private static final String PHASE_START = "PHASE_START";
+	private static final String PHASE_COMPLETE = "PHASE_COMPLETE";
+	private static final String PHASE_GATE_DECISION = "PHASE_GATE_DECISION";
+
+	/** 같은 requestId 재전송에는 최초 시작 결과를 돌려준다. 같은 requestId에 다른 입력이면 409. */
+	@Transactional
+	public ProjectPhaseResult startIdempotent(final AuditActor actor, final UUID requestId, final Long projectId,
+		final Long phaseId) {
+		final String hash = RequestFingerprint.of(projectId, phaseId);
+		return idempotentRequests.execute(actor.userId(), PHASE_START, requestId, hash, ProjectPhaseResult.class,
+			() -> ProjectPhaseResult.from(start(actor, projectId, phaseId)));
+	}
+
+	/** 같은 requestId 재전송에는 최초 완료 결과를 돌려준다. 같은 requestId에 다른 입력이면 409. */
+	@Transactional
+	public ProjectPhaseResult completeIdempotent(final AuditActor actor, final UUID requestId, final Long projectId,
+		final Long phaseId) {
+		final String hash = RequestFingerprint.of(projectId, phaseId);
+		return idempotentRequests.execute(actor.userId(), PHASE_COMPLETE, requestId, hash, ProjectPhaseResult.class,
+			() -> ProjectPhaseResult.from(complete(actor, projectId, phaseId)));
+	}
+
+	/** 같은 requestId 재전송에는 최초 게이트 판정 결과를 돌려준다. 같은 requestId에 다른 입력이면 409. */
+	@Transactional
+	public ProjectPhaseResult decideGateIdempotent(final AuditActor actor, final UUID requestId, final Long projectId,
+		final Long phaseId, final PhaseGateDecision decision, final String comment) {
+		final String hash = RequestFingerprint.of(projectId, phaseId, decision, comment);
+		return idempotentRequests.execute(actor.userId(), PHASE_GATE_DECISION, requestId, hash,
+			ProjectPhaseResult.class,
+			() -> ProjectPhaseResult.from(decideGate(actor, projectId, phaseId, decision, comment)));
+	}
 
 	@Transactional
 	public ProjectPhase start(final AuditActor actor, final Long projectId, final Long phaseId) {

@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
@@ -23,10 +24,13 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
+import org.wonik.global.common.exception.CustomException;
+import org.wonik.global.common.exception.ErrorCode;
 import org.wonik.global.user.entity.User;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.LockTimeoutException;
 import tools.jackson.databind.json.JsonMapper;
 
 class IdempotentRequestExecutorTest {
@@ -143,5 +147,19 @@ class IdempotentRequestExecutorTest {
 			() -> new Result("never"))).isInstanceOfSatisfying(CustomException.class,
 			ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.USER_NOT_FOUND));
 		verify(repository, never()).findByUserIdAndRequestScopeAndRequestId(any(), any(), any());
+	}
+
+	@Test
+	void lockTimeoutIsReportedAsConcurrentModificationWithoutRepositoryWork() {
+		when(entityManager.find(eq(User.class), eq(USER_ID), eq(LockModeType.PESSIMISTIC_WRITE)))
+			.thenThrow(new LockTimeoutException("private database detail"));
+
+		assertThatThrownBy(() -> executor.execute(USER_ID, SCOPE, REQUEST_ID, HASH, Result.class,
+			() -> new Result("never")))
+			.isInstanceOfSatisfying(CustomException.class, ex -> {
+				assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.CONCURRENT_MODIFICATION);
+				assertThat(ex.getMessage()).doesNotContain("private database detail");
+			});
+		verifyNoInteractions(repository);
 	}
 }

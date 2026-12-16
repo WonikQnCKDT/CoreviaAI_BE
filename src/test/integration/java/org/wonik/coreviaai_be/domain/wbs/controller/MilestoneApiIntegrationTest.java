@@ -532,7 +532,7 @@ class MilestoneApiIntegrationTest extends ProjectApiTestSupport {
 	}
 
 	private static Map<String, Object> milestoneBody(final String name, final String targetDate, final List<Long> taskIds) {
-		return body("name", name, "targetDate", targetDate, "taskIds", taskIds);
+		return body("requestId", UUID.randomUUID().toString(), "name", name, "targetDate", targetDate, "taskIds", taskIds);
 	}
 
 	private static Map<String, Object> updateBody(final String name, final String targetDate, final long version) {

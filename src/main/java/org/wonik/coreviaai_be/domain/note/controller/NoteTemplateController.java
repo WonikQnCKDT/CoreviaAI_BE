@@ -58,9 +58,9 @@ public class NoteTemplateController {
 	@ResponseStatus(HttpStatus.CREATED)
 	public ApiResponse<NoteTemplateResponse> create(@AuthenticationPrincipal final LoginUser viewer,
 		@Valid @RequestBody final CreateNoteTemplateRequest request) {
-		return ApiResponse.success(NoteTemplateResponse.from(templateService.create(viewer.userId(),
-			request.scope(), request.projectId(), request.kind(), request.name(), request.content(),
-			request.sourceNoteId())));
+		return ApiResponse.success(NoteTemplateResponse.from(templateService.createIdempotent(viewer.userId(),
+			request.requestId(), request.scope(), request.projectId(), request.kind(), request.name(),
+			request.content(), request.sourceNoteId())));
 	}
 
 	@GetMapping("/{templateId}")
@@ -101,7 +101,8 @@ public class NoteTemplateController {
 	@ResponseStatus(HttpStatus.CREATED)
 	public ApiResponse<NoteResponse> createNote(@AuthenticationPrincipal final LoginUser viewer,
 		@PathVariable @Positive final Long templateId, @Valid @RequestBody final ApplyNoteTemplateRequest request) {
-		return ApiResponse.success(NoteResponse.from(templateService.createNoteFromTemplate(
-			viewer.userId(), templateId, request.folderId(), request.title(), request.worklogFields(), request.content())));
+		return ApiResponse.success(NoteResponse.from(templateService.createNoteFromTemplateIdempotent(
+			viewer.userId(), request.requestId(), templateId, request.folderId(), request.title(),
+			request.worklogFields(), request.content())));
 	}
 }

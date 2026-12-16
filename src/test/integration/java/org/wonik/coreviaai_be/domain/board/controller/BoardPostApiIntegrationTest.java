@@ -74,9 +74,9 @@ class BoardPostApiIntegrationTest extends ProjectApiTestSupport {
 
 		readResponse(getAs(loginAs(outsider), POSTS, projectId));
 		readResponse(getAs(loginAs(itExecutive), POSTS, projectId));
-		expectError(postJson(postsUrl(), loginAs(outsider), postBody("비멤버", false)),
+		expectError(postCreate(loginAs(outsider), postBody("비멤버", false)),
 			ErrorCode.PROJECT_ACTION_FORBIDDEN);
-		expectError(postJson(postsUrl(), loginAs(itExecutive), postBody("경영진", false)),
+		expectError(postCreate(loginAs(itExecutive), postBody("경영진", false)),
 			ErrorCode.PROJECT_ACTION_FORBIDDEN);
 
 		final long postId = unpinned.get("id").asLong();
@@ -115,7 +115,7 @@ class BoardPostApiIntegrationTest extends ProjectApiTestSupport {
 		final long otherProjectId = boardProject("BOARD-2");
 		final long foreignFileId = upload(author, otherProjectId);
 
-		expectError(postJson(postsUrl(), author, postBody("자료", false, List.of(foreignFileId))),
+		expectError(postCreate(author, postBody("자료", false, List.of(foreignFileId))),
 			ErrorCode.PROJECT_FILE_NOT_FOUND);
 		assertThat(jdbcTemplate.queryForObject(
 			"select count(*) from board_posts where project_id = ?", Integer.class, projectId)).isZero();
@@ -138,8 +138,14 @@ class BoardPostApiIntegrationTest extends ProjectApiTestSupport {
 		return createProject(body);
 	}
 
+	private ResultActions postCreate(final Cookie cookie, final Map<String, Object> body) throws Exception {
+		final Map<String, Object> withRequestId = new java.util.LinkedHashMap<>(body);
+		withRequestId.put("requestId", newRequestId());
+		return postJson(postsUrl(), cookie, withRequestId);
+	}
+
 	private JsonNode createPost(final Cookie cookie, final Map<String, Object> body) throws Exception {
-		final MvcResult result = postJson(postsUrl(), cookie, body).andExpect(status().isCreated()).andReturn();
+		final MvcResult result = postCreate(cookie, body).andExpect(status().isCreated()).andReturn();
 		return jsonMapper.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8)).get("response");
 	}
 
@@ -175,6 +181,7 @@ class BoardPostApiIntegrationTest extends ProjectApiTestSupport {
 	private long upload(final Cookie cookie, final long targetProjectId) throws Exception {
 		final ResultActions actions = mockMvc.perform(multipart(PROJECTS + "/{id}/files", targetProjectId)
 			.file(new MockMultipartFile("file", "note.txt", MediaType.TEXT_PLAIN_VALUE, CONTENT))
+			.param("requestId", newRequestId())
 			.cookie(cookie));
 		return readResponse(actions).get("id").asLong();
 	}

@@ -52,9 +52,9 @@ class DeliverableApiIntegrationTest extends ProjectApiTestSupport {
 		assertThat(created.get("title").asString()).isEqualTo(TITLE);
 
 		final String phase = PROJECTS + "/" + projectId + "/phases/" + phaseId;
-		final JsonNode started = readResponse(postJson(phase + "/start", pm, Map.of()));
+		final JsonNode started = readResponse(postJson(phase + "/start", pm, body("requestId", newRequestId())));
 		assertThat(started.get("status").asString()).isEqualTo("IN_PROGRESS");
-		final JsonNode completed = readResponse(postJson(phase + "/complete", pm, Map.of()));
+		final JsonNode completed = readResponse(postJson(phase + "/complete", pm, body("requestId", newRequestId())));
 		assertThat(completed.get("status").asString()).isEqualTo("COMPLETED");
 
 		final JsonNode todo = approvalOf(owner);
