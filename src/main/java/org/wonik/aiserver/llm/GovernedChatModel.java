@@ -14,10 +14,14 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
@@ -26,6 +30,8 @@ import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Primary;
@@ -41,9 +47,10 @@ import com.openai.errors.OpenAIServiceException;
 import reactor.core.publisher.Flux;
 
 /**
- * Spring이 만든 {@link OpenAiChatModel} 하나로 동기 응답을 받는다.
- * 보내기 전 가드레일, 재시도, 마감 시간, JSON 스키마는 이 호출 앞에 둔다.
- * 스트리밍은 챗봇이 그대로 쓰도록 같은 모델에 그대로 넘긴다.
+ * Spring이 만든 {@link OpenAiChatModel} 하나로 웍스 AI를 호출한다.
+ * 동기 {@code call()}은 가드레일, 재시도, 마감 시간, JSON 스키마를 적용한다.
+ * 도구가 있는 챗봇은 {@link #streamWithTools}가 도구 반복을 한 번만 돌리고,
+ * {@code stream()}은 그 반복의 한 회차만 모델에 넘긴다.
  */
 @Component
 @Primary
@@ -62,6 +69,7 @@ public class GovernedChatModel implements ChatModel {
 	private final RandomGenerator random;
 	private final PromptGovernance governance;
 	private final AiFastModelProperties fastModel;
+	private final Supplier<ChatClient.Builder> chatClientBuilders;
 
 	/** 라이브 테스트가 환경 변수로 받은 주소에 같은 정책을 붙일 때 쓴다. */
 	public static GovernedChatModel connected(
@@ -80,7 +88,8 @@ public class GovernedChatModel implements ChatModel {
 				.build())
 			.build();
 		return new GovernedChatModel(model, properties, clock, Sleeper.SYSTEM,
-			() -> ThreadLocalRandom.current().nextLong(), new PromptGovernance(governance), AiFastModelProperties.none());
+			() -> ThreadLocalRandom.current().nextLong(), new PromptGovernance(governance), AiFastModelProperties.none(),
+			null);
 	}
 
 	@Autowired
@@ -89,10 +98,11 @@ public class GovernedChatModel implements ChatModel {
 		final AiLlmProperties properties,
 		final AiGovernanceProperties governanceProperties,
 		final AiFastModelProperties fastModel,
-		final Clock clock
+		final Clock clock,
+		final ObjectProvider<ChatClient.Builder> chatClients
 	) {
 		this(delegate, properties, clock, Sleeper.SYSTEM, () -> ThreadLocalRandom.current().nextLong(),
-			new PromptGovernance(governanceProperties), fastModel);
+			new PromptGovernance(governanceProperties), fastModel, chatClients::getObject);
 	}
 
 	public GovernedChatModel(
@@ -104,6 +114,19 @@ public class GovernedChatModel implements ChatModel {
 		final PromptGovernance governance,
 		final AiFastModelProperties fastModel
 	) {
+		this(delegate, properties, clock, sleeper, random, governance, fastModel, null);
+	}
+
+	public GovernedChatModel(
+		final ChatModel delegate,
+		final AiLlmProperties properties,
+		final Clock clock,
+		final Sleeper sleeper,
+		final RandomGenerator random,
+		final PromptGovernance governance,
+		final AiFastModelProperties fastModel,
+		final Supplier<ChatClient.Builder> chatClientBuilders
+	) {
 		this.delegate = delegate;
 		this.properties = properties;
 		this.clock = clock;
@@ -111,6 +134,7 @@ public class GovernedChatModel implements ChatModel {
 		this.random = random;
 		this.governance = governance;
 		this.fastModel = fastModel;
+		this.chatClientBuilders = chatClientBuilders;
 	}
 
 	@Override
@@ -184,6 +208,44 @@ public class GovernedChatModel implements ChatModel {
 		}
 	}
 
+	/**
+	 * 바깥에서 받은 도구로 챗봇 응답을 스트리밍한다. 도구 반복은 이 메서드 안에서 한 번만 돈다.
+	 * 구체 도구는 이 클래스가 만들지 않고, 호출부가 넘긴 목록만 쓴다.
+	 */
+	public void streamWithTools(
+		final String system,
+		final List<Message> history,
+		final String user,
+		final AiFeature feature,
+		final List<ToolCallback> tools,
+		final Map<String, Object> toolContext,
+		final Duration timeout,
+		final Consumer<String> onDelta
+	) {
+		if (!properties.isConfigured() || !isHttpUrl(properties.baseUrl())) {
+			throw new CustomException(ErrorCode.AI_NOT_READY);
+		}
+		if (chatClientBuilders == null) {
+			throw new IllegalStateException("도구 호출용 ChatClient가 없다");
+		}
+		final String model = fastModel.modelFor(feature, properties.model());
+		chatClientBuilders.get()
+			.build()
+			.prompt()
+			.system(system)
+			.messages(history == null ? List.of() : history)
+			.user(user)
+			.tools(tools == null ? List.of() : tools)
+			.toolContext(toolContext == null ? Map.of() : toolContext)
+			.options(OpenAiChatOptions.builder().model(model))
+			.stream()
+			.content()
+			.timeout(timeout)
+			.doOnNext(onDelta)
+			.blockLast();
+	}
+
+	/** 도구 반복의 한 회차다. 여기서 도구를 다시 붙이면 같은 도구가 두 번 실행된다. */
 	@Override
 	public Flux<ChatResponse> stream(final Prompt prompt) {
 		return delegate.stream(prompt);

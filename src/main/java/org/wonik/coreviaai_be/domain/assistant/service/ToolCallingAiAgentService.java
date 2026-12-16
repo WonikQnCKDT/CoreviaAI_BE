@@ -11,16 +11,14 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
-import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.stereotype.Service;
 import org.wonik.aiserver.domain.chat.api.AiChatRequest;
 import org.wonik.aiserver.domain.chat.api.AssistantIntent;
 import org.wonik.aiserver.domain.chat.api.IntentDecision;
 import org.wonik.aiserver.domain.chat.service.ChatPromptBuilder;
-import org.wonik.aiserver.llm.AiFastModelProperties;
 import org.wonik.aiserver.llm.AiFeature;
 import org.wonik.aiserver.llm.AiLlmProperties;
+import org.wonik.aiserver.llm.GovernedChatModel;
 import org.wonik.aiserver.llm.tool.AgentToolNames;
 import org.wonik.coreviaai_be.domain.aiagent.service.AgentProgressListener;
 import org.wonik.coreviaai_be.domain.aiagent.service.AgentStage;
@@ -37,7 +35,8 @@ import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
 
 /**
- * Spring AI {@code @Tool}로 답하는 AI Agent. 세션 테이블, SSE, Redis에는 접근하지 않고 제안만 돌려준다.
+ * 챗봇 요청에 도구 목록과 사용자 문맥을 붙여 {@link GovernedChatModel}에 넘긴다.
+ * 모델 호출과 도구 반복은 그쪽이 한다. 세션 테이블, SSE, Redis에는 접근하지 않고 제안만 돌려준다.
  * 읽기 도구가 근거를 못 찾으면 모델 문장 대신 정해진 안내를 돌려 없는 사실을 만들지 않는다.
  */
 @Service
@@ -46,26 +45,23 @@ public class ToolCallingAiAgentService implements AiAgentService {
 	static final String UNSUPPORTED_MESSAGE =
 		"아직 연결되지 않은 조회입니다. 지식 허브와 내 노트 검색, 노트 저장 제안만 사용할 수 있습니다.";
 
-	private final ChatClient chatClient;
+	private final GovernedChatModel chatModel;
 	private final ChatPromptBuilder promptBuilder;
 	private final AssistantToolSet toolSet;
 	private final AiLlmProperties llmProperties;
-	private final AiFastModelProperties fastModel;
 	private final Clock clock;
 
 	public ToolCallingAiAgentService(
-		final ChatClient.Builder chatClientBuilder,
+		final GovernedChatModel chatModel,
 		final ChatPromptBuilder promptBuilder,
 		final AssistantToolSet toolSet,
 		final AiLlmProperties llmProperties,
-		final AiFastModelProperties fastModel,
 		final Clock clock
 	) {
-		this.chatClient = chatClientBuilder.build();
+		this.chatModel = chatModel;
 		this.promptBuilder = promptBuilder;
 		this.toolSet = toolSet;
 		this.llmProperties = llmProperties;
-		this.fastModel = fastModel;
 		this.clock = clock;
 	}
 
@@ -93,23 +89,20 @@ public class ToolCallingAiAgentService implements AiAgentService {
 		final StringBuilder answer = new StringBuilder();
 		final Duration remaining = Duration.between(clock.instant(), request.deadline());
 		try {
-			chatClient.prompt()
-				.system(promptBuilder.systemText(chatRequest))
-				.messages(promptBuilder.history(chatRequest))
-				.user(chatRequest.question().strip())
-				.tools(toolSet.callbacks())
-				.toolContext(toolContext(actor, request, collector, name -> {
+			chatModel.streamWithTools(
+				promptBuilder.systemText(chatRequest),
+				promptBuilder.history(chatRequest),
+				chatRequest.question().strip(),
+				AiFeature.CHAT_ASSISTANT,
+				toolSet.callbacks(),
+				toolContext(actor, request, collector, name -> {
 					toolNames.add(name);
 					notifyStage(progress, AgentToolNames.PROPOSE_NOTE_DRAFT.equals(name)
 						? AgentStage.TOOL_EXECUTING
 						: AgentStage.SEARCHING);
-				}))
-				.options(OpenAiChatOptions.builder().model(fastModel.modelFor(AiFeature.CHAT_ASSISTANT, llmProperties.model())))
-				.stream()
-				.content()
-				.timeout(remaining)
-				.doOnNext(text -> appendDelta(progress, generating, answer, text, request))
-				.blockLast();
+				}),
+				remaining,
+				text -> appendDelta(progress, generating, answer, text, request));
 		} catch (RuntimeException exception) {
 			throw unwrap(exception);
 		}

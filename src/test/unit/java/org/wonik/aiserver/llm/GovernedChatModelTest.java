@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -22,6 +23,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.prompt.Prompt;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
 import org.wonik.global.common.time.Sleeper;
@@ -29,6 +34,7 @@ import org.wonik.support.MutableClock;
 
 import com.sun.net.httpserver.HttpServer;
 
+import reactor.core.publisher.Flux;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -294,6 +300,36 @@ class GovernedChatModelTest {
 		final Duration readTimeout, final Duration overallDeadline) {
 		return new AiLlmProperties(baseUrl, "model-a", apiKey, Duration.ofSeconds(1), readTimeout,
 			overallDeadline, maxRetries, Duration.ofMillis(200), Duration.ofSeconds(1));
+	}
+
+	@Test
+	@DisplayName("도구 스트리밍은 모델 회차를 한 번만 호출한다")
+	void streamWithToolsCallsTheModelOnce() {
+		final AtomicInteger modelCalls = new AtomicInteger();
+		final ChatModel delegate = new ChatModel() {
+			@Override
+			public ChatResponse call(final Prompt prompt) {
+				throw new AssertionError("동기 call");
+			}
+
+			@Override
+			public Flux<ChatResponse> stream(final Prompt prompt) {
+				modelCalls.incrementAndGet();
+				return Flux.just(ChatModels.reply("답"));
+			}
+		};
+		final GovernedChatModel[] self = new GovernedChatModel[1];
+		self[0] = new GovernedChatModel(delegate,
+			props("http://127.0.0.1:9", API_KEY, 0, Duration.ofSeconds(2), Duration.ofSeconds(10)),
+			clock, sleeper, () -> 0L, new PromptGovernance(AiGovernanceProperties.internalOnly()),
+			AiFastModelProperties.none(), () -> ChatClient.builder(self[0]));
+		final List<String> deltas = new ArrayList<>();
+
+		self[0].streamWithTools("역할", List.of(), "질문", AiFeature.CHAT_ASSISTANT, List.of(), Map.of(),
+			Duration.ofSeconds(2), deltas::add);
+
+		assertThat(modelCalls).hasValue(1);
+		assertThat(deltas).containsExactly("답");
 	}
 
 	private GovernedChatModel client(final AiLlmProperties properties) {
