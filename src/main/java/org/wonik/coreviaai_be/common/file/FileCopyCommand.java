@@ -21,8 +21,11 @@ public record FileCopyCommand(UUID requestId, FileSpace space, Long sourceProjec
 		if (!allowedSpaces.contains(space) || !positive(source.fileId()) || !optionalPositive(request.folderId())) {
 			throw invalid();
 		}
-		final boolean projectIdRequired = space == FileSpace.PROJECT;
-		if (projectIdRequired ? !positive(source.projectId()) : source.projectId() != null) {
+		// 프로젝트 원본은 projectId가 있어야 하고, 개인 원본은 projectId를 보내면 안 된다.
+		final boolean validProjectId = space == FileSpace.PROJECT
+			? positive(source.projectId())
+			: source.projectId() == null;
+		if (!validProjectId) {
 			throw invalid();
 		}
 		return new FileCopyCommand(request.requestId(), space, source.projectId(), source.fileId(), request.folderId());
