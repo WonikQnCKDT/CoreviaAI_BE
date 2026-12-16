@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -255,6 +256,48 @@ class PersonalFileApiIntegrationTest extends ProjectApiTestSupport {
 		// 지운 파일은 즐겨찾기 목록에서도 빠진다
 		deleteAs(dev, FILES + "/{id}", xlsx).andExpect(status().isOk());
 		assertThat(ids(list(dev, "favorite", "true"))).isEmpty();
+	}
+
+	@Test
+	@DisplayName("개인 파일 즐겨찾기 켜기·끄기는 204·멱등이고, 남의·없는·지운 파일은 404이며 감사하지 않는다")
+	void togglesOwnFavoriteOnly() throws Exception {
+		final Cookie dev = loginAs(developer);
+		final Cookie other = loginAs(outsider);
+		final long fileId = createdId(dev, "메모.txt");
+		final String url = FILES + "/{id}/favorite";
+
+		putAs(dev, url, fileId).andExpect(status().isNoContent());
+		putAs(dev, url, fileId).andExpect(status().isNoContent());
+		assertThat(favoriteCount(fileId)).isOne();
+		assertThat(list(dev).get("items").get(0).get("favorite").asBoolean()).isTrue();
+
+		expectError(putAs(other, url, fileId), ErrorCode.PERSONAL_FILE_NOT_FOUND);
+		expectError(deleteAs(other, url, fileId), ErrorCode.PERSONAL_FILE_NOT_FOUND);
+		expectError(putAs(dev, url, Long.MAX_VALUE), ErrorCode.PERSONAL_FILE_NOT_FOUND);
+		assertThat(favoriteCount(fileId)).isOne();
+
+		deleteAs(dev, url, fileId).andExpect(status().isNoContent());
+		deleteAs(dev, url, fileId).andExpect(status().isNoContent());
+		assertThat(favoriteCount(fileId)).isZero();
+		assertThat(list(dev).get("items").get(0).get("favorite").asBoolean()).isFalse();
+
+		deleteAs(dev, FILES + "/{id}", fileId).andExpect(status().isOk());
+		expectError(putAs(dev, url, fileId), ErrorCode.PERSONAL_FILE_NOT_FOUND);
+		putAs(null, url, fileId).andExpect(status().isUnauthorized());
+		mockMvc.perform(put(FILES + "/{id}/favorite", 0).cookie(dev)).andExpect(status().isBadRequest());
+		assertThat(jdbcTemplate.queryForObject(
+			"select count(*) from audit_logs where target_id = ? and action not in ('FILE_UPLOADED', 'FILE_DELETED')",
+			Integer.class, fileId)).isZero();
+	}
+
+	private ResultActions putAs(final Cookie cookie, final String url, final Object... uriVariables) throws Exception {
+		final var request = put(url, uriVariables);
+		return mockMvc.perform(cookie == null ? request : request.cookie(cookie));
+	}
+
+	private int favoriteCount(final long fileId) {
+		return jdbcTemplate.queryForObject("select count(*) from user_file_favorites where file_id = ?",
+			Integer.class, fileId);
 	}
 
 	private long createdId(final Cookie cookie, final String name) throws Exception {

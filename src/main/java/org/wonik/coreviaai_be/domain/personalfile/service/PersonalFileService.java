@@ -156,6 +156,20 @@ public class PersonalFileService {
 		return PersonalFileResponse.from(file, favoriteRepository.existsByUserIdAndFileId(ownerId, fileId));
 	}
 
+	/** 즐겨찾기 켜기(SCRUM-207). 본인 파일만, 멱등. 남의·없는·삭제된 파일은 404. 감사 로그 없음. */
+	@Transactional
+	public void addFavorite(final Long ownerId, final Long fileId) {
+		findOwnFile(fileId, ownerId);
+		favoriteRepository.insertIfAbsent(ownerId, fileId, clock.instant());
+	}
+
+	/** 즐겨찾기 끄기. 없던 즐겨찾기여도 성공한다(멱등). */
+	@Transactional
+	public void removeFavorite(final Long ownerId, final Long fileId) {
+		findOwnFile(fileId, ownerId);
+		favoriteRepository.deleteByUserIdAndFileId(ownerId, fileId);
+	}
+
 	private UserFile findOwnFile(final Long fileId, final Long ownerId) {
 		return fileRepository.findByIdAndOwnerUserIdAndDeletedAtIsNull(fileId, ownerId)
 			.orElseThrow(() -> new CustomException(ErrorCode.PERSONAL_FILE_NOT_FOUND));

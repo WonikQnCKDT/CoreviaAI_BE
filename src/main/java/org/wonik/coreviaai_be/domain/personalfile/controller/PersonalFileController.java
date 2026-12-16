@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -120,5 +121,19 @@ public class PersonalFileController {
 		@Valid @RequestBody final MovePersonalFileRequest request
 	) {
 		return ApiResponse.success(fileService.move(actor.userId(), fileId, request.folderId()));
+	}
+
+	/** 즐겨찾기 켜기(SCRUM-207). 본인 파일만, 멱등, 204. */
+	@PutMapping("/{fileId}/favorite")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void addFavorite(final AuditActor actor, @PathVariable @Positive final Long fileId) {
+		fileService.addFavorite(actor.userId(), fileId);
+	}
+
+	/** 즐겨찾기 끄기. 없던 즐겨찾기여도 204. */
+	@DeleteMapping("/{fileId}/favorite")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void removeFavorite(final AuditActor actor, @PathVariable @Positive final Long fileId) {
+		fileService.removeFavorite(actor.userId(), fileId);
 	}
 }

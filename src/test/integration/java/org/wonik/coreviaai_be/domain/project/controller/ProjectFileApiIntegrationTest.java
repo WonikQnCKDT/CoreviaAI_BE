@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -248,6 +249,73 @@ class ProjectFileApiIntegrationTest extends ProjectApiTestSupport {
 		expectError(listAs(dev, projectId, "q", "가".repeat(101)), ErrorCode.INVALID_FILE_LIST_QUERY);
 		assertThat(ids(list(dev, projectId, "q", "가".repeat(100)))).isEmpty();
 		expectError(listAs(loginAs(outsider), projectId, "q", "a"), ErrorCode.PROJECT_FILE_FORBIDDEN);
+	}
+
+	@Test
+	@DisplayName("즐겨찾기 켜기·끄기는 204이고 같은 요청을 다시 보내도 같은 결과이며, 사람마다 따로다")
+	void togglesFavoriteIdempotentlyPerUser() throws Exception {
+		final long projectId = fileProject("FILE-12");
+		final Cookie dev = loginAs(developer);
+		final Cookie pm = loginAs(creator);
+		final long fileId = uploadId(dev, projectId, "설계서.pdf");
+		final String url = PROJECTS + "/{id}/files/{fileId}/favorite";
+
+		putAs(dev, url, projectId, fileId).andExpect(status().isNoContent());
+		putAs(dev, url, projectId, fileId).andExpect(status().isNoContent());
+		assertThat(favoriteCount(developer.getId(), fileId)).isOne();
+		assertThat(favoriteOf(list(dev, projectId), fileId)).isTrue();
+		assertThat(favoriteOf(list(pm, projectId), fileId)).isFalse();
+
+		// 다른 사람이 꺼도 내 즐겨찾기는 그대로다
+		deleteAs(pm, url, projectId, fileId).andExpect(status().isNoContent());
+		assertThat(favoriteCount(developer.getId(), fileId)).isOne();
+
+		deleteAs(dev, url, projectId, fileId).andExpect(status().isNoContent());
+		deleteAs(dev, url, projectId, fileId).andExpect(status().isNoContent());
+		assertThat(favoriteCount(developer.getId(), fileId)).isZero();
+		assertThat(favoriteOf(list(dev, projectId), fileId)).isFalse();
+		// 즐겨찾기는 감사 대상이 아니다
+		assertThat(jdbcTemplate.queryForObject("select count(*) from audit_logs where target_id = ? and action not in ('FILE_UPLOADED')",
+			Integer.class, fileId)).isZero();
+	}
+
+	@Test
+	@DisplayName("즐겨찾기: 올리기 권한이 없어도 멤버면 되고, 비멤버 403·다른 프로젝트·없는·지운 파일 404·기능 꺼짐 404")
+	void favoriteChecksAccessAndFile() throws Exception {
+		final long projectId = fileProject("FILE-13");
+		final long otherId = fileProject("FILE-14");
+		final Cookie dev = loginAs(developer);
+		final long fileId = uploadId(dev, projectId, "a.pdf");
+		final long otherFileId = uploadId(dev, otherId, "b.pdf");
+		final String url = PROJECTS + "/{id}/files/{fileId}/favorite";
+		readResponse(patchJson(loginAs(creator),
+			body("changes", List.of(body("actor", "DEVELOPER", "action", "FILE_UPLOAD", "scope", "NONE"))),
+			PROJECTS + "/{id}/action-permissions", projectId));
+
+		putAs(dev, url, projectId, fileId).andExpect(status().isNoContent());
+		expectError(putAs(loginAs(outsider), url, projectId, fileId), ErrorCode.PROJECT_FILE_FORBIDDEN);
+		expectError(deleteAs(loginAs(outsider), url, projectId, fileId), ErrorCode.PROJECT_FILE_FORBIDDEN);
+		expectError(putAs(dev, url, projectId, otherFileId), ErrorCode.PROJECT_FILE_NOT_FOUND);
+		expectError(deleteAs(dev, url, projectId, otherFileId), ErrorCode.PROJECT_FILE_NOT_FOUND);
+		expectError(putAs(dev, url, projectId, 999_999L), ErrorCode.PROJECT_FILE_NOT_FOUND);
+		assertThat(favoriteCount(developer.getId(), otherFileId)).isZero();
+
+		deleteAs(loginAs(creator), PROJECTS + "/{id}/files/{fileId}", projectId, fileId).andExpect(status().isOk());
+		expectError(putAs(dev, url, projectId, fileId), ErrorCode.PROJECT_FILE_NOT_FOUND);
+
+		final Map<String, Object> noFile = validCreateBody("FILE-15");
+		noFile.put("features", List.of("WBS"));
+		noFile.put("gateApproverActor", null);
+		expectError(putAs(dev, url, createProject(noFile), fileId), ErrorCode.FEATURE_DISABLED);
+	}
+
+	private ResultActions putAs(final Cookie cookie, final String url, final Object... uriVariables) throws Exception {
+		return mockMvc.perform(put(url, uriVariables).cookie(cookie));
+	}
+
+	private int favoriteCount(final Long userId, final long fileId) {
+		return jdbcTemplate.queryForObject("select count(*) from file_favorites where user_id = ? and file_id = ?",
+			Integer.class, userId, fileId);
 	}
 
 	private long uploadId(final Cookie cookie, final long projectId, final String name) throws Exception {

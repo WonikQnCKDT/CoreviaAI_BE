@@ -2,7 +2,7 @@ package org.wonik.coreviaai_be.domain.project.service;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.time.Instant;
+import java.time.Clock;
 
 import java.util.Set;
 
@@ -77,6 +77,7 @@ public class ProjectFileService {
 	private final FileStorageProperties properties;
 	private final AuditLogger auditLogger;
 	private final ProjectActivityRecorder activityRecorder;
+	private final Clock clock;
 
 	/**
 	 * 같은 requestId 재전송에는 최초 업로드 결과를 돌려주고 파일을 다시 저장하지 않는다. 같은 requestId에 다른 내용이면 409.
@@ -199,7 +200,7 @@ public class ProjectFileService {
 			throw new CustomException(ErrorCode.PROJECT_FILE_DELETE_FORBIDDEN);
 		}
 		// 소프트 삭제: 행은 남기고 deleted_at만 채운다. 저장 파일은 보관 정책이 정해질 때까지 지우지 않는다.
-		file.softDelete(Instant.now());
+		file.softDelete(clock.instant());
 		auditLogger.record(actor, AuditAction.FILE_DELETED, AuditTargetType.PROJECT_FILE, fileId,
 			AuditChanges.create().value("projectId", projectId).value("sizeBytes", file.getSizeBytes()));
 		activityRecorder.record(projectId);
@@ -239,6 +240,24 @@ public class ProjectFileService {
 		activityRecorder.record(projectId);
 		return new ProjectFileItem(ProjectFileResult.from(file),
 			favoriteRepository.existsByUserIdAndFileId(actor.userId(), fileId));
+	}
+
+	/**
+	 * 즐겨찾기 켜기(SCRUM-207). 사람별·멱등이며, 파일을 볼 수 있는 멤버면 된다(FILE_UPLOAD 불필요). 감사 로그 없음.
+	 */
+	@Transactional
+	public void addFavorite(final Long userId, final Long projectId, final Long fileId) {
+		requireAccess(userId, projectId);
+		findFile(projectId, fileId);
+		favoriteRepository.insertIfAbsent(userId, fileId, clock.instant());
+	}
+
+	/** 즐겨찾기 끄기. 없던 즐겨찾기여도 성공한다(멱등). 파일 확인 규칙은 켜기와 같다. */
+	@Transactional
+	public void removeFavorite(final Long userId, final Long projectId, final Long fileId) {
+		requireAccess(userId, projectId);
+		findFile(projectId, fileId);
+		favoriteRepository.deleteByUserIdAndFileId(userId, fileId);
 	}
 
 	private void requireAccess(final Long userId, final Long projectId) {
