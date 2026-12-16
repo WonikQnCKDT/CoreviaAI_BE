@@ -97,6 +97,7 @@ public class MilestoneService {
 		final List<Long> taskIds = command.taskIds() == null ? null : command.taskIds().stream().sorted().toList();
 		final String hash = RequestFingerprint.of(projectId, command.name(), command.targetDate(), taskIds);
 		return idempotentRequests.execute(actor.userId(), MILESTONE_CREATE, requestId, hash, MilestoneResult.class,
+			() -> accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.MILESTONE_EDIT).requirePm(),
 			() -> {
 				riskRecalcQueue.enqueueInputChanged(projectId);
 				final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.MILESTONE_EDIT);

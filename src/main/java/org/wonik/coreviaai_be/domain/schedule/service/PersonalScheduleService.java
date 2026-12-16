@@ -44,7 +44,8 @@ public class PersonalScheduleService {
 		SchedulePolicy.validatePeriod(command.startAt(), command.endAt());
 		final String hash = RequestFingerprint.of(command.title(), command.startAt(), command.endAt(),
 			command.allDay(), command.memo());
-		return idempotentRequests.execute(userId, PERSONAL_EVENT_CREATE, requestId, hash, ScheduleResult.class, () -> {
+		return idempotentRequests.execute(userId, PERSONAL_EVENT_CREATE, requestId, hash, ScheduleResult.class,
+			IdempotentRequestExecutor.NO_REPLAY_GUARD, () -> {
 			final PersonalEvent event = repository.saveAndFlush(PersonalEvent.create(userId, command.title(),
 				command.startAt(), command.endAt(), command.allDay(), command.memo()));
 			// 응답 시각을 DB 정밀도(TIMESTAMP(6))에 맞춘다.

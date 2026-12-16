@@ -173,7 +173,7 @@ public class NoteService {
 		final String title, final String content, final LocalDate calendarDate) {
 		final String hash = RequestFingerprint.of(folderId, title, content, calendarDate);
 		return idempotentRequests.execute(userId, NOTE_CREATE, requestId, hash, NoteResult.class,
-			() -> NoteResult.from(createNote(userId, folderId, title, content, java.util.Set.of(), calendarDate)));
+			IdempotentRequestExecutor.NO_REPLAY_GUARD, () -> NoteResult.from(createNote(userId, folderId, title, content, java.util.Set.of(), calendarDate)));
 	}
 
 	/** 프로젝트 노트 생성과 공유를 한 멱등 단위로 묶는다. 재전송에 공유를 다시 만들지 않는다. */
@@ -181,7 +181,8 @@ public class NoteService {
 	public NoteResult createProjectNoteIdempotent(final AuditActor actor, final Long userId, final Long projectId,
 		final UUID requestId, final Long folderId, final String title, final String content) {
 		final String hash = RequestFingerprint.of(projectId, folderId, title, content);
-		return idempotentRequests.execute(userId, PROJECT_NOTE_CREATE, requestId, hash, NoteResult.class, () -> {
+		return idempotentRequests.execute(userId, PROJECT_NOTE_CREATE, requestId, hash, NoteResult.class,
+			IdempotentRequestExecutor.NO_REPLAY_GUARD, () -> {
 			final Note note = createProjectNote(userId, projectId, folderId, title, content);
 			shareService.share(actor, userId, note.getId(), NoteShareType.PROJECT, projectId);
 			return NoteResult.from(note);
@@ -193,7 +194,7 @@ public class NoteService {
 		final String name) {
 		final String hash = RequestFingerprint.of(parentId, name);
 		return idempotentRequests.execute(userId, NOTE_FOLDER_CREATE, requestId, hash, NoteFolderResult.class,
-			() -> NoteFolderResult.from(createFolder(userId, parentId, name)));
+			IdempotentRequestExecutor.NO_REPLAY_GUARD, () -> NoteFolderResult.from(createFolder(userId, parentId, name)));
 	}
 
 	@Transactional

@@ -99,7 +99,7 @@ public class BoardPostService {
 		final String hash = RequestFingerprint.of(projectId, normalized.title(), normalized.body(),
 			normalized.pinned(), normalized.fileIds());
 		return idempotentRequests.execute(authorUserId, BOARD_POST_CREATE, requestId, hash, BoardPostResult.class,
-			() -> create(authorUserId, projectId, command));
+			() -> requireScope(authorUserId, projectId), () -> create(authorUserId, projectId, command));
 	}
 
 	@Transactional

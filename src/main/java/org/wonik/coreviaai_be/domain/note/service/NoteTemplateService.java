@@ -122,7 +122,11 @@ public class NoteTemplateService {
 		final Long sourceNoteId) {
 		final String hash = RequestFingerprint.of(scope, projectId, kind, name, content, sourceNoteId);
 		return idempotentRequests.execute(userId, NOTE_TEMPLATE_CREATE, requestId, hash, NoteTemplateResult.class,
-			() -> NoteTemplateResult.from(create(userId, scope, projectId, kind, name, content, sourceNoteId)));
+			() -> {
+				if (scope == NoteTemplateScope.PROJECT && projectId != null) {
+					projectAccessPolicy.getManagedProject(userId, projectId);
+				}
+			}, () -> NoteTemplateResult.from(create(userId, scope, projectId, kind, name, content, sourceNoteId)));
 	}
 
 	@Transactional
@@ -131,7 +135,7 @@ public class NoteTemplateService {
 		final String contentOverride) {
 		final String hash = RequestFingerprint.of(templateId, folderId, title, worklogFields, contentOverride);
 		return idempotentRequests.execute(userId, NOTE_FROM_TEMPLATE_CREATE, requestId, hash, NoteResult.class,
-			() -> NoteResult.from(createNoteFromTemplate(userId, templateId, folderId, title, worklogFields,
+			() -> get(userId, templateId), () -> NoteResult.from(createNoteFromTemplate(userId, templateId, folderId, title, worklogFields,
 				contentOverride)));
 	}
 
@@ -140,7 +144,8 @@ public class NoteTemplateService {
 		final NoteTemplateKind kind, final String name, final String content) {
 		final String hash = RequestFingerprint.of(kind, name, content);
 		return idempotentRequests.execute(actorId, SYSTEM_NOTE_TEMPLATE_CREATE, requestId, hash,
-			NoteTemplateResult.class, () -> NoteTemplateResult.from(createSystem(actorId, kind, name, content)));
+			NoteTemplateResult.class, IdempotentRequestExecutor.NO_REPLAY_GUARD,
+			() -> NoteTemplateResult.from(createSystem(actorId, kind, name, content)));
 	}
 
 	@Transactional

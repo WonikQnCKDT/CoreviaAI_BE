@@ -43,7 +43,7 @@ public class PersonalTodoService {
 		TodoDatePolicy.validate(command.dueDate());
 		final String hash = RequestFingerprint.of(command.title(), command.dueDate());
 		return idempotentRequests.execute(userId, TODO_CREATE, command.requestId(), hash, PersonalTodoResult.class,
-			() -> {
+			IdempotentRequestExecutor.NO_REPLAY_GUARD, () -> {
 				final PersonalTodo created = repository.saveAndFlush(
 					PersonalTodo.create(userId, command.title(), command.dueDate()));
 				// Read DB TIMESTAMP(6) precision before the first response so a later retry is byte-for-byte stable.

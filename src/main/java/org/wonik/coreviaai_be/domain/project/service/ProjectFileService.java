@@ -82,10 +82,13 @@ public class ProjectFileService {
 	@Transactional
 	public ProjectFileResult uploadIdempotent(final AuditActor actor, final UUID requestId, final Long projectId,
 		final MultipartFile file) {
+		// 권한·빈 파일·크기를 먼저 확인한다. 거부될 요청의 파일 전체를 지문 계산에 읽지 않기 위해서다.
+		// 이 확인은 재생 요청에도 매번 실행되므로 재생 전 권한 확인을 겸한다.
+		requireUploadable(actor, projectId, file);
 		final String hash = RequestFingerprint.of(projectId, file.getOriginalFilename(), file.getContentType(),
 			file.getSize(), contentDigest(file));
 		return idempotentRequests.execute(actor.userId(), PROJECT_FILE_UPLOAD, requestId, hash,
-			ProjectFileResult.class, () -> upload(actor, projectId, file));
+			ProjectFileResult.class, IdempotentRequestExecutor.NO_REPLAY_GUARD, () -> upload(actor, projectId, file));
 	}
 
 	@Transactional
@@ -93,7 +96,8 @@ public class ProjectFileService {
 		final CreateFileFolderRequest request) {
 		final String hash = RequestFingerprint.of(projectId, request.parentId(), request.name());
 		return idempotentRequests.execute(actor.userId(), PROJECT_FILE_FOLDER_CREATE, requestId, hash,
-			FileFolderResult.class, () -> createFolder(actor, projectId, request));
+			FileFolderResult.class, () -> requireFolderManager(actor, projectId),
+			() -> createFolder(actor, projectId, request));
 	}
 
 	private String contentDigest(final MultipartFile file) {
@@ -108,16 +112,24 @@ public class ProjectFileService {
 		}
 	}
 
-	@Transactional
-	public ProjectFileResult upload(final AuditActor actor, final Long projectId, final MultipartFile file) {
+	private void requireFolderManager(final AuditActor actor, final Long projectId) {
 		requireAccess(actor.userId(), projectId);
 		projectActionGate.require(actor.userId(), projectId, ProjectAction.FILE_UPLOAD);
+	}
+
+	private void requireUploadable(final AuditActor actor, final Long projectId, final MultipartFile file) {
+		requireFolderManager(actor, projectId);
 		if (file.isEmpty()) {
 			throw new CustomException(ErrorCode.PROJECT_FILE_EMPTY);
 		}
 		if (file.getSize() > properties.maxSizeBytes()) {
 			throw new CustomException(ErrorCode.PROJECT_FILE_TOO_LARGE);
 		}
+	}
+
+	@Transactional
+	public ProjectFileResult upload(final AuditActor actor, final Long projectId, final MultipartFile file) {
+		requireUploadable(actor, projectId, file);
 		final String storageKey;
 		try (InputStream content = file.getInputStream()) {
 			storageKey = fileStorage.save(content);

@@ -110,6 +110,29 @@ class BoardPostApiIntegrationTest extends ProjectApiTestSupport {
 	}
 
 	@Test
+	@DisplayName("같은 requestId 재전송은 최초 응답을 돌려주지만, 멤버십이 회수되면 재생도 거부한다")
+	void replayIsDeniedAfterMembershipIsRevoked() throws Exception {
+		final String requestId = newRequestId();
+		final Map<String, Object> body = new java.util.LinkedHashMap<>(postBody("재전송", false));
+		body.put("requestId", requestId);
+
+		final JsonNode first = jsonMapper.readTree(postJson(postsUrl(), author, body).andExpect(status().isCreated())
+			.andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8)).get("response");
+		final JsonNode replay = jsonMapper.readTree(postJson(postsUrl(), author, body).andExpect(status().isCreated())
+			.andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8)).get("response");
+		assertThat(replay.get("id").asLong()).isEqualTo(first.get("id").asLong());
+
+		jdbcTemplate.update("delete from project_member_actors where project_member_id in "
+			+ "(select id from project_members where project_id = ? and user_id = ?)", projectId, developer.getId());
+		jdbcTemplate.update("delete from project_members where project_id = ? and user_id = ?",
+			projectId, developer.getId());
+
+		expectError(postJson(postsUrl(), author, body), ErrorCode.PROJECT_ACTION_FORBIDDEN);
+		assertThat(jdbcTemplate.queryForObject("select count(*) from board_posts where project_id = ?",
+			Integer.class, projectId)).isEqualTo(1);
+	}
+
+	@Test
 	@DisplayName("다른 프로젝트 파일은 붙일 수 없고, 같은 프로젝트의 삭제되지 않은 파일만 연결한다")
 	void attachmentMustBelongToTheSameProject() throws Exception {
 		final long otherProjectId = boardProject("BOARD-2");

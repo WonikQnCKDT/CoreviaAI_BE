@@ -143,7 +143,7 @@ public class MeetingService {
 			throw new CustomException(ErrorCode.INVALID_MEETING_CONTENT);
 		}
 		return idempotentRequests.execute(authorUserId, MEETING_CREATE, requestId, MeetingRequestHash.of(command),
-			MeetingDetailResult.class, () -> {
+			MeetingDetailResult.class, () -> accessPolicy.getWritableProject(authorUserId, projectId), () -> {
 				validateReferencedUsers(prepared);
 				final Meeting meeting = Meeting.create(projectId, prepared.title(), command.heldAt(), command.content(),
 					authorUserId);
@@ -205,6 +205,10 @@ public class MeetingService {
 			command.assigneeUserId(), command.dueDate(), effort, command.phaseId());
 		return idempotentRequests.execute(actor.userId(), ACTION_ITEM_CONVERT, requestId, hash,
 			ActionItemTaskResult.class,
+			() -> {
+				accessPolicy.getReadableProject(actor.userId(), projectId);
+				wbsTaskService.requireTopLevelCreator(actor.userId(), projectId);
+			},
 			() -> convertActionItem(actor, projectId, meetingId, actionItemId, command));
 	}
 

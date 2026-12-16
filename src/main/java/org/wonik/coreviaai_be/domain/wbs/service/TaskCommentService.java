@@ -82,7 +82,7 @@ public class TaskCommentService {
 		final List<Long> mentionRequest = TaskCommentContent.mentionIds(mentionUserIds);
 		final String hash = RequestFingerprint.of(projectId, taskId, normalized, mentionRequest);
 		return idempotentRequests.execute(userId, TASK_COMMENT_CREATE, requestId, hash, TaskCommentResult.class,
-			() -> createOnce(userId, projectId, taskId, normalized, mentionRequest));
+			() -> writableTask(userId, projectId, taskId), () -> createOnce(userId, projectId, taskId, normalized, mentionRequest));
 	}
 
 	private TaskCommentResult createOnce(final Long userId, final Long projectId, final Long taskId,
