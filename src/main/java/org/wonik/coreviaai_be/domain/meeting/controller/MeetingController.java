@@ -102,6 +102,7 @@ public class MeetingController {
 		@Valid @RequestBody final ConvertActionItemRequest request
 	) {
 		return ApiResponse.success(ConvertActionItemResponse.from(
-			meetingService.convertActionItem(actor, projectId, meetingId, actionItemId, request.toCommand())));
+			meetingService.convertActionItemIdempotent(actor, request.requestId(), projectId, meetingId, actionItemId,
+				request.toCommand())));
 	}
 }

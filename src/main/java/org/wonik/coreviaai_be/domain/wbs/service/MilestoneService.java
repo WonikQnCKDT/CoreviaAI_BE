@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
@@ -30,6 +31,7 @@ import org.wonik.coreviaai_be.domain.wbs.service.command.CreateMilestoneCommand;
 import org.wonik.coreviaai_be.domain.wbs.service.command.ReplaceMilestoneTasksCommand;
 import org.wonik.coreviaai_be.domain.wbs.service.command.UpdateMilestoneCommand;
 import org.wonik.coreviaai_be.domain.wbs.service.result.MilestoneLinkedTask;
+import org.wonik.coreviaai_be.domain.wbs.service.result.MilestoneResult;
 import org.wonik.coreviaai_be.domain.wbs.service.result.MilestoneView;
 import org.wonik.global.audit.AuditAction;
 import org.wonik.global.audit.AuditActor;
@@ -39,6 +41,8 @@ import org.wonik.global.audit.AuditTargetType;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
 import org.wonik.global.common.time.BusinessCalendar;
+import org.wonik.global.idempotency.IdempotentRequestExecutor;
+import org.wonik.global.idempotency.RequestFingerprint;
 
 import lombok.RequiredArgsConstructor;
 
@@ -67,6 +71,9 @@ public class MilestoneService {
 	private final WbsTaskRepository taskRepository;
 	private final AuditLogger auditLogger;
 	private final Clock clock;
+	private final IdempotentRequestExecutor idempotentRequests;
+
+	private static final String MILESTONE_CREATE = "MILESTONE_CREATE";
 
 	@Transactional(readOnly = true)
 	public List<MilestoneView> findAll(final Long userId, final Long projectId) {
@@ -80,23 +87,34 @@ public class MilestoneService {
 		return view(getMilestone(projectId, milestoneId));
 	}
 
+	/**
+	 * 같은 requestId 재전송에는 최초 등록 결과를 돌려주고 마일스톤을 다시 만들지 않는다.
+	 * 같은 requestId에 다른 입력이면 409.
+	 */
 	@Transactional
-	public MilestoneView create(final AuditActor actor, final Long projectId, final CreateMilestoneCommand command) {
-        riskRecalcQueue.enqueueInputChanged(projectId);
-		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.MILESTONE_EDIT);
-		editor.requirePm();
-		validateTargetDate(editor.project(), command.targetDate());
-		validateTasks(projectId, command.taskIds());
-		if (milestoneRepository.countByProjectId(projectId) >= MAX_MILESTONES_PER_PROJECT) {
-			throw new CustomException(ErrorCode.MILESTONE_LIMIT_EXCEEDED);
-		}
+	public MilestoneResult create(final AuditActor actor, final Long projectId, final UUID requestId,
+		final CreateMilestoneCommand command) {
+		final List<Long> taskIds = command.taskIds() == null ? null : command.taskIds().stream().sorted().toList();
+		final String hash = RequestFingerprint.of(projectId, command.name(), command.targetDate(), taskIds);
+		return idempotentRequests.execute(actor.userId(), MILESTONE_CREATE, requestId, hash, MilestoneResult.class,
+			() -> accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.MILESTONE_EDIT).requirePm(),
+			() -> {
+				riskRecalcQueue.enqueueInputChanged(projectId);
+				final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.MILESTONE_EDIT);
+				editor.requirePm();
+				validateTargetDate(editor.project(), command.targetDate());
+				validateTasks(projectId, command.taskIds());
+				if (milestoneRepository.countByProjectId(projectId) >= MAX_MILESTONES_PER_PROJECT) {
+					throw new CustomException(ErrorCode.MILESTONE_LIMIT_EXCEEDED);
+				}
 
-		final Milestone milestone = milestoneRepository.save(
-			Milestone.of(projectId, command.name(), command.targetDate(), WbsItemSource.MANUAL, actor.userId()));
-		milestoneTaskRepository.saveAll(
-			command.taskIds().stream().map(taskId -> MilestoneTask.of(milestone.getId(), taskId)).toList());
-		milestoneTaskRepository.flush();
-		return view(milestone);
+				final Milestone milestone = milestoneRepository.save(
+					Milestone.of(projectId, command.name(), command.targetDate(), WbsItemSource.MANUAL, actor.userId()));
+				milestoneTaskRepository.saveAll(
+					command.taskIds().stream().map(taskId -> MilestoneTask.of(milestone.getId(), taskId)).toList());
+				milestoneTaskRepository.flush();
+				return MilestoneResult.from(view(milestone));
+			});
 	}
 
 	/**

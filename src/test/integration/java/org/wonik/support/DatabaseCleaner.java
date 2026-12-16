@@ -17,7 +17,6 @@ public class DatabaseCleaner {
 	private final JdbcTemplate jdbcTemplate;
 
 	public void clearAll() {
-		jdbcTemplate.update("DELETE FROM meeting_create_requests");
 		jdbcTemplate.update("DELETE FROM action_items");
 		jdbcTemplate.update("DELETE FROM meeting_decisions");
 		jdbcTemplate.update("DELETE FROM meeting_attendees");
@@ -95,6 +94,8 @@ public class DatabaseCleaner {
 		jdbcTemplate.update("DELETE FROM local_credentials");
 		jdbcTemplate.update("DELETE FROM account_requests");
 		jdbcTemplate.update("DELETE FROM user_additional_roles");
+		// 멱등 응답은 users를 참조하므로 사용자 삭제 전에 지운다.
+		jdbcTemplate.update("DELETE FROM idempotency_requests");
 		jdbcTemplate.update("DELETE FROM users");
 		// 부서는 상위 참조를 먼저 끊고 지운다.
 		jdbcTemplate.update("UPDATE departments SET parent_id = NULL");

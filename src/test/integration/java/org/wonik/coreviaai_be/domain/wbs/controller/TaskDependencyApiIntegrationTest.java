@@ -169,12 +169,12 @@ class TaskDependencyApiIntegrationTest extends ProjectApiTestSupport {
 		final String endDate
 	) throws Exception {
 		return readResponse(postJson(TASKS.replace("{projectId}", String.valueOf(projectId)), pm,
-			taskBody(name, assigneeUserId, startDate, endDate))).get("taskId").asLong();
+			withRequestId(taskBody(name, assigneeUserId, startDate, endDate)))).get("taskId").asLong();
 	}
 
 	private long createTaskIn(final long targetProjectId, final String name) throws Exception {
 		return readResponse(postJson(TASKS.replace("{projectId}", String.valueOf(targetProjectId)), pm,
-			taskBody(name, null, "2026-12-01", "2026-12-02"))).get("taskId").asLong();
+			withRequestId(taskBody(name, null, "2026-12-01", "2026-12-02")))).get("taskId").asLong();
 	}
 
 	private JsonNode replace(final Cookie cookie, final long taskId, final List<Long> predecessorIds) throws Exception {

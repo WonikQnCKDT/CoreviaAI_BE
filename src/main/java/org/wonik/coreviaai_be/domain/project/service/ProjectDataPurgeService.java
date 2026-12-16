@@ -47,7 +47,6 @@ public class ProjectDataPurgeService {
 		deleteFolderLeaves("note_folders", projectId);
 		jdbc.update("delete from note_templates where project_id = ?", projectId);
 
-		jdbc.update("delete from meeting_create_requests where project_id = ?", projectId);
 		final String meetingIds = "select id from meetings where project_id = ?";
 		final String taskIds = "select id from wbs_tasks where project_id = ?";
 		jdbc.update("delete from action_items where meeting_id in (" + meetingIds + ") or task_id in (" + taskIds + ")", projectId, projectId);

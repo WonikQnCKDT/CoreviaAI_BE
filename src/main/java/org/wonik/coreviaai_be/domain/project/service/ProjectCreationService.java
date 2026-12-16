@@ -33,6 +33,7 @@ import org.wonik.coreviaai_be.domain.project.repository.ProjectRepository;
 import org.wonik.coreviaai_be.domain.project.service.command.ActionPermissionChangeCommand;
 import org.wonik.coreviaai_be.domain.project.service.command.CreateProjectCommand;
 import org.wonik.coreviaai_be.domain.project.service.command.InitialMember;
+import org.wonik.coreviaai_be.domain.project.service.result.ProjectDetailSnapshot;
 import org.wonik.coreviaai_be.domain.project.structure.ProjectDefaultDataInitializer;
 import org.wonik.global.audit.AuditAction;
 import org.wonik.global.audit.AuditActor;
@@ -46,6 +47,8 @@ import org.wonik.global.user.entity.User;
 import org.wonik.global.user.repository.UserRepository;
 
 import lombok.RequiredArgsConstructor;
+import org.wonik.global.idempotency.IdempotentRequestExecutor;
+import java.util.UUID;
 
 /**
  * 프로젝트 생성(FR-PRJ-01). 단계형 화면(①~⑥)의 입력을 마지막에 한 번에 받아 한 트랜잭션으로 만든다.
@@ -75,6 +78,23 @@ public class ProjectCreationService {
 	private final ProjectTemplateService templateService;
 	private final ProjectActionPermissionService actionPermissionService;
 	private final Clock clock;
+	private final IdempotentRequestExecutor idempotentRequests;
+	private final ProjectQueryService projectQueryService;
+
+	private static final String PROJECT_CREATE = "PROJECT_CREATE";
+
+	/**
+	 * 같은 requestId 재전송에는 최초 생성 직후의 프로젝트 상세 스냅샷을 돌려주고 프로젝트를 다시 만들지 않는다.
+	 * 같은 requestId에 다른 입력이면 409.
+	 */
+	@Transactional
+	public ProjectDetailSnapshot createIdempotent(final AuditActor actor, final UUID requestId,
+		final CreateProjectCommand command) {
+		final String hash = ProjectCreateFingerprint.of(command);
+		return idempotentRequests.execute(actor.userId(), PROJECT_CREATE, requestId, hash, ProjectDetailSnapshot.class,
+			() -> requireProjectCreator(actor.userId()), () -> ProjectDetailSnapshot.from(
+				projectQueryService.getDetail(actor.userId(), create(actor, command))));
+	}
 
 	/**
 	 * code가 자연 키다. 같은 요청이 재전송되면 두 번째는 DUPLICATE_PROJECT_CODE(409)로 끝나고 프로젝트는 하나만 생긴다.

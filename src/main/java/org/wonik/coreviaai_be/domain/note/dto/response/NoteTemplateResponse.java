@@ -7,6 +7,7 @@ import org.wonik.coreviaai_be.domain.note.entity.NoteTemplate;
 import org.wonik.coreviaai_be.domain.note.entity.type.NoteTemplateKind;
 import org.wonik.coreviaai_be.domain.note.entity.type.NoteTemplateScope;
 import org.wonik.coreviaai_be.domain.note.entity.type.NoteTag;
+import org.wonik.coreviaai_be.domain.note.service.result.NoteTemplateResult;
 
 public record NoteTemplateResponse(
 	Long id,
@@ -18,6 +19,11 @@ public record NoteTemplateResponse(
 	Instant updatedAt,
 	Set<NoteTag> tags
 ) {
+
+	public static NoteTemplateResponse from(final NoteTemplateResult result) {
+		return new NoteTemplateResponse(result.id(), result.scope(), result.projectId(), result.kind(),
+			result.name(), result.content(), result.updatedAt(), result.tags());
+	}
 
 	public static NoteTemplateResponse from(final NoteTemplate template) {
 		return new NoteTemplateResponse(template.getId(), template.getScope(), template.getProjectId(),
