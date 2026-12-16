@@ -41,7 +41,7 @@ import lombok.extern.slf4j.Slf4j;
 public class RiskRecalcWorker {
 
 	/** 엔진 규칙 버전. 스냅샷마다 남겨 나중에 어떤 규칙으로 계산했는지 추적한다. */
-	public static final String RULE_VERSION = "PDF01-1";
+	public static final String RULE_VERSION = "PDF01-2";
 
 	/** 연속 실패가 이 횟수에 닿은 항목은 다시 입력이 바뀔 때까지 건너뛴다. */
 	public static final int MAX_ATTEMPTS = 5;

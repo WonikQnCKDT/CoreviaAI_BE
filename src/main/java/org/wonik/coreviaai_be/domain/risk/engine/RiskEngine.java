@@ -35,15 +35,16 @@ public final class RiskEngine {
         }
 
         ImpactIndicators.Summary impact = ImpactIndicators.compute(input, delays);
-        boolean projectDelayed = impact.projectDelayDays() > 0;
 
         List<TaskRiskResult> taskResults = new ArrayList<>(input.projectTasks().size());
         for (TaskInput task : input.projectTasks()) {
             DelayValues delay = delays.get(task.id());
             var delayJudgment = DelayJudge.judge(delay, task.completed(), task.progressPercent());
             var impactValues = impact.byTask().get(task.id());
-            var impactStatus = ImpactJudge.judge(impactValues, projectDelayed);
-            taskResults.add(new TaskRiskResult(task.id(), delay, delayJudgment, impactValues, impactStatus));
+            var impactStatus = ImpactJudge.judge(impactValues);
+            var impactCause = ImpactJudge.cause(impactValues);
+            taskResults.add(new TaskRiskResult(task.id(), delay, delayJudgment, impactValues, impactStatus,
+                    impactCause));
         }
 
         // 과부하는 담당자가 맡은 모든 프로젝트를 합산한다. 이 프로젝트의 업무를 맡은 담당자만 계산한다.

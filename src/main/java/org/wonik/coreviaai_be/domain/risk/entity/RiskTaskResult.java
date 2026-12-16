@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.wonik.coreviaai_be.domain.risk.engine.judge.DelayJudgment;
+import org.wonik.coreviaai_be.domain.risk.engine.judge.ImpactCause;
 import org.wonik.coreviaai_be.domain.risk.engine.judge.ImpactStatus;
 
 import jakarta.persistence.Column;
@@ -93,6 +94,20 @@ public class RiskTaskResult {
 	@Column(name = "i07_affected_milestones", nullable = false)
 	private int i07;
 
+	@Column(name = "i05_inbound_delay_workdays", nullable = false)
+	private int i05Inbound;
+
+	@Column(name = "i12_path_overrun_workdays", nullable = false)
+	private int i12;
+
+	@Column(name = "i14_self_delay_workdays", nullable = false)
+	private int i14;
+
+	@Enumerated(EnumType.STRING)
+	@JdbcTypeCode(SqlTypes.VARCHAR)
+	@Column(name = "impact_cause", nullable = false, length = 30)
+	private ImpactCause impactCause;
+
 	@Enumerated(EnumType.STRING)
 	@JdbcTypeCode(SqlTypes.VARCHAR)
 	@Column(name = "impact_status", nullable = false, length = 30)
@@ -107,7 +122,8 @@ public class RiskTaskResult {
 		final BigDecimal d04, final BigDecimal d05, final BigDecimal d06, final BigDecimal d07,
 		final BigDecimal d08, final BigDecimal d09, final BigDecimal d10,
 		final boolean zeroCapacity, final int d11,
-		final int i01, final LocalDate i02, final int i03, final int i06, final int i07
+		final int i01, final LocalDate i02, final int i03, final int i06, final int i07,
+		final int i05Inbound, final int i12, final int i14, final ImpactCause impactCause
 	) {
 		this.snapshotId = snapshotId;
 		this.taskId = taskId;
@@ -130,5 +146,9 @@ public class RiskTaskResult {
 		this.i03 = i03;
 		this.i06 = i06;
 		this.i07 = i07;
+		this.i05Inbound = i05Inbound;
+		this.i12 = i12;
+		this.i14 = i14;
+		this.impactCause = impactCause;
 	}
 }
