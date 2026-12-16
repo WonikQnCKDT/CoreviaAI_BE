@@ -8,7 +8,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import org.wonik.aiserver.rag.api.DocumentChunkIndex;
-import org.wonik.coreviaai_be.domain.kb.service.KbChunkSyncService;
+import org.wonik.coreviaai_be.domain.knowledge.indexing.KnowledgeChunkSyncService;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -24,13 +24,13 @@ public class IndexingOutboxWorker {
 
 	private final IndexingOutboxRepository repository;
 	private final DocumentChunkIndex chunkIndex;
-	private final KbChunkSyncService kbChunkSyncService;
+	private final KnowledgeChunkSyncService kbChunkSyncService;
 	private final Clock clock;
 
 	public IndexingOutboxWorker(
 		final IndexingOutboxRepository repository,
 		final DocumentChunkIndex chunkIndex,
-		final KbChunkSyncService kbChunkSyncService,
+		final KnowledgeChunkSyncService kbChunkSyncService,
 		final Clock clock
 	) {
 		this.repository = repository;

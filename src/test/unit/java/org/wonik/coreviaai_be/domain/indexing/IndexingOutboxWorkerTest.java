@@ -15,14 +15,14 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Pageable;
 import org.wonik.aiserver.rag.api.DocumentChunkIndex;
-import org.wonik.coreviaai_be.domain.kb.service.KbChunkSyncService;
+import org.wonik.coreviaai_be.domain.knowledge.indexing.KnowledgeChunkSyncService;
 
 class IndexingOutboxWorkerTest {
 
 	private final Clock clock = Clock.fixed(Instant.parse("2026-12-16T00:00:00Z"), ZoneOffset.UTC);
 	private final IndexingOutboxRepository repository = mock(IndexingOutboxRepository.class);
 	private final DocumentChunkIndex chunkIndex = mock(DocumentChunkIndex.class);
-	private final KbChunkSyncService kbChunkSyncService = mock(KbChunkSyncService.class);
+	private final KnowledgeChunkSyncService kbChunkSyncService = mock(KnowledgeChunkSyncService.class);
 	private final IndexingOutboxWorker worker = new IndexingOutboxWorker(repository, chunkIndex, kbChunkSyncService, clock);
 
 	@Test

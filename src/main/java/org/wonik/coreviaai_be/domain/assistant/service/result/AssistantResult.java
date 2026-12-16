@@ -2,14 +2,14 @@ package org.wonik.coreviaai_be.domain.assistant.service.result;
 
 import java.util.List;
 
-import org.wonik.coreviaai_be.domain.kb.service.result.KbEvidence;
-import org.wonik.coreviaai_be.domain.kb.service.result.KbQaResult;
+import org.wonik.coreviaai_be.domain.knowledge.service.result.KnowledgeEvidence;
+import org.wonik.coreviaai_be.domain.assistant.service.result.AssistantQaResult;
 
 /**
  * AI 도우미 결과. 규칙: found=true이면 답이 있고, KB_ANSWER면 근거 문서가 1개 이상이다.
  * NO_EVIDENCE는 AI가 쓴 글이 아니다(aiGenerated=false).
  */
-public record AssistantResult(Mode mode, boolean found, String answer, boolean aiGenerated, List<KbEvidence> sources) {
+public record AssistantResult(Mode mode, boolean found, String answer, boolean aiGenerated, List<KnowledgeEvidence> sources) {
 
 	public enum Mode { SUMMARY, KB_ANSWER, NO_EVIDENCE }
 
@@ -31,7 +31,7 @@ public record AssistantResult(Mode mode, boolean found, String answer, boolean a
 		return new AssistantResult(Mode.NO_EVIDENCE, false, "요약할 내용이 없습니다.", false, List.of());
 	}
 
-	public static AssistantResult fromKb(final KbQaResult result) {
+	public static AssistantResult fromKb(final AssistantQaResult result) {
 		if (!result.found()) {
 			return new AssistantResult(Mode.NO_EVIDENCE, false, result.answer(), false, List.of());
 		}
