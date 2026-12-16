@@ -132,7 +132,7 @@ public class DeliverableService {
 			requestApproval);
 		return idempotentRequests.execute(actor.userId(), DELIVERABLE_VERSION_CREATE, requestId, hash,
 			DeliverableDetail.class,
-			() -> addVersionOnce(actor, projectId, deliverableId, comment, fileId, requestApproval));
+			() -> requireFeature(actor.userId(), projectId, true), () -> addVersionOnce(actor, projectId, deliverableId, comment, fileId, requestApproval));
 	}
 
 	private DeliverableDetail addVersionOnce(

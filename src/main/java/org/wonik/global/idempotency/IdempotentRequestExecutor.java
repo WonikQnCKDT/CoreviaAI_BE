@@ -26,6 +26,8 @@ import tools.jackson.databind.ObjectMapper;
  * <li>같은 request_id와 같은 요청 해시: 저장된 응답을 돌려주고 동작은 다시 실행하지 않는다.</li>
  * <li>같은 request_id와 다른 요청 해시: 409 REQUEST_ID_CONFLICT.</li>
  * <li>동작이 실패하면 아무것도 저장하지 않으므로 같은 request_id로 다시 보낼 수 있다.</li>
+ * <li>재생 전에 호출자가 넘긴 권한 확인({@code replayGuard})을 먼저 실행한다. 권한이 회수됐거나 프로젝트에 접근할 수 없으면
+ * 저장된 응답을 돌려주지 않고 그 예외가 그대로 나간다. 같은 사용자의 요청이어도 409보다 먼저 확인한다.</li>
  * </ul>
  * 사용자 행을 먼저 잠가 같은 사용자의 동시 재전송을 직렬화한다. 호출자의 트랜잭션 안에서만 동작한다.
  */
@@ -41,9 +43,17 @@ public class IdempotentRequestExecutor {
 	private final ObjectMapper objectMapper;
 	private final Clock clock;
 
+	/** 권한이 요청자 본인 소유 자원뿐이라 별도 확인이 필요 없거나, 호출자가 매 요청 앞서 이미 확인하는 경우에만 쓴다. */
+	public static final Runnable NO_REPLAY_GUARD = () -> {
+	};
+
+	/**
+	 * @param replayGuard 저장된 응답을 재생하기 직전에 실행하는 권한 확인. {@code action}이 하는 접근·권한 검사와 같은 규칙이어야 하고,
+	 *                    상태 검사(중복·전이 가능 여부)는 넣지 않는다
+	 */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public <T> T execute(final Long userId, final String requestScope, final UUID requestId,
-		final String requestHash, final Class<T> resultType, final Supplier<T> action) {
+		final String requestHash, final Class<T> resultType, final Runnable replayGuard, final Supplier<T> action) {
 		lockUser(userId);
 		final Instant now = clock.instant();
 		final String requestIdText = requestId.toString();
@@ -52,6 +62,7 @@ public class IdempotentRequestExecutor {
 			.orElse(null);
 		if (existing != null) {
 			if (!existing.isExpiredAt(now)) {
+				replayGuard.run();
 				if (!existing.getRequestHash().equals(requestHash)) {
 					throw new CustomException(ErrorCode.REQUEST_ID_CONFLICT);
 				}

@@ -92,7 +92,7 @@ public class ProjectCreationService {
 		final CreateProjectCommand command) {
 		final String hash = ProjectCreateFingerprint.of(command);
 		return idempotentRequests.execute(actor.userId(), PROJECT_CREATE, requestId, hash, ProjectDetailSnapshot.class,
-			() -> ProjectDetailSnapshot.from(
+			() -> requireProjectCreator(actor.userId()), () -> ProjectDetailSnapshot.from(
 				projectQueryService.getDetail(actor.userId(), create(actor, command))));
 	}
 

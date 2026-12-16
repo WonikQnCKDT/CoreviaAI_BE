@@ -64,7 +64,7 @@ class IdempotentRequestExecutorTest {
 			.thenReturn(Optional.empty());
 
 		final Result result = executor.execute(USER_ID, SCOPE, REQUEST_ID, HASH, Result.class,
-			() -> new Result("created"));
+			IdempotentRequestExecutor.NO_REPLAY_GUARD, () -> new Result("created"));
 
 		assertThat(result).isEqualTo(new Result("created"));
 		final ArgumentCaptor<IdempotencyRecord> saved = ArgumentCaptor.forClass(IdempotencyRecord.class);
@@ -84,7 +84,7 @@ class IdempotentRequestExecutorTest {
 			.thenReturn(Optional.of(stored));
 		final AtomicInteger calls = new AtomicInteger();
 
-		final Result result = executor.execute(USER_ID, SCOPE, REQUEST_ID, HASH, Result.class, () -> {
+		final Result result = executor.execute(USER_ID, SCOPE, REQUEST_ID, HASH, Result.class, IdempotentRequestExecutor.NO_REPLAY_GUARD, () -> {
 			calls.incrementAndGet();
 			return new Result("should not run");
 		});
@@ -102,7 +102,7 @@ class IdempotentRequestExecutorTest {
 			.thenReturn(Optional.of(stored));
 		final AtomicInteger calls = new AtomicInteger();
 
-		assertThatThrownBy(() -> executor.execute(USER_ID, SCOPE, REQUEST_ID, HASH, Result.class, () -> {
+		assertThatThrownBy(() -> executor.execute(USER_ID, SCOPE, REQUEST_ID, HASH, Result.class, IdempotentRequestExecutor.NO_REPLAY_GUARD, () -> {
 			calls.incrementAndGet();
 			return new Result("never");
 		})).isInstanceOfSatisfying(CustomException.class,
@@ -119,7 +119,7 @@ class IdempotentRequestExecutorTest {
 			.thenReturn(Optional.of(expired));
 
 		final Result result = executor.execute(USER_ID, SCOPE, REQUEST_ID, HASH, Result.class,
-			() -> new Result("fresh"));
+			IdempotentRequestExecutor.NO_REPLAY_GUARD, () -> new Result("fresh"));
 
 		assertThat(result).isEqualTo(new Result("fresh"));
 		verify(repository).delete(expired);
@@ -132,7 +132,7 @@ class IdempotentRequestExecutorTest {
 		when(repository.findByUserIdAndRequestScopeAndRequestId(any(), anyString(), anyString()))
 			.thenReturn(Optional.empty());
 
-		assertThatThrownBy(() -> executor.execute(USER_ID, SCOPE, REQUEST_ID, HASH, Result.class, () -> {
+		assertThatThrownBy(() -> executor.execute(USER_ID, SCOPE, REQUEST_ID, HASH, Result.class, IdempotentRequestExecutor.NO_REPLAY_GUARD, () -> {
 			throw new CustomException(ErrorCode.INVALID_WBS_PHASE);
 		})).isInstanceOf(CustomException.class);
 
@@ -144,7 +144,7 @@ class IdempotentRequestExecutorTest {
 		when(entityManager.find(eq(User.class), eq(99L), eq(LockModeType.PESSIMISTIC_WRITE))).thenReturn(null);
 
 		assertThatThrownBy(() -> executor.execute(99L, SCOPE, REQUEST_ID, HASH, Result.class,
-			() -> new Result("never"))).isInstanceOfSatisfying(CustomException.class,
+			IdempotentRequestExecutor.NO_REPLAY_GUARD, () -> new Result("never"))).isInstanceOfSatisfying(CustomException.class,
 			ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.USER_NOT_FOUND));
 		verify(repository, never()).findByUserIdAndRequestScopeAndRequestId(any(), any(), any());
 	}
@@ -155,11 +155,56 @@ class IdempotentRequestExecutorTest {
 			.thenThrow(new LockTimeoutException("private database detail"));
 
 		assertThatThrownBy(() -> executor.execute(USER_ID, SCOPE, REQUEST_ID, HASH, Result.class,
-			() -> new Result("never")))
+			IdempotentRequestExecutor.NO_REPLAY_GUARD, () -> new Result("never")))
 			.isInstanceOfSatisfying(CustomException.class, ex -> {
 				assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.CONCURRENT_MODIFICATION);
 				assertThat(ex.getMessage()).doesNotContain("private database detail");
 			});
 		verifyNoInteractions(repository);
+	}
+
+	@Test
+	void replayRunsGuardBeforeReturningStoredResponse() {
+		final IdempotencyRecord existing = IdempotencyRecord.create(USER_ID, SCOPE, REQUEST_ID.toString(), HASH,
+			"{\"value\":\"stored\"}", NOW.minusSeconds(60), NOW.plusSeconds(3600));
+		when(repository.findByUserIdAndRequestScopeAndRequestId(USER_ID, SCOPE, REQUEST_ID.toString()))
+			.thenReturn(Optional.of(existing));
+		final AtomicInteger guardCalls = new AtomicInteger();
+
+		final Result result = executor.execute(USER_ID, SCOPE, REQUEST_ID, HASH, Result.class,
+			guardCalls::incrementAndGet, () -> new Result("never"));
+
+		assertThat(result).isEqualTo(new Result("stored"));
+		assertThat(guardCalls).hasValue(1);
+	}
+
+	@Test
+	void replayIsDeniedWhenGuardRejectsEvenForSameHashOrDifferentHash() {
+		final IdempotencyRecord existing = IdempotencyRecord.create(USER_ID, SCOPE, REQUEST_ID.toString(), HASH,
+			"{\"value\":\"stored\"}", NOW.minusSeconds(60), NOW.plusSeconds(3600));
+		when(repository.findByUserIdAndRequestScopeAndRequestId(USER_ID, SCOPE, REQUEST_ID.toString()))
+			.thenReturn(Optional.of(existing));
+		final Runnable revoked = () -> {
+			throw new CustomException(ErrorCode.PROJECT_ACTION_FORBIDDEN);
+		};
+
+		for (final String hash : new String[] {HASH, "hash-other"}) {
+			assertThatThrownBy(() -> executor.execute(USER_ID, SCOPE, REQUEST_ID, hash, Result.class, revoked,
+				() -> new Result("never")))
+				.isInstanceOfSatisfying(CustomException.class,
+					ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.PROJECT_ACTION_FORBIDDEN));
+		}
+	}
+
+	@Test
+	void guardIsNotRunForFirstRequestBecauseActionChecksPermissionItself() {
+		when(repository.findByUserIdAndRequestScopeAndRequestId(USER_ID, SCOPE, REQUEST_ID.toString()))
+			.thenReturn(Optional.empty());
+		final AtomicInteger guardCalls = new AtomicInteger();
+
+		executor.execute(USER_ID, SCOPE, REQUEST_ID, HASH, Result.class, guardCalls::incrementAndGet,
+			() -> new Result("created"));
+
+		assertThat(guardCalls).hasValue(0);
 	}
 }

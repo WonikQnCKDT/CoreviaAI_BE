@@ -123,7 +123,24 @@ public class WbsTaskService {
 		final String hash = requestHash(projectId, command, fromCalendar);
 		return idempotentRequests.execute(actor.userId(), fromCalendar ? PROJECT_CALENDAR_TASK_CREATE : WBS_TASK_CREATE,
 			requestId, hash, WbsTaskChange.class,
+			() -> requireCreator(actor, projectId, command, fromCalendar),
 			() -> create(actor, projectId, command, fromCalendar));
+	}
+
+	/** 업무 생성 권한 확인. 재생 전에도 같은 규칙으로 확인한다(create의 에디터·PM 검사와 같다). */
+	private void requireCreator(final AuditActor actor, final Long projectId, final CreateWbsTaskCommand command,
+		final boolean fromCalendar) {
+		final WbsEditor editor = fromCalendar
+			? accessPolicy.getCalendarTaskEditor(actor.userId(), projectId)
+			: accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.WBS_EDIT);
+		if (!fromCalendar && command.parentTaskId() == null) {
+			editor.requirePm();
+		}
+	}
+
+	/** 최상위 업무를 만들 수 있는 PM 편집 권한인지 확인한다. 액션아이템 전환의 재생 전 확인에 쓴다. */
+	public void requireTopLevelCreator(final Long userId, final Long projectId) {
+		accessPolicy.getEditor(userId, projectId, ProjectAction.WBS_EDIT).requirePm();
 	}
 
 	private static String requestHash(final Long projectId, final CreateWbsTaskCommand command,
