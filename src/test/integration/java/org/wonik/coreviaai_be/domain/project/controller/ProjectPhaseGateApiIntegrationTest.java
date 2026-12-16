@@ -28,31 +28,31 @@ class ProjectPhaseGateApiIntegrationTest extends ProjectApiTestSupport {
 		final long phaseId = phasesOf(pm, projectId).get(0).get("id").asLong();
 		final String base = PROJECTS + "/" + projectId + "/phases/" + phaseId;
 
-		expectError(postJson(base + "/complete", pm, Map.of()), ErrorCode.PHASE_STATUS_INVALID);
-		final var started = readResponse(postJson(base + "/start", pm, Map.of()));
+		expectError(postJson(base + "/complete", pm, body("requestId", newRequestId())), ErrorCode.PHASE_STATUS_INVALID);
+		final var started = readResponse(postJson(base + "/start", pm, body("requestId", newRequestId())));
 		assertThat(started.get("status").asString()).isEqualTo("IN_PROGRESS");
 		assertThat(started.get("actualStartDate").isNull()).isFalse();
-		expectError(postJson(base + "/start", pm, Map.of()), ErrorCode.PHASE_STATUS_INVALID);
-		expectError(postJson(base + "/gate-decision", loginAs(businessOwner), body("decision", "PASS")),
+		expectError(postJson(base + "/start", pm, body("requestId", newRequestId())), ErrorCode.PHASE_STATUS_INVALID);
+		expectError(postJson(base + "/gate-decision", loginAs(businessOwner), body("requestId", newRequestId(), "decision", "PASS")),
 			ErrorCode.PHASE_NOT_COMPLETED);
-		final var completed = readResponse(postJson(base + "/complete", pm, Map.of()));
+		final var completed = readResponse(postJson(base + "/complete", pm, body("requestId", newRequestId())));
 		assertThat(completed.get("status").asString()).isEqualTo("COMPLETED");
 		assertThat(completed.get("gateStatus").asString()).isEqualTo("PENDING");
 		assertThat(completed.get("actualEndDate").isNull()).isFalse();
 
-		expectError(postJson(base + "/gate-decision", pm, body("decision", "PASS")),
+		expectError(postJson(base + "/gate-decision", pm, body("requestId", newRequestId(), "decision", "PASS")),
 			ErrorCode.GATE_DECISION_NOT_ALLOWED);
 		final Cookie developerCookie = loginAs(developer);
-		expectError(postJson(base + "/gate-decision", developerCookie, body("decision", "PASS")),
+		expectError(postJson(base + "/gate-decision", developerCookie, body("requestId", newRequestId(), "decision", "PASS")),
 			ErrorCode.PROJECT_ACTION_FORBIDDEN);
 
 		final Cookie approverCookie = loginAs(businessOwner);
-		expectError(postJson(base + "/gate-decision", approverCookie, body("decision", "REJECT")),
+		expectError(postJson(base + "/gate-decision", approverCookie, body("requestId", newRequestId(), "decision", "REJECT")),
 			ErrorCode.GATE_COMMENT_REQUIRED);
 		final var rejected = readResponse(postJson(base + "/gate-decision", approverCookie,
-			body("decision", "REJECT", "comment", "  산출물 보완 필요  ")));
+			body("requestId", newRequestId(), "decision", "REJECT", "comment", "  산출물 보완 필요  ")));
 		assertThat(rejected.get("gateStatus").asString()).isEqualTo("REJECTED");
-		expectError(postJson(base + "/gate-decision", approverCookie, body("decision", "PASS")),
+		expectError(postJson(base + "/gate-decision", approverCookie, body("requestId", newRequestId(), "decision", "PASS")),
 			ErrorCode.GATE_ALREADY_DECIDED);
 
 		final var histories = readResponse(getAs(pm, PROJECTS + "/{id}/phases/{phaseId}/gate-histories",
@@ -74,10 +74,10 @@ class ProjectPhaseGateApiIntegrationTest extends ProjectApiTestSupport {
 		final long phaseId = phasesOf(pm, projectId).get(1).get("id").asLong();
 		final String base = PROJECTS + "/" + projectId + "/phases/" + phaseId;
 
-		postJson(base + "/start", pm, Map.of()).andExpect(status().isOk());
-		postJson(base + "/complete", pm, Map.of()).andExpect(status().isOk());
+		postJson(base + "/start", pm, body("requestId", newRequestId())).andExpect(status().isOk());
+		postJson(base + "/complete", pm, body("requestId", newRequestId())).andExpect(status().isOk());
 		final var passed = readResponse(postJson(base + "/gate-decision", loginAs(businessOwner),
-			body("decision", "PASS")));
+			body("requestId", newRequestId(), "decision", "PASS")));
 		assertThat(passed.get("gateStatus").asString()).isEqualTo("PASSED");
 		final var histories = readResponse(getAs(pm, PROJECTS + "/{id}/phases/{phaseId}/gate-histories",
 			projectId, phaseId));

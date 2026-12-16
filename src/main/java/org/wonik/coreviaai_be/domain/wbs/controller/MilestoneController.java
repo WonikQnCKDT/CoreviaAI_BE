@@ -58,7 +58,8 @@ public class MilestoneController {
 		@PathVariable @Positive final Long projectId,
 		@Valid @RequestBody final CreateMilestoneRequest request
 	) {
-		return ApiResponse.success(MilestoneResponse.from(milestoneService.create(actor, projectId, request.toCommand())));
+		return ApiResponse.success(MilestoneResponse.from(
+			milestoneService.create(actor, projectId, request.requestId(), request.toCommand())));
 	}
 
 	@PatchMapping("/{milestoneId}")

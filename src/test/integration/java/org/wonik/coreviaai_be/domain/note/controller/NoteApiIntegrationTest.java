@@ -66,7 +66,7 @@ class NoteApiIntegrationTest extends ProjectApiTestSupport {
 			.contains("구매 발주 시스템 구축", "업무일지", "회의록", "주간보고서");
 
 		final JsonNode created = createdResponse(postJson("/api/projects/" + projectId + "/project-notes", developerCookie,
-			body("folderId", worklogFolderId, "title", "프로젝트 업무일지", "content", "- 공유 내용")));
+			body("requestId", newRequestId(), "folderId", worklogFolderId, "title", "프로젝트 업무일지", "content", "- 공유 내용")));
 		final long noteId = created.asLong();
 		final JsonNode projectNotes = readResponse(getAs(developerCookie, PROJECT_NOTES, projectId));
 		final JsonNode savedProjectNote = projectNotes.valueStream()
@@ -104,7 +104,7 @@ class NoteApiIntegrationTest extends ProjectApiTestSupport {
 			PROJECT_NOTE_FOLDERS + "/{folderId}", projectId, meetingFolderId), ErrorCode.PROJECT_ACTION_FORBIDDEN);
 
 		postJson("/api/projects/" + projectId + "/project-notes", pmCookie,
-			body("folderId", meetingFolderId, "title", "폴더 안 노트", "content", "본문"))
+			body("requestId", newRequestId(), "folderId", meetingFolderId, "title", "폴더 안 노트", "content", "본문"))
 			.andExpect(status().isCreated());
 		expectError(deleteAs(pmCookie, PROJECT_NOTE_FOLDERS + "/{folderId}", projectId, rootId),
 			ErrorCode.PROJECT_NOTE_ROOT_FOLDER_DELETE_FORBIDDEN);
@@ -124,12 +124,12 @@ class NoteApiIntegrationTest extends ProjectApiTestSupport {
 		final Cookie cookie = loginAs(developer);
 		final long inboxId = inboxId(cookie);
 
-		final JsonNode created = createdResponse(postJson(NOTES, cookie, body("title", "  회의 메모  ", "content", "# 결정")));
+		final JsonNode created = createdResponse(postJson(NOTES, cookie, body("requestId", newRequestId(), "title", "  회의 메모  ", "content", "# 결정")));
 		final long noteId = created.get("id").asLong();
 		assertThat(created.get("folderId").asLong()).isEqualTo(inboxId);
 		assertThat(created.get("title").asString()).isEqualTo("회의 메모");
 
-		final long designId = createdResponse(postJson(FOLDERS, cookie, body("name", "설계"))).get("id").asLong();
+		final long designId = createdResponse(postJson(FOLDERS, cookie, body("requestId", newRequestId(), "name", "설계"))).get("id").asLong();
 		final JsonNode moved = readResponse(patchJson(cookie, body("title", "설계 회의", "content", "- 항목 1",
 			"folderId", designId), NOTES + "/{id}", noteId));
 		assertThat(moved.get("folderId").asLong()).isEqualTo(designId);
@@ -155,11 +155,11 @@ class NoteApiIntegrationTest extends ProjectApiTestSupport {
 		final long inboxId = inboxId(cookie);
 		expectError(deleteAs(cookie, FOLDERS + "/{id}", inboxId), ErrorCode.NOTE_FOLDER_DEFAULT_DELETE_FORBIDDEN);
 
-		final long folderId = createdResponse(postJson(FOLDERS, cookie, body("name", "임시"))).get("id").asLong();
-		postJson(NOTES, cookie, body("folderId", folderId, "title", "내용")).andExpect(status().isCreated());
+		final long folderId = createdResponse(postJson(FOLDERS, cookie, body("requestId", newRequestId(), "name", "임시"))).get("id").asLong();
+		postJson(NOTES, cookie, body("requestId", newRequestId(), "folderId", folderId, "title", "내용")).andExpect(status().isCreated());
 		expectError(deleteAs(cookie, FOLDERS + "/{id}", folderId), ErrorCode.NOTE_FOLDER_NOT_EMPTY);
 
-		final long emptyId = createdResponse(postJson(FOLDERS, cookie, body("name", "빈 폴더"))).get("id").asLong();
+		final long emptyId = createdResponse(postJson(FOLDERS, cookie, body("requestId", newRequestId(), "name", "빈 폴더"))).get("id").asLong();
 		deleteAs(cookie, FOLDERS + "/{id}", emptyId).andExpect(status().isNoContent());
 	}
 
@@ -167,8 +167,8 @@ class NoteApiIntegrationTest extends ProjectApiTestSupport {
 	@DisplayName("다른 사용자의 노트와 폴더는 존재를 드러내지 않고 404로 응답한다")
 	void otherUsersNotesAreHidden() throws Exception {
 		final Cookie owner = loginAs(developer);
-		final long noteId = createdResponse(postJson(NOTES, owner, body("title", "비밀"))).get("id").asLong();
-		final long folderId = createdResponse(postJson(FOLDERS, owner, body("name", "개인"))).get("id").asLong();
+		final long noteId = createdResponse(postJson(NOTES, owner, body("requestId", newRequestId(), "title", "비밀"))).get("id").asLong();
+		final long folderId = createdResponse(postJson(FOLDERS, owner, body("requestId", newRequestId(), "name", "개인"))).get("id").asLong();
 		final Cookie other = loginAs(outsider);
 
 		expectError(getAs(other, NOTES + "/{id}", noteId), ErrorCode.NOTE_NOT_FOUND);
@@ -176,14 +176,14 @@ class NoteApiIntegrationTest extends ProjectApiTestSupport {
 		expectError(deleteAs(other, NOTES + "/{id}", noteId), ErrorCode.NOTE_NOT_FOUND);
 		expectError(getAs(other, NOTES + "/{id}/export", noteId), ErrorCode.NOTE_NOT_FOUND);
 		expectError(getAs(other, NOTES + "?folderId={f}", folderId), ErrorCode.NOTE_FOLDER_NOT_FOUND);
-		expectError(postJson(NOTES, other, body("folderId", folderId, "title", "침입")), ErrorCode.NOTE_FOLDER_NOT_FOUND);
+		expectError(postJson(NOTES, other, body("requestId", newRequestId(), "folderId", folderId, "title", "침입")), ErrorCode.NOTE_FOLDER_NOT_FOUND);
 	}
 
 	@Test
 	@DisplayName("제목이 비어 있으면 노트를 만들 수 없다")
 	void blankTitleIsRejected() throws Exception {
 		final Cookie cookie = loginAs(developer);
-		postJson(NOTES, cookie, body("title", "   ")).andExpect(status().isBadRequest());
+		postJson(NOTES, cookie, body("requestId", newRequestId(), "title", "   ")).andExpect(status().isBadRequest());
 	}
 
 	@Test
@@ -191,8 +191,8 @@ class NoteApiIntegrationTest extends ProjectApiTestSupport {
 	void linksOnlyToOwnEvents() throws Exception {
 		final Cookie owner = loginAs(developer);
 		final Cookie other = loginAs(outsider);
-		final long noteId = createdResponse(postJson(NOTES, owner, body("title", "회의 준비"))).get("id").asLong();
-		final long otherNoteId = createdResponse(postJson(NOTES, other, body("title", "남의 노트"))).get("id").asLong();
+		final long noteId = createdResponse(postJson(NOTES, owner, body("requestId", newRequestId(), "title", "회의 준비"))).get("id").asLong();
+		final long otherNoteId = createdResponse(postJson(NOTES, other, body("requestId", newRequestId(), "title", "남의 노트"))).get("id").asLong();
 		final long eventId = personalEventRepository.save(PersonalEvent.create(developer.getId(), "스프린트 리뷰",
 			Instant.parse("2026-12-10T01:00:00Z"), Instant.parse("2026-12-10T02:00:00Z"), false, null)).getId();
 

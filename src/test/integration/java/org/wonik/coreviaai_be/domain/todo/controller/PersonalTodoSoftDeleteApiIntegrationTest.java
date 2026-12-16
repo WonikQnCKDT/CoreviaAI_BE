@@ -61,7 +61,6 @@ class PersonalTodoSoftDeleteApiIntegrationTest extends ProjectApiTestSupport {
 		deleteAs(cookie,URL+"/{id}",id).andExpect(status().isNoContent()).andExpect(content().string(""));
 		final var tombstone=todos.findById(id).orElseThrow();
 		assertThat(tombstone.getDeletedAt()).isNotNull();
-		assertThat(tombstone.getRequestId()).isEqualTo(key.toString());
 		deleteAs(cookie,URL+"/{id}",id).andExpect(status().isNoContent());
 		assertThat(todos.findById(id).orElseThrow().getDeletedAt()).isEqualTo(tombstone.getDeletedAt());
 		assertThat(todos.count()).isEqualTo(1);
@@ -77,7 +76,7 @@ class PersonalTodoSoftDeleteApiIntegrationTest extends ProjectApiTestSupport {
 		final JsonNode details=jsonMapper.readTree(log.getDetails());
 		assertThat(details.size()).isEqualTo(1);
 		assertThat(details.get("ownerUserId").asLong()).isEqualTo(developer.getId());
-		assertThat(log.getDetails()).doesNotContain("sensitive",key.toString(),tombstone.getRequestHash());
+		assertThat(log.getDetails()).doesNotContain("sensitive",key.toString());
 	}
 
 	@Test void completedAndOpenListsExcludeTombstonesAndAdminCanDeleteOwnItem() throws Exception {
@@ -95,13 +94,14 @@ class PersonalTodoSoftDeleteApiIntegrationTest extends ProjectApiTestSupport {
 		assertThat(todos.count()).isEqualTo(2);
 	}
 
-	@Test void deletedCreationKeyCannotResurrectOrDuplicateResource() throws Exception {
+	@Test void deletedItemReplayReturnsOriginalResponseWithoutResurrectingOrDuplicating() throws Exception {
 		final Cookie cookie=loginAs(developer);
 		final UUID key=UUID.randomUUID();
-		final long id=createTodo(cookie,"Original",null,key).get("id").asLong();
+		final JsonNode first=createTodo(cookie,"Original",null,key);
+		final long id=first.get("id").asLong();
 		deleteAs(cookie,URL+"/{id}",id).andExpect(status().isNoContent());
-		expectError(postJson(URL,cookie,body("title","Original","requestId",key)),ErrorCode.TODO_DELETED);
-		expectError(postJson(URL,cookie,body("title","Different","requestId",key)),ErrorCode.TODO_REQUEST_CONFLICT);
+		assertThat(createTodo(cookie,"Original",null,key)).isEqualTo(first);
+		expectError(postJson(URL,cookie,body("title","Different","requestId",key)),ErrorCode.REQUEST_ID_CONFLICT);
 		assertThat(todos.count()).isEqualTo(1);
 		assertThat(todos.findById(id).orElseThrow().getDeletedAt()).isNotNull();
 		createTodo(cookie,"New item",null,UUID.randomUUID());

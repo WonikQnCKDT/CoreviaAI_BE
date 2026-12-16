@@ -68,6 +68,6 @@ public class ProjectCalendarController {
 		@Valid @RequestBody final CreateWbsTaskRequest request
 	) {
 		return ApiResponse.success(WbsTaskChangeResponse.from(
-			taskService.createFromCalendar(actor, projectId, request.toCommand())));
+			taskService.createFromCalendarIdempotent(actor, projectId, request.requestId(), request.toCommand())));
 	}
 }

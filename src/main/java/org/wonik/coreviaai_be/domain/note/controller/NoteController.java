@@ -72,9 +72,8 @@ public class NoteController {
 	@ResponseStatus(HttpStatus.CREATED)
 	public ApiResponse<NoteResponse> create(@AuthenticationPrincipal final LoginUser viewer,
 		@Valid @RequestBody final CreatePersonalNoteRequest request) {
-		return ApiResponse.success(NoteResponse.from(
-			noteService.createNote(viewer.userId(), request.folderId(), request.title(), request.content(),
-				java.util.Set.of(), request.calendarDate())));
+		return ApiResponse.success(NoteResponse.from(noteService.createPersonalNoteIdempotent(viewer.userId(),
+			request.requestId(), request.folderId(), request.title(), request.content(), request.calendarDate())));
 	}
 
 	@GetMapping("/{noteId}")

@@ -132,7 +132,8 @@ class MeetingActionItemTaskApiIntegrationTest extends ProjectApiTestSupport {
 
 	private ResultActions convert(final Cookie cookie, final long meetingId, final long itemId, final long version,
 		final Long assigneeUserId, final String dueDate, final Long phase) throws Exception {
-		return convertRaw(cookie, meetingId, itemId, body("version", version, "assigneeUserId", assigneeUserId,
+		return convertRaw(cookie, meetingId, itemId, body("requestId", newRequestId(), "version", version,
+			"assigneeUserId", assigneeUserId,
 			"dueDate", dueDate, "estimatedEffort", 2.5, "phaseId", phase));
 	}
 
