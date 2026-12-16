@@ -156,6 +156,29 @@ public class PersonalFileService {
 		return PersonalFileResponse.from(file, favoriteRepository.existsByUserIdAndFileId(ownerId, fileId));
 	}
 
+	/** 폴더 이름 바꾸기(SCRUM-207). 남의·없는 폴더 404, 이름 규칙 위반 400. 감사 로그 없음. */
+	@Transactional
+	public PersonalFileFolderResponse renameFolder(final Long ownerId, final Long folderId, final String rawName) {
+		final UserFileFolder folder = requireOwnFolder(folderId, ownerId);
+		folder.rename(FileNameRules.folderName(rawName));
+		return PersonalFileFolderResponse.from(folder);
+	}
+
+	/**
+	 * 폴더 삭제(SCRUM-207, 프로젝트 폴더와 같은 순서). 안의 파일(소프트 삭제 포함)은 폴더 없음으로, 하위 폴더는 상위로 옮긴다.
+	 * 감사 로그 FILE_FOLDER_DELETED에는 옮긴 파일 수만 남기고 폴더 이름은 남기지 않는다.
+	 */
+	@Transactional
+	public void deleteFolder(final AuditActor actor, final Long folderId) {
+		final UserFileFolder folder = requireOwnFolder(folderId, actor.userId());
+		final Long parentId = folder.getParentId();
+		final int movedFileCount = fileRepository.clearFolder(folderId, clock.instant());
+		folderRepository.reparentChildren(folderId, parentId);
+		folderRepository.deleteRow(folderId);
+		auditLogger.record(actor, AuditAction.FILE_FOLDER_DELETED, AuditTargetType.PERSONAL_FILE_FOLDER, folderId,
+			AuditChanges.create().value("movedFileCount", movedFileCount));
+	}
+
 	/** 즐겨찾기 켜기(SCRUM-207). 본인 파일만, 멱등. 남의·없는·삭제된 파일은 404. 감사 로그 없음. */
 	@Transactional
 	public void addFavorite(final Long ownerId, final Long fileId) {
@@ -175,10 +198,13 @@ public class PersonalFileService {
 			.orElseThrow(() -> new CustomException(ErrorCode.PERSONAL_FILE_NOT_FOUND));
 	}
 
-	private void requireOwnFolder(final Long folderId, final Long ownerId) {
-		if (!folderRepository.existsByIdAndOwnerUserId(folderId, ownerId)) {
-			throw new CustomException(ErrorCode.PERSONAL_FILE_FOLDER_NOT_FOUND);
-		}
+	/**
+	 * 본인 폴더 행을 잠그고 확인한다. 폴더 삭제와 그 폴더로 넣는 요청(올리기·옮기기·하위 폴더)을 순서대로 처리해
+	 * 삭제와 겹친 요청은 삭제 뒤 404가 된다.
+	 */
+	private UserFileFolder requireOwnFolder(final Long folderId, final Long ownerId) {
+		return folderRepository.findForUpdate(folderId, ownerId)
+			.orElseThrow(() -> new CustomException(ErrorCode.PERSONAL_FILE_FOLDER_NOT_FOUND));
 	}
 
 	/** 다운로드 결과. content는 호출자가 닫는다. */

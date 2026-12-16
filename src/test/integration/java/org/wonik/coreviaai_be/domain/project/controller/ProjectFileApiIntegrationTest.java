@@ -26,6 +26,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.MvcResult;
 import org.wonik.global.audit.AuditAction;
+import org.wonik.global.audit.AuditLog;
+import org.wonik.global.audit.AuditTargetType;
 import org.wonik.global.common.exception.ErrorCode;
 import org.wonik.global.storage.FileStorageProperties;
 
@@ -307,6 +309,131 @@ class ProjectFileApiIntegrationTest extends ProjectApiTestSupport {
 		noFile.put("features", List.of("WBS"));
 		noFile.put("gateApproverActor", null);
 		expectError(putAs(dev, url, createProject(noFile), fileId), ErrorCode.FEATURE_DISABLED);
+	}
+
+	@Test
+	@DisplayName("폴더 이름 바꾸기: 공백을 지워 저장하고 같은 이름 재전송도 200, 이름 규칙 위반 400, 다른 프로젝트 폴더 404")
+	void renamesFolder() throws Exception {
+		final long projectId = fileProject("FILE-16");
+		final long otherId = fileProject("FILE-17");
+		final Cookie dev = loginAs(developer);
+		final long folderId = createFolder(dev, projectId, "설계", null);
+		final long otherFolderId = createFolder(dev, otherId, "다른", null);
+		final String url = PROJECTS + "/{id}/files/folders/{folderId}";
+
+		final JsonNode renamed = readResponse(patchJson(dev, body("name", "  설계 v2  "), url, projectId, folderId));
+		assertThat(renamed.get("id").asLong()).isEqualTo(folderId);
+		assertThat(renamed.get("name").asString()).isEqualTo("설계 v2");
+		assertThat(renamed.get("parentId").isNull()).isTrue();
+		readResponse(patchJson(dev, body("name", "설계 v2"), url, projectId, folderId));
+		// 같은 이름의 폴더가 있어도 받는다
+		createFolder(dev, projectId, "같은 이름", null);
+		readResponse(patchJson(dev, body("name", "같은 이름"), url, projectId, folderId));
+		readResponse(patchJson(dev, body("name", "a".repeat(100)), url, projectId, folderId));
+
+		expectError(patchJson(dev, body("name", "a".repeat(101)), url, projectId, folderId), ErrorCode.INVALID_FILE_FOLDER);
+		expectError(patchJson(dev, body("name", "설계/초안"), url, projectId, folderId), ErrorCode.INVALID_FILE_FOLDER);
+		expectError(patchJson(dev, body("name", "  "), url, projectId, folderId), ErrorCode.INVALID_FILE_FOLDER);
+		expectError(patchJson(dev, body("name", null), url, projectId, folderId), ErrorCode.INVALID_FILE_FOLDER);
+		expectError(patchJson(dev, body("name", "x"), url, projectId, otherFolderId), ErrorCode.FILE_FOLDER_NOT_FOUND);
+		expectError(patchJson(dev, body("name", "x"), url, projectId, 999_999L), ErrorCode.FILE_FOLDER_NOT_FOUND);
+		assertThat(folderName(folderId)).isEqualTo("a".repeat(100));
+		assertThat(folderName(otherFolderId)).isEqualTo("다른");
+	}
+
+	@Test
+	@DisplayName("폴더 이름 바꾸기·삭제 권한: 비멤버 403, FILE_UPLOAD를 낮춘 멤버는 잘못된 이름이어도 403이 먼저다")
+	void folderChangesRequireUploadPermission() throws Exception {
+		final long projectId = fileProject("FILE-18");
+		final long folderId = createFolder(loginAs(creator), projectId, "설계", null);
+		final String url = PROJECTS + "/{id}/files/folders/{folderId}";
+		readResponse(patchJson(loginAs(creator),
+			body("changes", List.of(body("actor", "DEVELOPER", "action", "FILE_UPLOAD", "scope", "NONE"))),
+			PROJECTS + "/{id}/action-permissions", projectId));
+		final Cookie dev = loginAs(developer);
+
+		expectError(patchJson(loginAs(outsider), body("name", "x"), url, projectId, folderId),
+			ErrorCode.PROJECT_FILE_FORBIDDEN);
+		expectError(deleteAs(loginAs(outsider), url, projectId, folderId), ErrorCode.PROJECT_FILE_FORBIDDEN);
+		expectError(patchJson(dev, body("name", "a/b"), url, projectId, folderId), ErrorCode.PROJECT_ACTION_FORBIDDEN);
+		expectError(deleteAs(dev, url, projectId, folderId), ErrorCode.PROJECT_ACTION_FORBIDDEN);
+		assertThat(folderName(folderId)).isEqualTo("설계");
+		assertThat(auditLogs(AuditAction.FILE_FOLDER_DELETED)).isEmpty();
+	}
+
+	@Test
+	@DisplayName("폴더 삭제: 204, 안의 파일(지운 파일 포함)은 폴더 없음, 하위 폴더는 상위로 올리고 감사한다. 다시 지우거나 옮겨 넣으면 404")
+	void deletesFolderAndMovesFilesOut() throws Exception {
+		final long projectId = fileProject("FILE-19");
+		final long otherId = fileProject("FILE-20");
+		final Cookie dev = loginAs(developer);
+		final long top = createFolder(dev, projectId, "상위", null);
+		final long target = createFolder(dev, projectId, "지울 폴더", top);
+		final long child = createFolder(dev, projectId, "하위", target);
+		final long sibling = createFolder(dev, projectId, "그대로", null);
+		final long otherFolder = createFolder(dev, otherId, "다른", null);
+		final long kept = uploadId(dev, projectId, "남길.txt");
+		final long removed = uploadId(dev, projectId, "지운.txt");
+		final long elsewhere = uploadId(dev, projectId, "다른 폴더.txt");
+		moveTo(dev, projectId, kept, target);
+		moveTo(dev, projectId, removed, target);
+		moveTo(dev, projectId, elsewhere, sibling);
+		deleteAs(dev, PROJECTS + "/{id}/files/{fileId}", projectId, removed).andExpect(status().isOk());
+		final String url = PROJECTS + "/{id}/files/folders/{folderId}";
+
+		expectError(deleteAs(dev, url, projectId, otherFolder), ErrorCode.FILE_FOLDER_NOT_FOUND);
+		deleteAs(dev, url, projectId, target).andExpect(status().isNoContent());
+
+		assertThat(folderIdOf(kept)).isNull();
+		assertThat(folderIdOf(removed)).isNull();
+		assertThat(folderIdOf(elsewhere)).isEqualTo(sibling);
+		assertThat(jdbcTemplate.queryForObject("select parent_id from file_folders where id = ?", Long.class, child))
+			.isEqualTo(top);
+		assertThat(jdbcTemplate.queryForObject("select count(*) from file_folders where id = ?", Integer.class, target))
+			.isZero();
+		assertThat(jdbcTemplate.queryForObject("select count(*) from file_folders where id = ?", Integer.class, otherFolder))
+			.isOne();
+		// 파일은 지우지 않는다
+		assertThat(jdbcTemplate.queryForObject("select deleted_at is null from files where id = ?", Boolean.class, kept))
+			.isTrue();
+
+		final List<AuditLog> logs = auditLogs(AuditAction.FILE_FOLDER_DELETED);
+		assertThat(logs).hasSize(1);
+		assertThat(logs.get(0).getTargetType()).isEqualTo(AuditTargetType.FILE_FOLDER);
+		assertThat(logs.get(0).getTargetId()).isEqualTo(target);
+		assertThat(logs.get(0).getDetails()).contains("지울 폴더").contains("movedFileCount").contains("2");
+
+		expectError(deleteAs(dev, url, projectId, target), ErrorCode.FILE_FOLDER_NOT_FOUND);
+		expectError(patchJson(dev, body("name", "x"), url, projectId, target), ErrorCode.FILE_FOLDER_NOT_FOUND);
+		expectError(patchJson(dev, body("folderId", target), PROJECTS + "/{id}/files/{fileId}/folder", projectId, kept),
+			ErrorCode.FILE_FOLDER_NOT_FOUND);
+		expectError(postJson(PROJECTS + "/" + projectId + "/files/folders", dev,
+			body("requestId", newRequestId(), "name", "x", "parentId", target)), ErrorCode.FILE_FOLDER_NOT_FOUND);
+		assertThat(auditLogs(AuditAction.FILE_FOLDER_DELETED)).hasSize(1);
+
+		// 빈 폴더도 지울 수 있다
+		deleteAs(dev, url, projectId, sibling).andExpect(status().isNoContent());
+		assertThat(folderIdOf(elsewhere)).isNull();
+	}
+
+	private long createFolder(final Cookie cookie, final long projectId, final String name, final Long parentId)
+		throws Exception {
+		return readResponse(postJson(PROJECTS + "/" + projectId + "/files/folders", cookie,
+			body("requestId", newRequestId(), "name", name, "parentId", parentId))).get("id").asLong();
+	}
+
+	private void moveTo(final Cookie cookie, final long projectId, final long fileId, final Long folderId)
+		throws Exception {
+		readResponse(patchJson(cookie, body("folderId", folderId), PROJECTS + "/{id}/files/{fileId}/folder",
+			projectId, fileId));
+	}
+
+	private Long folderIdOf(final long fileId) {
+		return jdbcTemplate.queryForObject("select folder_id from files where id = ?", Long.class, fileId);
+	}
+
+	private String folderName(final long folderId) {
+		return jdbcTemplate.queryForObject("select name from file_folders where id = ?", String.class, folderId);
 	}
 
 	private ResultActions putAs(final Cookie cookie, final String url, final Object... uriVariables) throws Exception {
