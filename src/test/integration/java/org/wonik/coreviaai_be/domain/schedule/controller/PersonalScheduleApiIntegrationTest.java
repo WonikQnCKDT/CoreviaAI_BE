@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -29,7 +30,7 @@ class PersonalScheduleApiIntegrationTest extends ProjectApiTestSupport {
 	@Test
 	void createsAndListsOnlyEventsOverlappingTheRange() throws Exception {
 		final Cookie cookie = loginAs(developer);
-		final JsonNode created = created(postJson(URL, cookie, body(
+		final JsonNode created = created(postJson(URL, cookie, body("requestId", UUID.randomUUID(),
 			"title", "  Sprint review  ",
 			"startAt", "2026-11-09T01:00:00Z",
 			"endAt", "2026-11-09T02:00:00Z",
@@ -46,7 +47,7 @@ class PersonalScheduleApiIntegrationTest extends ProjectApiTestSupport {
 	@Test
 	void patchOverwritesOwnEventAndHidesItFromOtherUsers() throws Exception {
 		final Cookie owner = loginAs(developer);
-		final long id = created(postJson(URL, owner, body(
+		final long id = created(postJson(URL, owner, body("requestId", UUID.randomUUID(),
 			"title", "Old", "startAt", "2026-11-09T01:00:00Z", "endAt", "2026-11-09T02:00:00Z")))
 			.get("id").asLong();
 
@@ -66,9 +67,9 @@ class PersonalScheduleApiIntegrationTest extends ProjectApiTestSupport {
 	@Test
 	void rejectsZeroOrReversedPeriod() throws Exception {
 		final Cookie cookie = loginAs(developer);
-		expectError(postJson(URL, cookie, body("title", "Same", "startAt", "2026-11-09T01:00:00Z",
+		expectError(postJson(URL, cookie, body("requestId", UUID.randomUUID(), "title", "Same", "startAt", "2026-11-09T01:00:00Z",
 			"endAt", "2026-11-09T01:00:00Z")), ErrorCode.INVALID_SCHEDULE_PERIOD);
-		expectError(postJson(URL, cookie, body("title", "Reversed", "startAt", "2026-11-09T02:00:00Z",
+		expectError(postJson(URL, cookie, body("requestId", UUID.randomUUID(), "title", "Reversed", "startAt", "2026-11-09T02:00:00Z",
 			"endAt", "2026-11-09T01:00:00Z")), ErrorCode.INVALID_SCHEDULE_PERIOD);
 	}
 
@@ -89,11 +90,11 @@ class PersonalScheduleApiIntegrationTest extends ProjectApiTestSupport {
 	void pagesByStartThenIdAndKeepsOtherUsersOutOfEveryPage() throws Exception {
 		final Cookie owner = loginAs(developer);
 		for (final String title : List.of("First", "Second", "Third")) {
-			created(postJson(URL, owner, body("title", title, "startAt", "2026-11-09T01:00:00Z",
+			created(postJson(URL, owner, body("requestId", UUID.randomUUID(), "title", title, "startAt", "2026-11-09T01:00:00Z",
 				"endAt", "2026-11-09T02:00:00Z")));
 		}
 		final Cookie other = loginAs(outsider);
-		created(postJson(URL, other, body("title", "Private", "startAt", "2026-11-09T00:00:00Z",
+		created(postJson(URL, other, body("requestId", UUID.randomUUID(), "title", "Private", "startAt", "2026-11-09T00:00:00Z",
 			"endAt", "2026-11-09T02:00:00Z")));
 		final JsonNode first = readResponse(getAs(owner, URL + "?from={from}&to={to}&page=0&size=2",
 			RANGE_FROM, RANGE_TO));
@@ -118,6 +119,35 @@ class PersonalScheduleApiIntegrationTest extends ProjectApiTestSupport {
 		}
 		getAs(cookie, URL + "?from={from}&to={to}&size=100", RANGE_FROM, RANGE_TO)
 			.andExpect(status().isOk());
+	}
+
+	@Test
+	void retryWithSameRequestIdReplaysOriginalAndRejectsDifferentInput() throws Exception {
+		final Cookie cookie = loginAs(developer);
+		final String requestId = UUID.randomUUID().toString();
+		final JsonNode first = created(postJson(URL, cookie, body("requestId", requestId, "title", "Retry",
+			"startAt", "2026-11-09T01:00:00Z", "endAt", "2026-11-09T02:00:00Z")));
+		final JsonNode replay = created(postJson(URL, cookie, body("requestId", requestId, "title", "Retry",
+			"startAt", "2026-11-09T01:00:00Z", "endAt", "2026-11-09T02:00:00Z")));
+		assertThat(replay).isEqualTo(first);
+		assertThat(list(cookie, RANGE_FROM, RANGE_TO)).hasSize(1);
+
+		expectError(postJson(URL, cookie, body("requestId", requestId, "title", "Other",
+			"startAt", "2026-11-09T01:00:00Z", "endAt", "2026-11-09T02:00:00Z")), ErrorCode.REQUEST_ID_CONFLICT);
+		assertThat(list(cookie, RANGE_FROM, RANGE_TO)).hasSize(1);
+
+		// 같은 request_id라도 사용자가 다르면 별개의 요청이다.
+		final Cookie other = loginAs(outsider);
+		created(postJson(URL, other, body("requestId", requestId, "title", "Retry",
+			"startAt", "2026-11-09T01:00:00Z", "endAt", "2026-11-09T02:00:00Z")));
+		assertThat(list(other, RANGE_FROM, RANGE_TO)).hasSize(1);
+	}
+
+	@Test
+	void rejectsCreateWithoutRequestId() throws Exception {
+		final Cookie cookie = loginAs(developer);
+		postJson(URL, cookie, body("title", "No key", "startAt", "2026-11-09T01:00:00Z",
+			"endAt", "2026-11-09T02:00:00Z")).andExpect(status().isBadRequest());
 	}
 
 	/** 201 Created 응답의 response 본문. readResponse는 200만 받으므로 상태 검증 없이 읽는다. */

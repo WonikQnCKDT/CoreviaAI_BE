@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.wonik.coreviaai_be.domain.schedule.dto.request.CreateScheduleRequest;
 import org.wonik.coreviaai_be.domain.schedule.dto.request.ScheduleRequest;
 import org.wonik.coreviaai_be.domain.schedule.dto.response.ScheduleResponse;
 import org.wonik.coreviaai_be.domain.schedule.dto.response.SchedulePageResponse;
@@ -46,8 +47,9 @@ public class PersonalScheduleController {
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	public ApiResponse<ScheduleResponse> create(@AuthenticationPrincipal final LoginUser viewer,
-		@Valid @RequestBody final ScheduleRequest request) {
-		return ApiResponse.success(ScheduleResponse.from(scheduleService.create(viewer.userId(), request.toCommand())));
+		@Valid @RequestBody final CreateScheduleRequest request) {
+		return ApiResponse.success(ScheduleResponse.from(
+			scheduleService.create(viewer.userId(), request.requestId(), request.toCommand())));
 	}
 
 	@PatchMapping("/{eventId}")

@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -52,11 +53,11 @@ class ProjectCalendarApiIntegrationTest extends ProjectApiTestSupport {
 		assertThat(created.get("source").asString()).isEqualTo("EVENT");
 		assertThat(created.get("title").asString()).isEqualTo("중간보고");
 
-		postJson(PROJECTS + "/" + projectId + "/wbs/tasks", pm, body(
+		postJson(PROJECTS + "/" + projectId + "/wbs/tasks", pm, body("requestId", UUID.randomUUID(),
 			"parentTaskId", null, "name", "설계", "description", null, "assigneeUserId", null,
 			"startDate", "2026-12-02", "endDate", "2026-12-03", "estimatedEffort", null))
 			.andExpect(status().isOk());
-		postJson(PROJECTS + "/" + projectId + "/wbs/tasks", pm, body(
+		postJson(PROJECTS + "/" + projectId + "/wbs/tasks", pm, body("requestId", UUID.randomUUID(),
 			"parentTaskId", null, "name", "조회 범위 밖", "description", null, "assigneeUserId", null,
 			"startDate", "2026-12-01", "endDate", "2026-12-01", "estimatedEffort", null))
 			.andExpect(status().isOk());
@@ -77,7 +78,7 @@ class ProjectCalendarApiIntegrationTest extends ProjectApiTestSupport {
 		final Cookie calendarPm = loginAs(creator);
 		final String taskEndpoint = PROJECTS + "/" + calendarProjectId + "/calendar/tasks";
 
-		final JsonNode created = readResponse(postJson(taskEndpoint, calendarPm, body(
+		final JsonNode created = readResponse(postJson(taskEndpoint, calendarPm, body("requestId", UUID.randomUUID(),
 			"parentTaskId", null, "phaseId", null, "name", "캘린더 업무", "description", null,
 			"assigneeUserId", null, "startDate", "2026-12-02", "endDate", "2026-12-03", "estimatedEffort", null)));
 		assertThat(created.get("taskId").asLong()).isPositive();
@@ -88,15 +89,15 @@ class ProjectCalendarApiIntegrationTest extends ProjectApiTestSupport {
 			.contains("TASK:캘린더 업무");
 
 		expectError(getAs(calendarPm, PROJECTS + "/{id}/wbs/tasks", calendarProjectId), ErrorCode.FEATURE_DISABLED);
-		expectError(postJson(PROJECTS + "/" + calendarProjectId + "/wbs/tasks", calendarPm, body(
+		expectError(postJson(PROJECTS + "/" + calendarProjectId + "/wbs/tasks", calendarPm, body("requestId", UUID.randomUUID(),
 			"parentTaskId", null, "phaseId", null, "name", "WBS로 추가 시도", "description", null,
 			"assigneeUserId", null, "startDate", "2026-12-02", "endDate", "2026-12-03", "estimatedEffort", null)),
 			ErrorCode.FEATURE_DISABLED);
-		expectError(postJson(taskEndpoint, loginAs(outsider), body(
+		expectError(postJson(taskEndpoint, loginAs(outsider), body("requestId", UUID.randomUUID(),
 			"parentTaskId", null, "phaseId", null, "name", "외부 업무", "description", null,
 			"assigneeUserId", null, "startDate", "2026-12-02", "endDate", "2026-12-03", "estimatedEffort", null)),
 			ErrorCode.PROJECT_NOT_FOUND);
-		expectError(postJson(taskEndpoint, calendarPm, body(
+		expectError(postJson(taskEndpoint, calendarPm, body("requestId", UUID.randomUUID(),
 			"parentTaskId", null, "phaseId", 1, "name", "단계 업무", "description", null,
 			"assigneeUserId", null, "startDate", "2026-12-02", "endDate", "2026-12-03", "estimatedEffort", null)),
 			ErrorCode.INVALID_WBS_PHASE);
@@ -105,7 +106,7 @@ class ProjectCalendarApiIntegrationTest extends ProjectApiTestSupport {
 		wbsOnly.put("features", List.of("WBS"));
 		wbsOnly.put("gateApproverActor", null);
 		final long wbsProjectId = createProject(wbsOnly);
-		expectError(postJson(PROJECTS + "/" + wbsProjectId + "/calendar/tasks", loginAs(creator), body(
+		expectError(postJson(PROJECTS + "/" + wbsProjectId + "/calendar/tasks", loginAs(creator), body("requestId", UUID.randomUUID(),
 			"parentTaskId", null, "phaseId", null, "name", "캘린더 없는 업무", "description", null,
 			"assigneeUserId", null, "startDate", "2026-12-02", "endDate", "2026-12-03", "estimatedEffort", null)),
 			ErrorCode.FEATURE_DISABLED);

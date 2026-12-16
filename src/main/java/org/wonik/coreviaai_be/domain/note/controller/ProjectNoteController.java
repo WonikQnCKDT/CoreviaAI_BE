@@ -14,9 +14,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.wonik.coreviaai_be.domain.note.dto.request.CreateNoteRequest;
 import org.wonik.coreviaai_be.domain.note.dto.response.NoteSummaryResponse;
-import org.wonik.coreviaai_be.domain.note.entity.type.NoteShareType;
 import org.wonik.coreviaai_be.domain.note.service.NoteService;
-import org.wonik.coreviaai_be.domain.note.service.NoteShareService;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectActionGate;
@@ -32,6 +30,7 @@ import org.wonik.global.jwt.LoginUser;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
+import org.wonik.coreviaai_be.domain.note.service.result.NoteResult;
 
 /** 프로젝트 노트(FR-PSN-05). 프로젝트 범위 가시성은 ProjectAccessPolicy와 NoteAccessPolicy에서 매번 판정한다. */
 @RestController
@@ -44,7 +43,6 @@ public class ProjectNoteController {
 	private final ProjectFeatureAssignmentRepository featureRepository;
 	private final ProjectMemberRepository memberRepository;
 	private final NoteService noteService;
-	private final NoteShareService shareService;
 
 	@GetMapping
 	public ApiResponse<List<NoteSummaryResponse>> list(@AuthenticationPrincipal final LoginUser viewer,
@@ -63,9 +61,9 @@ public class ProjectNoteController {
 			throw new CustomException(ErrorCode.PROJECT_NOT_FOUND);
 		}
 		projectActionGate.require(viewer.userId(), projectId, ProjectAction.NOTE_EDIT);
-		final var note = noteService.createProjectNote(viewer.userId(), projectId, request.folderId(), request.title(), request.content());
-		shareService.share(actor, viewer.userId(), note.getId(), NoteShareType.PROJECT, projectId);
-		return ApiResponse.success(note.getId());
+		final NoteResult note = noteService.createProjectNoteIdempotent(actor, viewer.userId(), projectId,
+			request.requestId(), request.folderId(), request.title(), request.content());
+		return ApiResponse.success(note.id());
 	}
 
 	private void requireNotesEnabled(final Long viewerId, final Long projectId) {

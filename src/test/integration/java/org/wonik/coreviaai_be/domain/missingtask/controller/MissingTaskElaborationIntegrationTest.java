@@ -211,7 +211,7 @@ class MissingTaskElaborationIntegrationTest extends ProjectApiTestSupport {
 		final String description,
 		final String completionCriteria
 	) throws Exception {
-		return readResponse(postJson("/api/projects/" + projectId + "/wbs/tasks", cookie, body(
+		return readResponse(postJson("/api/projects/" + projectId + "/wbs/tasks", cookie, body("requestId", UUID.randomUUID(),
 			"name", name,
 			"description", description,
 			"assigneeUserId", assigneeUserId,

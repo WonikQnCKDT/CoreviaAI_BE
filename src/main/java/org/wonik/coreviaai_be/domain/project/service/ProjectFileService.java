@@ -10,8 +10,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.wonik.coreviaai_be.domain.project.dto.request.CreateFileFolderRequest;
-import org.wonik.coreviaai_be.domain.project.dto.response.FileFolderResponse;
-import org.wonik.coreviaai_be.domain.project.dto.response.ProjectFileResponse;
 import org.wonik.coreviaai_be.domain.project.entity.FileFolder;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectFile;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
@@ -35,6 +33,16 @@ import org.wonik.global.storage.FileStorage;
 import org.wonik.global.storage.FileStorageProperties;
 
 import lombok.RequiredArgsConstructor;
+import org.wonik.global.idempotency.IdempotentRequestExecutor;
+import org.wonik.global.idempotency.RequestFingerprint;
+import org.wonik.coreviaai_be.domain.project.service.result.ProjectFileResult;
+import org.wonik.coreviaai_be.domain.project.service.result.FileFolderResult;
+import java.util.UUID;
+import java.util.HexFormat;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.DigestInputStream;
+import java.io.OutputStream;
 
 /**
  * 프로젝트 파일 업로드·목록·다운로드·삭제(FR-DOC-09). 접근 규칙은 다음과 같다.
@@ -53,6 +61,10 @@ public class ProjectFileService {
 	private static final int CONTENT_TYPE_MAX_LENGTH = 100;
 
 	private final ProjectAccessPolicy accessPolicy;
+	private final IdempotentRequestExecutor idempotentRequests;
+
+	private static final String PROJECT_FILE_UPLOAD = "PROJECT_FILE_UPLOAD";
+	private static final String PROJECT_FILE_FOLDER_CREATE = "PROJECT_FILE_FOLDER_CREATE";
 	private final ProjectActionGate projectActionGate;
 	private final ProjectMemberRepository memberRepository;
 	private final ProjectFeatureAssignmentRepository featureRepository;
@@ -63,16 +75,61 @@ public class ProjectFileService {
 	private final AuditLogger auditLogger;
 	private final ProjectActivityRecorder activityRecorder;
 
+	/**
+	 * 같은 requestId 재전송에는 최초 업로드 결과를 돌려주고 파일을 다시 저장하지 않는다. 같은 requestId에 다른 내용이면 409.
+	 * 지문에 파일 내용의 SHA-256을 넣는다.
+	 */
 	@Transactional
-	public ProjectFileResponse upload(final AuditActor actor, final Long projectId, final MultipartFile file) {
+	public ProjectFileResult uploadIdempotent(final AuditActor actor, final UUID requestId, final Long projectId,
+		final MultipartFile file) {
+		// 권한·빈 파일·크기를 먼저 확인한다. 거부될 요청의 파일 전체를 지문 계산에 읽지 않기 위해서다.
+		// 이 확인은 재생 요청에도 매번 실행되므로 재생 전 권한 확인을 겸한다.
+		requireUploadable(actor, projectId, file);
+		final String hash = RequestFingerprint.of(projectId, file.getOriginalFilename(), file.getContentType(),
+			file.getSize(), contentDigest(file));
+		return idempotentRequests.execute(actor.userId(), PROJECT_FILE_UPLOAD, requestId, hash,
+			ProjectFileResult.class, IdempotentRequestExecutor.NO_REPLAY_GUARD, () -> upload(actor, projectId, file));
+	}
+
+	@Transactional
+	public FileFolderResult createFolderIdempotent(final AuditActor actor, final UUID requestId, final Long projectId,
+		final CreateFileFolderRequest request) {
+		final String hash = RequestFingerprint.of(projectId, request.parentId(), request.name());
+		return idempotentRequests.execute(actor.userId(), PROJECT_FILE_FOLDER_CREATE, requestId, hash,
+			FileFolderResult.class, () -> requireFolderManager(actor, projectId),
+			() -> createFolder(actor, projectId, request));
+	}
+
+	private String contentDigest(final MultipartFile file) {
+		try (InputStream content = file.getInputStream()) {
+			final MessageDigest digest = MessageDigest.getInstance("SHA-256");
+			new DigestInputStream(content, digest).transferTo(OutputStream.nullOutputStream());
+			return HexFormat.of().formatHex(digest.digest());
+		} catch (final IOException e) {
+			throw new CustomException(ErrorCode.FILE_STORAGE_ERROR, e);
+		} catch (final NoSuchAlgorithmException e) {
+			throw new IllegalStateException("SHA-256 알고리즘을 사용할 수 없습니다.", e);
+		}
+	}
+
+	private void requireFolderManager(final AuditActor actor, final Long projectId) {
 		requireAccess(actor.userId(), projectId);
 		projectActionGate.require(actor.userId(), projectId, ProjectAction.FILE_UPLOAD);
+	}
+
+	private void requireUploadable(final AuditActor actor, final Long projectId, final MultipartFile file) {
+		requireFolderManager(actor, projectId);
 		if (file.isEmpty()) {
 			throw new CustomException(ErrorCode.PROJECT_FILE_EMPTY);
 		}
 		if (file.getSize() > properties.maxSizeBytes()) {
 			throw new CustomException(ErrorCode.PROJECT_FILE_TOO_LARGE);
 		}
+	}
+
+	@Transactional
+	public ProjectFileResult upload(final AuditActor actor, final Long projectId, final MultipartFile file) {
+		requireUploadable(actor, projectId, file);
 		final String storageKey;
 		try (InputStream content = file.getInputStream()) {
 			storageKey = fileStorage.save(content);
@@ -97,17 +154,17 @@ public class ProjectFileService {
 		auditLogger.record(actor, AuditAction.FILE_UPLOADED, AuditTargetType.PROJECT_FILE, saved.getId(),
 			AuditChanges.create().value("projectId", projectId).value("sizeBytes", saved.getSizeBytes()));
 		activityRecorder.record(projectId);
-		return ProjectFileResponse.from(saved);
+		return ProjectFileResult.from(saved);
 	}
 
 	@Transactional(readOnly = true)
-	public CursorPage<ProjectFileResponse> findPage(final Long viewerId, final Long projectId, final CursorPageRequest page) {
+	public CursorPage<ProjectFileResult> findPage(final Long viewerId, final Long projectId, final CursorPageRequest page) {
 		requireAccess(viewerId, projectId);
 		return CursorPage.of(
 			fileRepository.findPageByProjectId(projectId, page.cursorId(), page.fetchPageable()),
 			page.size(),
 			ProjectFile::getId
-		).map(ProjectFileResponse::from);
+		).map(ProjectFileResult::from);
 	}
 
 	@Transactional
@@ -136,7 +193,7 @@ public class ProjectFileService {
 	}
 
 	@Transactional
-	public FileFolderResponse createFolder(final AuditActor actor, final Long projectId, final CreateFileFolderRequest request) {
+	public FileFolderResult createFolder(final AuditActor actor, final Long projectId, final CreateFileFolderRequest request) {
 		requireAccess(actor.userId(), projectId);
 		projectActionGate.require(actor.userId(), projectId, ProjectAction.FILE_UPLOAD);
 		final String name = folderName(request.name());
@@ -147,17 +204,17 @@ public class ProjectFileService {
 		}
 		final FileFolder saved = folderRepository.save(FileFolder.of(projectId, parentId, name));
 		activityRecorder.record(projectId);
-		return FileFolderResponse.from(saved);
+		return FileFolderResult.from(saved);
 	}
 
 	@Transactional(readOnly = true)
-	public java.util.List<FileFolderResponse> findFolders(final Long viewerId, final Long projectId) {
+	public java.util.List<FileFolderResult> findFolders(final Long viewerId, final Long projectId) {
 		requireAccess(viewerId, projectId);
-		return folderRepository.findAllByProjectIdOrderByIdAsc(projectId).stream().map(FileFolderResponse::from).toList();
+		return folderRepository.findAllByProjectIdOrderByIdAsc(projectId).stream().map(FileFolderResult::from).toList();
 	}
 
 	@Transactional
-	public ProjectFileResponse move(final AuditActor actor, final Long projectId, final Long fileId, final Long folderId) {
+	public ProjectFileResult move(final AuditActor actor, final Long projectId, final Long fileId, final Long folderId) {
 		requireAccess(actor.userId(), projectId);
 		projectActionGate.require(actor.userId(), projectId, ProjectAction.FILE_UPLOAD);
 		final ProjectFile file = findFile(projectId, fileId);
@@ -167,7 +224,7 @@ public class ProjectFileService {
 		}
 		file.moveTo(folderId);
 		activityRecorder.record(projectId);
-		return ProjectFileResponse.from(file);
+		return ProjectFileResult.from(file);
 	}
 
 	private static String folderName(final String raw) {

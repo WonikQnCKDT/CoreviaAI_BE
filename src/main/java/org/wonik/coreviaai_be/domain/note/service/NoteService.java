@@ -46,6 +46,11 @@ import org.wonik.global.audit.AuditLogger;
 import org.wonik.global.audit.AuditTargetType;
 
 import lombok.RequiredArgsConstructor;
+import org.wonik.coreviaai_be.domain.note.service.result.NoteResult;
+import org.wonik.coreviaai_be.domain.note.service.result.NoteFolderResult;
+import org.wonik.global.idempotency.IdempotentRequestExecutor;
+import org.wonik.global.idempotency.RequestFingerprint;
+import java.util.UUID;
 
 /**
  * 개인 노트 폴더·노트(FR-PSN-05). 읽기는 소유자와 공유받은 사람에게 열려 있고(NoteAccessPolicy),
@@ -62,6 +67,12 @@ public class NoteService {
 	private final NoteFolderRepository folderRepository;
 	private final NoteRepository noteRepository;
 	private final NoteLinkRepository noteLinkRepository;
+	private final NoteShareService shareService;
+	private final IdempotentRequestExecutor idempotentRequests;
+
+	private static final String NOTE_CREATE = "NOTE_CREATE";
+	private static final String PROJECT_NOTE_CREATE = "PROJECT_NOTE_CREATE";
+	private static final String NOTE_FOLDER_CREATE = "NOTE_FOLDER_CREATE";
 	private final NoteShareRepository noteShareRepository;
 	private final KnowledgeHubRegistrationService knowledgeHubRegistrationService;
 	private final PersonalEventRepository personalEventRepository;
@@ -152,6 +163,38 @@ public class NoteService {
 		}
 		final int sortOrder = (int) folderRepository.countByUserIdAndProjectIdIsNullAndParentId(userId, parentId);
 		return folderRepository.save(NoteFolder.of(userId, parentId, normalizeFolderName(name), sortOrder, false));
+	}
+
+	/**
+	 * 같은 requestId 재전송에는 최초 생성 결과를 돌려주고 노트를 다시 만들지 않는다. 같은 requestId에 다른 입력이면 409.
+	 */
+	@Transactional
+	public NoteResult createPersonalNoteIdempotent(final Long userId, final UUID requestId, final Long folderId,
+		final String title, final String content, final LocalDate calendarDate) {
+		final String hash = RequestFingerprint.of(folderId, title, content, calendarDate);
+		return idempotentRequests.execute(userId, NOTE_CREATE, requestId, hash, NoteResult.class,
+			IdempotentRequestExecutor.NO_REPLAY_GUARD, () -> NoteResult.from(createNote(userId, folderId, title, content, java.util.Set.of(), calendarDate)));
+	}
+
+	/** 프로젝트 노트 생성과 공유를 한 멱등 단위로 묶는다. 재전송에 공유를 다시 만들지 않는다. */
+	@Transactional
+	public NoteResult createProjectNoteIdempotent(final AuditActor actor, final Long userId, final Long projectId,
+		final UUID requestId, final Long folderId, final String title, final String content) {
+		final String hash = RequestFingerprint.of(projectId, folderId, title, content);
+		return idempotentRequests.execute(userId, PROJECT_NOTE_CREATE, requestId, hash, NoteResult.class,
+			IdempotentRequestExecutor.NO_REPLAY_GUARD, () -> {
+			final Note note = createProjectNote(userId, projectId, folderId, title, content);
+			shareService.share(actor, userId, note.getId(), NoteShareType.PROJECT, projectId);
+			return NoteResult.from(note);
+		});
+	}
+
+	@Transactional
+	public NoteFolderResult createFolderIdempotent(final Long userId, final UUID requestId, final Long parentId,
+		final String name) {
+		final String hash = RequestFingerprint.of(parentId, name);
+		return idempotentRequests.execute(userId, NOTE_FOLDER_CREATE, requestId, hash, NoteFolderResult.class,
+			IdempotentRequestExecutor.NO_REPLAY_GUARD, () -> NoteFolderResult.from(createFolder(userId, parentId, name)));
 	}
 
 	@Transactional
