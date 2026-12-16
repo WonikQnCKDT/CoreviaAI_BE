@@ -73,12 +73,12 @@ public class OverloadQueryService {
 
 		if (scope == Scope.DEPARTMENTS) {
 			return new OverloadView(scope, THRESHOLD_PERCENT, snapshot.getBaseDate(), List.of(),
-				departmentsOf(viewer, overloaded));
+				departmentsOf(viewer, overloaded.stream().map(RiskPersonLoadResult::getPersonId).toList()));
 		}
 		return new OverloadView(scope, THRESHOLD_PERCENT, snapshot.getBaseDate(), assigneesOf(overloaded), List.of());
 	}
 
-	private Scope resolveScope(final User viewer, final Long viewerId, final Long projectId) {
+	Scope resolveScope(final User viewer, final Long viewerId, final Long projectId) {
 		if (viewer.getSystemRole() == SystemRole.EXECUTIVE) {
 			return Scope.DEPARTMENTS;
 		}
@@ -111,16 +111,16 @@ public class OverloadQueryService {
 		return loads;
 	}
 
-	private List<DepartmentLoad> departmentsOf(final User executive, final List<RiskPersonLoadResult> rows) {
-		if (rows.isEmpty()) {
+	List<DepartmentLoad> departmentsOf(final User executive, final List<Long> overloadedIds) {
+		if (overloadedIds.isEmpty()) {
 			return List.of();
 		}
 		final Set<Long> scope = visibilityPolicy.executiveScope(executive.getDepartmentId());
-		final Map<Long, User> users = usersById(rows.stream().map(RiskPersonLoadResult::getPersonId).toList());
+		final Map<Long, User> users = usersById(overloadedIds);
 		final Map<Long, Integer> counts = new HashMap<>();
 		int unaffiliated = 0;
-		for (final RiskPersonLoadResult row : rows) {
-			final User user = users.get(row.getPersonId());
+		for (final Long personId : overloadedIds) {
+			final User user = users.get(personId);
 			if (user == null) {
 				continue;
 			}
@@ -143,7 +143,7 @@ public class OverloadQueryService {
 		return loads;
 	}
 
-	private Map<Long, User> usersById(final List<Long> ids) {
+	Map<Long, User> usersById(final List<Long> ids) {
 		return userRepository.findAllById(ids).stream()
 			.collect(Collectors.toMap(User::getId, Function.identity()));
 	}

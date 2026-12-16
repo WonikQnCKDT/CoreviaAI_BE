@@ -19,10 +19,13 @@ import org.springframework.transaction.annotation.Transactional;
 import org.wonik.coreviaai_be.domain.project.entity.Project;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectStatus;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectRepository;
+import org.wonik.coreviaai_be.domain.risk.engine.input.ApprovedPlan;
 import org.wonik.coreviaai_be.domain.risk.engine.input.DependencyInput;
 import org.wonik.coreviaai_be.domain.risk.engine.input.MilestoneInput;
 import org.wonik.coreviaai_be.domain.risk.engine.input.RiskInput;
 import org.wonik.coreviaai_be.domain.risk.engine.input.TaskInput;
+import org.wonik.coreviaai_be.domain.risk.entity.RiskBaseline;
+import org.wonik.coreviaai_be.domain.risk.repository.RiskBaselineRepository;
 import org.wonik.coreviaai_be.domain.risk.repository.RiskWbsTaskRepository;
 import org.wonik.coreviaai_be.domain.wbs.entity.Milestone;
 import org.wonik.coreviaai_be.domain.wbs.entity.WbsTask;
@@ -54,6 +57,7 @@ public class RiskInputLoader {
 	private final WbsDependencyRepository dependencyRepository;
 	private final MilestoneRepository milestoneRepository;
 	private final MilestoneTaskRepository milestoneTaskRepository;
+	private final RiskBaselineRepository baselineRepository;
 
 	@Transactional(readOnly = true)
 	public Optional<RiskInput> load(final long projectId, final LocalDate baseDate) {
@@ -63,12 +67,15 @@ public class RiskInputLoader {
 		}
 
 		final List<TaskInput> projectTasks = calculableLeaves(wbsTaskRepository.findAllByProjectIdIn(List.of(projectId)));
-		if (projectTasks.isEmpty()) {
+		final ApprovedPlan approvedPlan = baselineRepository.findFirstByProjectIdOrderByVersionDesc(projectId)
+			.map(RiskBaseline::toApprovedPlan).orElse(null);
+		if (projectTasks.isEmpty() && approvedPlan == null) {
 			return Optional.empty();
 		}
 
 		final LocalDate plannedEnd = Optional.ofNullable(project.get().getEndDate())
-			.orElseGet(() -> projectTasks.stream().map(TaskInput::endDate).max(LocalDate::compareTo).orElseThrow());
+			.orElseGet(() -> projectTasks.stream().map(TaskInput::endDate).max(LocalDate::compareTo)
+				.orElseGet(() -> approvedPlan.plannedEnd()));
 
 		final List<TaskInput> personTasks = personTasks(projectId, projectTasks);
 
@@ -79,7 +86,8 @@ public class RiskInputLoader {
 			projectTasks,
 			personTasks,
 			dependencies(projectId),
-			milestones(projectId)));
+			milestones(projectId),
+			approvedPlan));
 	}
 
 	/** 담당자가 맡은 활성 프로젝트들의 계산 대상 업무. 이 프로젝트 업무도 포함한다. */
@@ -95,13 +103,29 @@ public class RiskInputLoader {
 				.forEach(task -> candidateProjectIds.add(task.getProjectId()));
 		}
 
+		return activeCalculableTasks(candidateProjectIds);
+	}
+
+	/** 내 업무 공수 전망: 본인 배정 활성 프로젝트의 말단 업무만 반환한다. */
+	@Transactional(readOnly = true)
+	public List<TaskInput> loadPersonTasks(final long personId) {
+		final Set<Long> candidateIds = wbsTaskRepository.findAllByAssigneeUserIdsIn(List.of(personId)).stream()
+			.map(WbsTask::getProjectId).collect(Collectors.toSet());
+		if (candidateIds.isEmpty()) {
+			return List.of();
+		}
+		return activeCalculableTasks(candidateIds).stream()
+			.filter(task -> task.assigneeIds().contains(personId)).toList();
+	}
+
+	private List<TaskInput> activeCalculableTasks(final Collection<Long> candidateProjectIds) {
 		final Set<Long> activeIds = new TreeSet<>();
 		for (final Project project : projectRepository.findAllById(candidateProjectIds)) {
 			if (isActive(project)) {
 				activeIds.add(project.getId());
 			}
 		}
-		return calculableLeaves(wbsTaskRepository.findAllByProjectIdIn(activeIds));
+		return activeIds.isEmpty() ? List.of() : calculableLeaves(wbsTaskRepository.findAllByProjectIdIn(activeIds));
 	}
 
 	private List<DependencyInput> dependencies(final long projectId) {

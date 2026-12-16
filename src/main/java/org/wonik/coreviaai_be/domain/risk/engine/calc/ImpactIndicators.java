@@ -61,7 +61,13 @@ public final class ImpactIndicators {
     public record Summary(
             Map<Long, ImpactValues> byTask,
             LocalDate projectExpectedEnd,
-            int projectDelayDays) {
+            int projectDelayDays,
+            int affectedSuccessors,
+            int lateMilestones) {
+
+        public Summary(Map<Long, ImpactValues> byTask, LocalDate projectExpectedEnd, int projectDelayDays) {
+            this(byTask, projectExpectedEnd, projectDelayDays, 0, 0);
+        }
     }
 
     public static Summary compute(final RiskInput input, final Map<Long, DelayValues> delays) {
@@ -162,6 +168,8 @@ public final class ImpactIndicators {
 
         List<MilestoneInput> milestones = input.milestones();
         Map<Long, ImpactValues> result = new LinkedHashMap<>();
+        Set<Long> affectedSuccessors = new HashSet<>();
+        Set<Long> lateMilestones = new HashSet<>();
         for (Long id : tasks.keySet()) {
             Set<Long> reach = reachable(id, depSucc);
             // I06: 직·간접 후행 업무 중 시작 또는 완료가 계획보다 밀린 업무 수
@@ -172,6 +180,7 @@ public final class ImpactIndicators {
                 TaskInput succ = tasks.get(s);
                 if (finish.get(s).isAfter(succ.endDate()) || startDates.get(s).isAfter(succ.startDate())) {
                     i06++;
+                    affectedSuccessors.add(s);
                 }
                 if (finish.get(s).isAfter(pathFinish)) {
                     pathFinish = finish.get(s);
@@ -182,11 +191,11 @@ public final class ImpactIndicators {
             int i05Inbound = inboundI05.getOrDefault(id, 0);
             // I14: 자체 추가 지연 = max(0, I03 − 유입 지연). 선행 업무가 없으면 유입 지연은 0이다.
             int i14 = Math.max(0, i03Map.get(id) - i05Inbound);
-            int i07 = countAffectedMilestones(id, reach, milestones, finish);
+            int i07 = countAffectedMilestones(id, reach, milestones, finish, lateMilestones);
             result.put(id, new ImpactValues(
                     i01Map.get(id), finish.get(id), i03Map.get(id), i05Inbound, i06, i07, i12, i14));
         }
-        return new Summary(result, expectedEnd, projectDelay);
+        return new Summary(result, expectedEnd, projectDelay, affectedSuccessors.size(), lateMilestones.size());
     }
 
     /** I01: 남은 공수를 하루 1MD로 나눈 올림값. 남은 공수가 없으면 0. */
@@ -216,7 +225,7 @@ public final class ImpactIndicators {
      */
     private static int countAffectedMilestones(final Long id, final Set<Long> reach,
                                                final List<MilestoneInput> milestones,
-                                               final Map<Long, LocalDate> finish) {
+                                               final Map<Long, LocalDate> finish, final Set<Long> lateMilestones) {
         int count = 0;
         for (MilestoneInput milestone : milestones) {
             Set<Long> members = milestone.taskIds();
@@ -233,6 +242,7 @@ public final class ImpactIndicators {
             boolean linked = members.contains(id) || members.stream().anyMatch(reach::contains);
             if (linked) {
                 count++;
+                lateMilestones.add(milestone.id());
             }
         }
         return count;
