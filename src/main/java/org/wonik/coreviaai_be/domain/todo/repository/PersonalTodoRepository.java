@@ -9,7 +9,6 @@ import org.wonik.coreviaai_be.domain.todo.entity.PersonalTodo;
 import jakarta.persistence.LockModeType;
 
 public interface PersonalTodoRepository extends JpaRepository<PersonalTodo, Long> {
-	Optional<PersonalTodo> findByUserIdAndRequestId(Long userId, String requestId);
 	Optional<PersonalTodo> findByIdAndUserIdAndDeletedAtIsNull(Long id, Long userId);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)

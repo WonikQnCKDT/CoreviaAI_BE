@@ -8,6 +8,7 @@ import org.wonik.coreviaai_be.domain.wbs.entity.MilestoneDeadline;
 import org.wonik.coreviaai_be.domain.wbs.entity.type.WbsItemSource;
 import org.wonik.coreviaai_be.domain.wbs.entity.type.WbsTaskStatus;
 import org.wonik.coreviaai_be.domain.wbs.service.result.MilestoneLinkedTask;
+import org.wonik.coreviaai_be.domain.wbs.service.result.MilestoneResult;
 import org.wonik.coreviaai_be.domain.wbs.service.result.MilestoneView;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -37,6 +38,12 @@ public record MilestoneResponse(
 		return new MilestoneResponse(milestone.getId(), milestone.getName(), milestone.getTargetDate(),
 			milestone.getSource(), deadline.dDay(), deadline.delayed(), deadline.linkedTaskCount(),
 			deadline.incompleteTaskCount(), view.tasks().stream().map(LinkedTask::from).toList(), milestone.getVersion());
+	}
+
+	public static MilestoneResponse from(final MilestoneResult result) {
+		return new MilestoneResponse(result.id(), result.name(), result.targetDate(), result.source(), result.dDay(),
+			result.delayed(), result.linkedTaskCount(), result.incompleteTaskCount(),
+			result.tasks().stream().map(LinkedTask::from).toList(), result.version());
 	}
 
 	public static List<MilestoneResponse> listOf(final List<MilestoneView> views) {

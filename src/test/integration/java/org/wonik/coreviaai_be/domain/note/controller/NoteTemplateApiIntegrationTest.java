@@ -32,7 +32,7 @@ class NoteTemplateApiIntegrationTest extends ProjectApiTestSupport {
 	void personalTemplateLifecycleAndCopyIsolation() throws Exception {
 		final Cookie cookie = loginAs(developer);
 		final JsonNode created = createdResponse(postJson(TEMPLATES, cookie,
-			body("scope", "PERSONAL", "kind", "CUSTOM", "name", "  일일 보고  ", "content", "# {{title}} ({{date}})")));
+			body("requestId", newRequestId(), "scope", "PERSONAL", "kind", "CUSTOM", "name", "  일일 보고  ", "content", "# {{title}} ({{date}})")));
 		final long templateId = created.get("id").asLong();
 		assertThat(created.get("name").asString()).isEqualTo("일일 보고");
 
@@ -40,7 +40,7 @@ class NoteTemplateApiIntegrationTest extends ProjectApiTestSupport {
 		assertThat(preview.get("content").asString()).startsWith("# 오늘 (");
 
 		final JsonNode note = createdResponse(postJson(TEMPLATES + "/" + templateId + "/notes", cookie,
-			body("title", "12월 5일 보고")));
+			body("requestId", newRequestId(), "title", "12월 5일 보고")));
 		assertThat(note.get("title").asString()).isEqualTo("12월 5일 보고");
 		assertThat(note.get("content").asString()).startsWith("# 12월 5일 보고 (");
 
@@ -54,14 +54,14 @@ class NoteTemplateApiIntegrationTest extends ProjectApiTestSupport {
 	void worklogTemplateFieldsAreRendered() throws Exception {
 		final Cookie cookie = loginAs(developer);
 		final long templateId = createdResponse(postJson(TEMPLATES, cookie,
-			body("scope", "PERSONAL", "kind", "WORKLOG", "name", "업무일지",
+			body("requestId", newRequestId(), "scope", "PERSONAL", "kind", "WORKLOG", "name", "업무일지",
 				"content", "업무 {{linkedTask}} {{progress}} {{duration}} {{completion}}"))).get("id").asLong();
 		final JsonNode preview = readResponse(getAs(cookie,
 			TEMPLATES + "/{id}/preview?title={t}&linkedTask={task}&progress={progress}&durationMinutes={duration}&completed={done}",
 			templateId, "오늘", "SCRUM-194", 75, 90, true));
 		assertThat(preview.get("content").asString()).isEqualTo("업무 SCRUM-194 75% 90분 완료");
 		final JsonNode note = createdResponse(postJson(TEMPLATES + "/" + templateId + "/notes", cookie,
-			body("title", "오늘", "worklogFields", body("linkedTask", "SCRUM-194", "progress", 75,
+			body("requestId", newRequestId(), "title", "오늘", "worklogFields", body("linkedTask", "SCRUM-194", "progress", 75,
 				"durationMinutes", 90, "completed", true))));
 		assertThat(note.get("content").asString()).isEqualTo("업무 SCRUM-194 75% 90분 완료");
 	}
@@ -70,7 +70,7 @@ class NoteTemplateApiIntegrationTest extends ProjectApiTestSupport {
 	@DisplayName("다른 사용자의 개인 템플릿은 존재를 숨기고 404로 응답한다")
 	void otherUsersPersonalTemplateIsHidden() throws Exception {
 		final long templateId = createdResponse(postJson(TEMPLATES, loginAs(developer),
-			body("scope", "PERSONAL", "kind", "CUSTOM", "name", "비공개", "content", "x"))).get("id").asLong();
+			body("requestId", newRequestId(), "scope", "PERSONAL", "kind", "CUSTOM", "name", "비공개", "content", "x"))).get("id").asLong();
 
 		expectError(getAs(loginAs(outsider), TEMPLATES + "/{id}", templateId), ErrorCode.NOTE_TEMPLATE_NOT_FOUND);
 	}
@@ -79,11 +79,11 @@ class NoteTemplateApiIntegrationTest extends ProjectApiTestSupport {
 	@DisplayName("범위와 요청 값이 맞지 않거나 이름이 비면 거부한다")
 	void invalidScopeAndNameAreRejected() throws Exception {
 		final Cookie cookie = loginAs(developer);
-		expectError(postJson(TEMPLATES, cookie, body("scope", "PERSONAL", "kind", "CUSTOM",
+		expectError(postJson(TEMPLATES, cookie, body("requestId", newRequestId(), "scope", "PERSONAL", "kind", "CUSTOM",
 			"projectId", 1, "name", "잘못된 범위", "content", "x")), ErrorCode.NOTE_TEMPLATE_SCOPE_INVALID);
-		expectError(postJson(TEMPLATES, cookie, body("scope", "PERSONAL", "kind", "CUSTOM",
+		expectError(postJson(TEMPLATES, cookie, body("requestId", newRequestId(), "scope", "PERSONAL", "kind", "CUSTOM",
 			"name", "   ", "content", "x")), ErrorCode.NOTE_TEMPLATE_NAME_REQUIRED);
-		expectError(postJson(TEMPLATES, cookie, body("scope", "SYSTEM", "kind", "CUSTOM",
+		expectError(postJson(TEMPLATES, cookie, body("requestId", newRequestId(), "scope", "SYSTEM", "kind", "CUSTOM",
 			"name", "시스템", "content", "x")), ErrorCode.NOTE_TEMPLATE_FORBIDDEN);
 	}
 
@@ -92,13 +92,13 @@ class NoteTemplateApiIntegrationTest extends ProjectApiTestSupport {
 	void projectAndSystemTemplates() throws Exception {
 		final long projectId = createProject(validCreateBody("TPL01"));
 		final JsonNode projectTemplate = createdResponse(postJson(TEMPLATES, loginAs(creator),
-			body("scope", "PROJECT", "projectId", projectId, "kind", "MEETING", "name", "프로젝트 회의록",
+			body("requestId", newRequestId(), "scope", "PROJECT", "projectId", projectId, "kind", "MEETING", "name", "프로젝트 회의록",
 				"content", "# {{title}}")));
 		assertThat(projectTemplate.get("projectId").asLong()).isEqualTo(projectId);
 
 		final Cookie admin = loginAs(saveUser("tplAdmin01", USER_PASSWORD, SystemRole.SYSTEM_ADMIN, devTeam.getId()));
 		final long systemId = createdResponse(postJson(ADMIN_TEMPLATES, admin,
-			body("kind", "CUSTOM", "name", "전사 공통", "content", "본문"))).get("id").asLong();
+			body("requestId", newRequestId(), "kind", "CUSTOM", "name", "전사 공통", "content", "본문"))).get("id").asLong();
 
 		final JsonNode systemList = readResponse(getAs(loginAs(developer), TEMPLATES + "?scope={s}", "SYSTEM"));
 		final List<String> names = new ArrayList<>();
@@ -110,7 +110,7 @@ class NoteTemplateApiIntegrationTest extends ProjectApiTestSupport {
 
 		deleteAs(admin, ADMIN_TEMPLATES + "/{id}", systemId).andExpect(status().isNoContent());
 		// 일반 사용자는 관리자 API에 접근할 수 없다(권한 거부는 404로 응답).
-		postJson(ADMIN_TEMPLATES, loginAs(developer), body("kind", "CUSTOM", "name", "x", "content", "x"))
+		postJson(ADMIN_TEMPLATES, loginAs(developer), body("requestId", newRequestId(), "kind", "CUSTOM", "name", "x", "content", "x"))
 			.andExpect(status().isNotFound());
 	}
 

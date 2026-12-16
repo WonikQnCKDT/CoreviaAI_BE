@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -51,9 +52,9 @@ class DeliverableApiIntegrationTest extends ProjectApiTestSupport {
 		assertThat(created.get("title").asString()).isEqualTo(TITLE);
 
 		final String phase = PROJECTS + "/" + projectId + "/phases/" + phaseId;
-		final JsonNode started = readResponse(postJson(phase + "/start", pm, Map.of()));
+		final JsonNode started = readResponse(postJson(phase + "/start", pm, body("requestId", newRequestId())));
 		assertThat(started.get("status").asString()).isEqualTo("IN_PROGRESS");
-		final JsonNode completed = readResponse(postJson(phase + "/complete", pm, Map.of()));
+		final JsonNode completed = readResponse(postJson(phase + "/complete", pm, body("requestId", newRequestId())));
 		assertThat(completed.get("status").asString()).isEqualTo("COMPLETED");
 
 		final JsonNode todo = approvalOf(owner);
@@ -91,13 +92,39 @@ class DeliverableApiIntegrationTest extends ProjectApiTestSupport {
 		assertThat(approvalOf(owner)).isNull();
 
 		created(postJson(url(projectId) + "/" + deliverableId + "/versions", pm,
-			body("comment", "두번째 버전", "requestApproval", false)));
+			body("requestId", UUID.randomUUID(), "comment", "두번째 버전", "requestApproval", false)));
 		final JsonNode detail = readResponse(getAs(pm, url(projectId) + "/{deliverableId}", deliverableId));
 		assertThat(detail.get("versions").size()).isEqualTo(2);
 		assertThat(detail.get("versions").get(0).get("versionNo").asInt()).isEqualTo(1);
 		assertThat(detail.get("versions").get(1).get("versionNo").asInt()).isEqualTo(2);
 		assertThat(detail.get("versions").get(1).get("comment").asString()).isEqualTo("두번째 버전");
 		assertThat(detail.get("latestRequestStatus").asString()).isEqualTo("APPROVED");
+	}
+
+	@Test
+	@DisplayName("같은 requestId 버전 추가 재전송은 최초 응답을 돌려주고 버전을 다시 만들지 않으며, 다른 입력은 409")
+	void retryWithSameRequestIdReplaysVersionWithoutDuplicatingIt() throws Exception {
+		final Cookie pm = loginAs(creator);
+		final long projectId = createProject(validCreateBody("DLV-REPLAY"));
+		final long phaseId = phasesOf(pm, projectId).get(0).get("id").asLong();
+		final long deliverableId = created(postJson(url(projectId), pm, body(
+			"title", TITLE,
+			"description", DESCRIPTION,
+			"phaseId", phaseId,
+			"requestApproval", false))).get("id").asLong();
+		final String requestId = UUID.randomUUID().toString();
+		final String versionUrl = url(projectId) + "/" + deliverableId + "/versions";
+
+		final JsonNode first = created(postJson(versionUrl, pm,
+			body("requestId", requestId, "comment", "재전송 버전", "requestApproval", false)));
+		final JsonNode replay = created(postJson(versionUrl, pm,
+			body("requestId", requestId, "comment", "재전송 버전", "requestApproval", false)));
+		assertThat(replay).isEqualTo(first);
+		final JsonNode detail = readResponse(getAs(pm, url(projectId) + "/{deliverableId}", deliverableId));
+		assertThat(detail.get("versions").size()).isEqualTo(2);
+
+		expectError(postJson(versionUrl, pm,
+			body("requestId", requestId, "comment", "다른 버전", "requestApproval", false)), ErrorCode.REQUEST_ID_CONFLICT);
 	}
 
 	@Test
@@ -152,7 +179,7 @@ class DeliverableApiIntegrationTest extends ProjectApiTestSupport {
 		expectError(postJson(url(projectId) + "/" + deliverableId + "/approval-requests", pm, Map.of()),
 			ErrorCode.DELIVERABLE_APPROVAL_PENDING);
 		expectError(postJson(url(projectId) + "/" + deliverableId + "/versions", pm,
-			body("comment", "대기 중", "requestApproval", true)), ErrorCode.DELIVERABLE_APPROVAL_PENDING);
+			body("requestId", UUID.randomUUID(), "comment", "대기 중", "requestApproval", true)), ErrorCode.DELIVERABLE_APPROVAL_PENDING);
 		assertThat(approvalOf(owner)).isNotNull();
 
 		expectError(postJson(cancelUrl(projectId, requestId), developerCookie, Map.of()),

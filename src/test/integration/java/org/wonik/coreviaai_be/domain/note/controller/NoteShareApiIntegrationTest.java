@@ -179,7 +179,7 @@ class NoteShareApiIntegrationTest extends ProjectApiTestSupport {
 	}
 
 	private long createNote(final Cookie cookie, final String title) throws Exception {
-		return createdResponse(postJson(NOTES, cookie, body("title", title, "content", "본문")))
+		return createdResponse(postJson(NOTES, cookie, body("requestId", newRequestId(), "title", title, "content", "본문")))
 			.get("id").asLong();
 	}
 

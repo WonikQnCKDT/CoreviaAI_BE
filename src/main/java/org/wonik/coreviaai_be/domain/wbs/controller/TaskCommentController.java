@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.wonik.coreviaai_be.domain.wbs.dto.request.CreateTaskCommentRequest;
 import org.wonik.coreviaai_be.domain.wbs.dto.request.SaveTaskCommentRequest;
 import org.wonik.coreviaai_be.domain.wbs.dto.response.TaskCommentResponse;
 import org.wonik.coreviaai_be.domain.wbs.service.TaskCommentService;
@@ -40,10 +41,10 @@ public class TaskCommentController {
 		@AuthenticationPrincipal final LoginUser loginUser,
 		@PathVariable @Positive final Long projectId,
 		@PathVariable @Positive final Long taskId,
-		@Valid @RequestBody final SaveTaskCommentRequest request
+		@Valid @RequestBody final CreateTaskCommentRequest request
 	) {
-		return ApiResponse.success(commentService.create(
-			loginUser.userId(), projectId, taskId, request.content(), request.mentionUserIds()));
+		return ApiResponse.success(TaskCommentResponse.from(commentService.create(
+			loginUser.userId(), projectId, taskId, request.requestId(), request.content(), request.mentionUserIds())));
 	}
 
 	@GetMapping
@@ -56,7 +57,8 @@ public class TaskCommentController {
 		@Min(1) @Max(CursorPageRequest.MAX_SIZE) final int size
 	) {
 		return ApiResponse.success(commentService.findPage(
-			loginUser.userId(), projectId, taskId, CursorPageRequest.of(cursor, size)));
+			loginUser.userId(), projectId, taskId, CursorPageRequest.of(cursor, size))
+			.map(TaskCommentResponse::from));
 	}
 
 	@PatchMapping("/{commentId}")
@@ -67,8 +69,8 @@ public class TaskCommentController {
 		@PathVariable @Positive final Long commentId,
 		@Valid @RequestBody final SaveTaskCommentRequest request
 	) {
-		return ApiResponse.success(commentService.update(
-			loginUser.userId(), projectId, taskId, commentId, request.content(), request.mentionUserIds()));
+		return ApiResponse.success(TaskCommentResponse.from(commentService.update(
+			loginUser.userId(), projectId, taskId, commentId, request.content(), request.mentionUserIds())));
 	}
 
 	@DeleteMapping("/{commentId}")

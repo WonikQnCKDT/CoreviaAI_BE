@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,7 +20,6 @@ import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectPermissionScope;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectActionGate;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberRepository;
-import org.wonik.coreviaai_be.domain.wbs.dto.response.TaskCommentResponse;
 import org.wonik.coreviaai_be.domain.wbs.entity.TaskComment;
 import org.wonik.coreviaai_be.domain.wbs.entity.TaskMention;
 import org.wonik.coreviaai_be.domain.wbs.entity.WbsTask;
@@ -28,6 +28,7 @@ import org.wonik.coreviaai_be.domain.wbs.policy.WbsTaskAccessPolicy;
 import org.wonik.coreviaai_be.domain.wbs.repository.TaskCommentRepository;
 import org.wonik.coreviaai_be.domain.wbs.repository.TaskMentionRepository;
 import org.wonik.coreviaai_be.domain.wbs.repository.WbsTaskRepository;
+import org.wonik.coreviaai_be.domain.wbs.service.result.TaskCommentResult;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
 import org.wonik.global.common.pagination.CursorPage;
@@ -35,6 +36,8 @@ import org.wonik.global.common.pagination.CursorPageRequest;
 import org.wonik.global.user.entity.User;
 import org.wonik.global.user.entity.UserStatus;
 import org.wonik.global.user.repository.UserRepository;
+import org.wonik.global.idempotency.IdempotentRequestExecutor;
+import org.wonik.global.idempotency.RequestFingerprint;
 
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
@@ -58,18 +61,34 @@ public class TaskCommentService {
 	private final NotificationService notificationService;
 	private final Clock clock;
 	private final EntityManager entityManager;
+	private final IdempotentRequestExecutor idempotentRequests;
 
+	private static final String TASK_COMMENT_CREATE = "TASK_COMMENT_CREATE";
+
+	/**
+	 * 같은 requestId 재전송에는 최초 등록 결과를 돌려주고 코멘트·멘션 알림을 다시 만들지 않는다.
+	 * 같은 requestId에 다른 업무·내용이면 409.
+	 */
 	@Transactional
-	public TaskCommentResponse create(
+	public TaskCommentResult create(
 		final Long userId,
 		final Long projectId,
 		final Long taskId,
+		final UUID requestId,
 		final String content,
 		final List<Long> mentionUserIds
 	) {
-		final WbsTask task = writableTask(userId, projectId, taskId);
 		final String normalized = TaskCommentContent.normalize(content);
-		final List<Long> mentions = requireMentionable(projectId, TaskCommentContent.mentionIds(mentionUserIds));
+		final List<Long> mentionRequest = TaskCommentContent.mentionIds(mentionUserIds);
+		final String hash = RequestFingerprint.of(projectId, taskId, normalized, mentionRequest);
+		return idempotentRequests.execute(userId, TASK_COMMENT_CREATE, requestId, hash, TaskCommentResult.class,
+			() -> writableTask(userId, projectId, taskId), () -> createOnce(userId, projectId, taskId, normalized, mentionRequest));
+	}
+
+	private TaskCommentResult createOnce(final Long userId, final Long projectId, final Long taskId,
+		final String normalized, final List<Long> mentionRequest) {
+		final WbsTask task = writableTask(userId, projectId, taskId);
+		final List<Long> mentions = requireMentionable(projectId, mentionRequest);
 		final TaskComment comment = commentRepository.save(TaskComment.create(taskId, userId, normalized));
 		entityManager.flush();
 		replaceMentions(comment.getId(), List.of(), mentions);
@@ -78,7 +97,7 @@ public class TaskCommentService {
 	}
 
 	@Transactional(readOnly = true)
-	public CursorPage<TaskCommentResponse> findPage(
+	public CursorPage<TaskCommentResult> findPage(
 		final Long userId,
 		final Long projectId,
 		final Long taskId,
@@ -91,7 +110,7 @@ public class TaskCommentService {
 	}
 
 	@Transactional
-	public TaskCommentResponse update(
+	public TaskCommentResult update(
 		final Long userId,
 		final Long projectId,
 		final Long taskId,
@@ -207,7 +226,7 @@ public class TaskCommentService {
 		}
 	}
 
-	private List<TaskCommentResponse> toResponses(final List<TaskComment> comments) {
+	private List<TaskCommentResult> toResponses(final List<TaskComment> comments) {
 		if (comments.isEmpty()) {
 			return List.of();
 		}
@@ -228,12 +247,12 @@ public class TaskCommentService {
 		return mentions;
 	}
 
-	private static TaskCommentResponse toResponse(
+	private static TaskCommentResult toResponse(
 		final TaskComment comment,
 		final List<Long> mentionUserIds,
 		final Map<Long, String> names
 	) {
-		return new TaskCommentResponse(
+		return new TaskCommentResult(
 			comment.getId(),
 			comment.getTaskId(),
 			comment.getAuthorUserId(),
