@@ -165,7 +165,7 @@ class ProjectQueryApiIntegrationTest extends ProjectApiTestSupport {
 		// MVP에서는 API로 애자일 프로젝트를 만들 수 없어 저장소로 직접 만든다(FR-PRJ-10 이후 대비).
 		final Project agile = projectRepository.save(Project.create(
 			"AGL-1", "애자일 프로젝트", LocalDate.of(2026, 12, 1), LocalDate.of(2027, 3, 31),
-			ProjectVisibility.COMPANY, ProjectTemplate.EMPTY_KEY, Methodology.AGILE, DepartmentType.SW, creator.getId()));
+			ProjectVisibility.COMPANY, ProjectTemplate.EMPTY_ID, Methodology.AGILE, DepartmentType.SW, creator.getId()));
 
 		assertThat(phasesOf(loginAs(developer), agile.getId())).isEmpty();
 	}
@@ -179,7 +179,7 @@ class ProjectQueryApiIntegrationTest extends ProjectApiTestSupport {
 			.andExpect(jsonPath("$.response.items[0].departments[0].name").value("개발팀"))
 			.andExpect(jsonPath("$.response.items[0].pms[0].id").value(creator.getId()))
 			.andExpect(jsonPath("$.response.items[0].pms[0].name").value(creator.getName()))
-			.andExpect(jsonPath("$.response.items[0].template").value("IT_PROJECT"))
+			.andExpect(jsonPath("$.response.items[0].templateId").value(2))
 			.andExpect(jsonPath("$.response.items[0].methodology").value("WATERFALL"));
 
 		assertThat(visibleIds(cookie, "&status=PLANNED")).hasSize(3);

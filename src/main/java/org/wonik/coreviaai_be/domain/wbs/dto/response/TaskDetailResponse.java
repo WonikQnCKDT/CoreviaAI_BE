@@ -3,6 +3,7 @@ package org.wonik.coreviaai_be.domain.wbs.dto.response;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 
 import org.wonik.coreviaai_be.domain.wbs.entity.WbsTask;
 import org.wonik.coreviaai_be.domain.wbs.service.result.TaskDetail;
@@ -28,6 +29,7 @@ public record TaskDetailResponse(
 	String priority,
 	String completionCriteria,
 	WbsTaskResponse.AssigneeResponse assignee,
+	List<WbsTaskResponse.AssigneeResponse> assignees,
 	LocalDate startDate,
 	LocalDate endDate,
 	boolean scheduleDerived,
@@ -46,13 +48,13 @@ public record TaskDetailResponse(
 
 	public static TaskDetailResponse from(final TaskDetail detail) {
 		final WbsTask task = detail.task();
-		final WbsTaskResponse.AssigneeResponse assignee = task.getAssigneeUserId() == null
-			? null
-			: new WbsTaskResponse.AssigneeResponse(task.getAssigneeUserId(), detail.assigneeName());
+		final List<WbsTaskResponse.AssigneeResponse> assignees = task.getAssigneeUserIds().stream().sorted()
+			.map(id -> new WbsTaskResponse.AssigneeResponse(id, detail.assigneeNames().get(id))).toList();
+		final WbsTaskResponse.AssigneeResponse assignee = assignees.isEmpty() ? null : assignees.get(0);
 		return new TaskDetailResponse(task.getId(), task.getProjectId(), task.getPhaseId(), task.getParentTaskId(),
 			task.getName(),
 			task.getDescription(), task.getTaskType().name(), task.getPriority().name(), task.getCompletionCriteria(),
-			assignee, task.getStartDate(), task.getEndDate(), detail.scheduleDerived(), task.getEstimatedEffort(),
+			assignee, assignees, task.getStartDate(), task.getEndDate(), detail.scheduleDerived(), task.getEstimatedEffort(),
 			task.getProgress(), task.getStatus().name(), task.getSource().name(), task.getCompletedAt(),
 			task.getBoardColumnId(), task.getStatusChangedAt(),
 			new UserSummary(task.getCreatedBy(), detail.createdByName()), task.getCreatedAt(), task.getUpdatedAt(),

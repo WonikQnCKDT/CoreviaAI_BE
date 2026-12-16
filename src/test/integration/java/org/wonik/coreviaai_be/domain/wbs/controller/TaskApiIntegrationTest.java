@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -78,11 +79,11 @@ class TaskApiIntegrationTest extends ProjectApiTestSupport {
 	void updateAndAggregateProgress() throws Exception {
 		final long parentId = createTask(pm, null, "상위", null);
 		final long firstId = readResponse(postJson(url(WBS_TASKS), pm,
-			body("parentTaskId", parentId, "name", "첫째", "assigneeUserId", developer.getId(),
+			body("requestId", UUID.randomUUID(), "parentTaskId", parentId, "name", "첫째", "assigneeUserId", developer.getId(),
 				"startDate", "2026-12-01", "endDate", "2026-12-03", "estimatedEffort", 1.0)))
 			.get("taskId").asLong();
 		final long secondId = readResponse(postJson(url(WBS_TASKS), pm,
-			body("parentTaskId", parentId, "name", "둘째", "assigneeUserId", qa.getId(),
+			body("requestId", UUID.randomUUID(), "parentTaskId", parentId, "name", "둘째", "assigneeUserId", qa.getId(),
 				"startDate", "2026-12-04", "endDate", "2026-12-08", "estimatedEffort", 3.0)))
 			.get("taskId").asLong();
 
@@ -127,7 +128,7 @@ class TaskApiIntegrationTest extends ProjectApiTestSupport {
 	@DisplayName("등록·상세: 상세 필드를 비우면 TASK·MEDIUM으로, 지정하면 그 값으로 등록되고 상세·트리에 보이며 CREATED 이력이 남는다")
 	void createAndFind() throws Exception {
 		final long plain = createTask(pm, null, "설계", developer.getId());
-		final long defect = readResponse(postJson(url(WBS_TASKS), pm, body("parentTaskId", null, "name", "로그인 오류",
+		final long defect = readResponse(postJson(url(WBS_TASKS), pm, body("requestId", UUID.randomUUID(), "parentTaskId", null, "name", "로그인 오류",
 			"assigneeUserId", qa.getId(), "startDate", "2026-12-01", "endDate", "2026-12-03", "estimatedEffort", 1.5,
 			"taskType", "DEFECT", "priority", "HIGH", "completionCriteria", "  재현 절차로 다시 확인  ")))
 			.get("taskId").asLong();
@@ -158,13 +159,28 @@ class TaskApiIntegrationTest extends ProjectApiTestSupport {
 		assertThat(created.get("activityType").asString()).isEqualTo("CREATED");
 		assertThat(created.get("before").isNull()).isTrue();
 		assertThat(created.get("after").get("name").asString()).isEqualTo("로그인 오류");
-		assertThat(created.get("after").get("assigneeUserId").asLong()).isEqualTo(qa.getId());
+		assertThat(created.get("after").get("assigneeUserIds").get(0).asLong()).isEqualTo(qa.getId());
 		assertThat(created.get("after").get("taskType").asString()).isEqualTo("DEFECT");
 		assertThat(created.get("after").get("source").asString()).isEqualTo("MANUAL");
 		assertThat(created.get("after").get("estimatedEffort").decimalValue()).isEqualByComparingTo("1.5");
 		assertThat(created.get("actor").get("id").asLong()).isEqualTo(creator.getId());
 		assertThat(created.get("actor").get("name").asString()).isEqualTo(creator.getName());
 		assertThat(created.get("occurredAt").asString()).isNotBlank();
+	}
+
+	@Test
+	@DisplayName("업무는 복수 담당자를 저장하고 상세·트리에서 모두 돌려준다")
+	void createTaskWithMultipleAssignees() throws Exception {
+		final long taskId = readResponse(postJson(url(WBS_TASKS), pm, body("requestId", UUID.randomUUID(),
+			"parentTaskId", null, "name", "공동 담당", "assigneeUserIds", List.of(developer.getId(), qa.getId()),
+			"startDate", "2026-12-01", "endDate", "2026-12-03", "estimatedEffort", 8.0))).get("taskId").asLong();
+
+		final JsonNode detail = detail(pm, taskId);
+		assertThat(detail.get("assignees").valueStream().map(item -> item.get("id").asLong()).toList())
+			.containsExactlyInAnyOrder(developer.getId(), qa.getId());
+		assertThat(readResponse(getAs(pm, WBS_TASKS, projectId)).get("tasks").get(0).get("assignees"))
+			.hasSize(2);
+		assertThat(historyItems(pm, taskId).get(0).get("after").get("assigneeUserIds")).hasSize(2);
 	}
 
 	@Test
@@ -182,7 +198,7 @@ class TaskApiIntegrationTest extends ProjectApiTestSupport {
 		membersOnly.put("visibility", "MEMBERS_ONLY");
 		final long membersOnlyId = createProject(membersOnly);
 		final long hiddenTask = readResponse(postJson("/api/projects/" + membersOnlyId + "/wbs/tasks", pm,
-			taskBody(null, "비공개", null))).get("taskId").asLong();
+			withRequestId(taskBody(null, "비공개", null)))).get("taskId").asLong();
 		expectError(getAs(loginAs(outsider), TASK, membersOnlyId, hiddenTask), ErrorCode.PROJECT_NOT_FOUND);
 		expectError(getAs(loginAs(outsider), HISTORIES, membersOnlyId, hiddenTask), ErrorCode.PROJECT_NOT_FOUND);
 		expectError(getAs(loginAs(salesExecutive), TASK, membersOnlyId, hiddenTask), ErrorCode.PROJECT_NOT_FOUND);
@@ -309,10 +325,10 @@ class TaskApiIntegrationTest extends ProjectApiTestSupport {
 		patchJson(pm, attributesBody("TASK", "LOW", null, -1L), TASK, projectId, taskId)
 			.andExpect(status().isBadRequest());
 		// 등록 때도 같은 규칙
-		final Map<String, Object> tooLong = taskBody(null, "작업", null);
+		final Map<String, Object> tooLong = withRequestId(taskBody(null, "작업", null));
 		tooLong.put("completionCriteria", "가".repeat(2001));
 		postJson(url(WBS_TASKS), pm, tooLong).andExpect(status().isBadRequest());
-		final Map<String, Object> badType = taskBody(null, "작업", null);
+		final Map<String, Object> badType = withRequestId(taskBody(null, "작업", null));
 		badType.put("taskType", "BUG");
 		postJson(url(WBS_TASKS), pm, badType).andExpect(status().isBadRequest());
 
@@ -335,13 +351,13 @@ class TaskApiIntegrationTest extends ProjectApiTestSupport {
 
 		final JsonNode items = historyItems(pm, taskId);
 		assertThat(activityTypes(items)).containsExactly("CREATED", "ASSIGNED", "ASSIGNED", "UNASSIGNED");
-		assertThat(items.get(1).get("before").get("assigneeUserId").isNull()).isTrue();
-		assertThat(items.get(1).get("after").get("assigneeUserId").asLong()).isEqualTo(developer.getId());
-		assertThat(items.get(2).get("before").get("assigneeUserId").asLong()).isEqualTo(developer.getId());
-		assertThat(items.get(2).get("after").get("assigneeUserId").asLong()).isEqualTo(qa.getId());
-		assertThat(items.get(3).get("before").get("assigneeUserId").asLong()).isEqualTo(qa.getId());
-		assertThat(items.get(3).get("after").get("assigneeUserId").isNull()).isTrue();
-		// 배정된 담당자는 상세에 바로 보인다(내 TODO는 FR-PSN-01이 wbs_tasks.assignee_user_id로 조회)
+		assertThat(items.get(1).get("before").get("assigneeUserIds")).isEmpty();
+		assertThat(items.get(1).get("after").get("assigneeUserIds").get(0).asLong()).isEqualTo(developer.getId());
+		assertThat(items.get(2).get("before").get("assigneeUserIds").get(0).asLong()).isEqualTo(developer.getId());
+		assertThat(items.get(2).get("after").get("assigneeUserIds").get(0).asLong()).isEqualTo(qa.getId());
+		assertThat(items.get(3).get("before").get("assigneeUserIds").get(0).asLong()).isEqualTo(qa.getId());
+		assertThat(items.get(3).get("after").get("assigneeUserIds")).isEmpty();
+		// 업무 상세는 담당자를 반환하고 내 TODO는 담당자별로 업무를 표시한다.
 		assertThat(detail(pm, taskId).get("assignee").isNull()).isTrue();
 	}
 
@@ -349,7 +365,7 @@ class TaskApiIntegrationTest extends ProjectApiTestSupport {
 	@DisplayName("일정·상세 변경: 하위작업 기간을 바꾸면 하위작업과 산출된 상위 작업에 DATE_CHANGED, 이름·공수 변경은 DETAILS_CHANGED, 실패한 요청은 이력을 남기지 않는다")
 	void scheduleAndDetailHistories() throws Exception {
 		final long parent = createTask(pm, null, "설계", null);
-		final long subtask = readResponse(postJson(url(WBS_TASKS), pm, taskBody(parent, "API 설계", developer.getId())))
+		final long subtask = readResponse(postJson(url(WBS_TASKS), pm, withRequestId(taskBody(parent, "API 설계", developer.getId()))))
 			.get("taskId").asLong();
 		// 하위작업 등록으로 상위 기간이 12-01~12-10 → 12-01~12-05로 산출
 		assertThat(activityTypes(historyItems(pm, parent))).containsExactly("CREATED", "DATE_CHANGED");
@@ -480,7 +496,7 @@ class TaskApiIntegrationTest extends ProjectApiTestSupport {
 
 	private long createTask(final Cookie cookie, final Long parentTaskId, final String name, final Long assigneeUserId)
 		throws Exception {
-		return readResponse(postJson(url(WBS_TASKS), cookie, taskBody(parentTaskId, name, assigneeUserId)))
+		return readResponse(postJson(url(WBS_TASKS), cookie, withRequestId(taskBody(parentTaskId, name, assigneeUserId))))
 			.get("taskId").asLong();
 	}
 

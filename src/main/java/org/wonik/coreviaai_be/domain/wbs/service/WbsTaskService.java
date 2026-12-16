@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,6 +16,7 @@ import org.wonik.coreviaai_be.domain.notification.service.command.PublishNotific
 import org.wonik.coreviaai_be.domain.project.repository.ProjectPhaseRepository;
 import org.wonik.coreviaai_be.domain.project.service.ProjectActivityRecorder;
 import org.wonik.coreviaai_be.domain.risk.recalc.RiskRecalcQueue;
+import org.wonik.coreviaai_be.domain.wbs.entity.TaskAttributes;
 import org.wonik.coreviaai_be.domain.wbs.entity.TaskDetails;
 import org.wonik.coreviaai_be.domain.wbs.entity.TaskSnapshot;
 import org.wonik.coreviaai_be.domain.wbs.entity.WbsTask;
@@ -31,6 +34,7 @@ import org.wonik.coreviaai_be.domain.wbs.service.command.CreateWbsTaskCommand;
 import org.wonik.coreviaai_be.domain.wbs.service.command.MoveWbsTaskCommand;
 import org.wonik.coreviaai_be.domain.wbs.service.command.UpdateWbsTaskCommand;
 import org.wonik.coreviaai_be.domain.wbs.service.result.WbsTaskChange;
+import org.wonik.coreviaai_be.domain.wbs.service.result.WbsTaskItem;
 import org.wonik.coreviaai_be.domain.wbs.service.result.WbsTreeNode;
 import org.wonik.global.audit.AuditAction;
 import org.wonik.global.audit.AuditActor;
@@ -39,6 +43,8 @@ import org.wonik.global.audit.AuditLogger;
 import org.wonik.global.audit.AuditTargetType;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
+import org.wonik.global.idempotency.IdempotentRequestExecutor;
+import org.wonik.global.idempotency.RequestFingerprint;
 
 import lombok.RequiredArgsConstructor;
 
@@ -79,6 +85,10 @@ public class WbsTaskService {
 	private final AuditLogger auditLogger;
 	private final NotificationService notificationService;
 	private final ProjectActivityRecorder activityRecorder;
+	private final IdempotentRequestExecutor idempotentRequests;
+
+	private static final String WBS_TASK_CREATE = "WBS_TASK_CREATE";
+	private static final String PROJECT_CALENDAR_TASK_CREATE = "PROJECT_CALENDAR_TASK_CREATE";
 
 	@Transactional(readOnly = true)
 	public List<WbsTreeNode> findTree(final Long userId, final Long projectId) {
@@ -92,11 +102,58 @@ public class WbsTaskService {
 		return create(actor, projectId, command, false);
 	}
 
-	/** 프로젝트 캘린더에 등록하는 업무. WBS 비활성 프로젝트에서는 단계 없이 생성한다. */
+	/**
+	 * 같은 requestId 재전송에는 최초 등록 응답을 돌려주고 업무를 다시 만들지 않는다. 같은 requestId에 다른 입력이면 409.
+	 */
 	@Transactional
-	public WbsTaskChange createFromCalendar(final AuditActor actor, final Long projectId,
+	public WbsTaskChange createIdempotent(final AuditActor actor, final Long projectId, final UUID requestId,
 		final CreateWbsTaskCommand command) {
-		return create(actor, projectId, command, true);
+		return createIdempotent(actor, projectId, requestId, command, false);
+	}
+
+	/** 프로젝트 캘린더에 등록하는 업무(재전송 안전). WBS 비활성 프로젝트에서는 단계 없이 생성한다. */
+	@Transactional
+	public WbsTaskChange createFromCalendarIdempotent(final AuditActor actor, final Long projectId,
+		final UUID requestId, final CreateWbsTaskCommand command) {
+		return createIdempotent(actor, projectId, requestId, command, true);
+	}
+
+	private WbsTaskChange createIdempotent(final AuditActor actor, final Long projectId, final UUID requestId,
+		final CreateWbsTaskCommand command, final boolean fromCalendar) {
+		final String hash = requestHash(projectId, command, fromCalendar);
+		return idempotentRequests.execute(actor.userId(), fromCalendar ? PROJECT_CALENDAR_TASK_CREATE : WBS_TASK_CREATE,
+			requestId, hash, WbsTaskChange.class,
+			() -> requireCreator(actor, projectId, command, fromCalendar),
+			() -> create(actor, projectId, command, fromCalendar));
+	}
+
+	/** 업무 생성 권한 확인. 재생 전에도 같은 규칙으로 확인한다(create의 에디터·PM 검사와 같다). */
+	private void requireCreator(final AuditActor actor, final Long projectId, final CreateWbsTaskCommand command,
+		final boolean fromCalendar) {
+		final WbsEditor editor = fromCalendar
+			? accessPolicy.getCalendarTaskEditor(actor.userId(), projectId)
+			: accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.WBS_EDIT);
+		if (!fromCalendar && command.parentTaskId() == null) {
+			editor.requirePm();
+		}
+	}
+
+	/** 최상위 업무를 만들 수 있는 PM 편집 권한인지 확인한다. 액션아이템 전환의 재생 전 확인에 쓴다. */
+	public void requireTopLevelCreator(final Long userId, final Long projectId) {
+		accessPolicy.getEditor(userId, projectId, ProjectAction.WBS_EDIT).requirePm();
+	}
+
+	private static String requestHash(final Long projectId, final CreateWbsTaskCommand command,
+		final boolean fromCalendar) {
+		final TaskDetails details = command.details();
+		final TaskAttributes attributes = command.attributes();
+		final String assignees = details.assigneeUserIds().stream().sorted().map(String::valueOf)
+			.collect(Collectors.joining(","));
+		final String effort = details.estimatedEffort() == null ? null
+			: details.estimatedEffort().stripTrailingZeros().toPlainString();
+		return RequestFingerprint.of(projectId, fromCalendar, command.phaseId(), command.parentTaskId(),
+			details.name(), details.description(), assignees, details.startDate(), details.endDate(), effort,
+			attributes.taskType(), attributes.priority(), attributes.completionCriteria());
 	}
 
 	private WbsTaskChange create(final AuditActor actor, final Long projectId, final CreateWbsTaskCommand command,
@@ -129,9 +186,9 @@ public class WbsTaskService {
 			}
 			phaseId = parent.getPhaseId();
 		}
-		editor.requireCanAssignOnCreate(details.assigneeUserId());
+		editor.requireCanAssignOnCreate(details.assigneeUserIds());
 		rules.validateSchedule(editor.project(), details.startDate(), details.endDate());
-		rules.validateAssignee(projectId, details.assigneeUserId());
+		rules.validateAssignee(projectId, details.assigneeUserIds());
 		if (taskRepository.countByProjectId(projectId) >= MAX_ITEMS_PER_PROJECT) {
 			throw new CustomException(ErrorCode.WBS_TASK_LIMIT_EXCEEDED);
 		}
@@ -175,9 +232,9 @@ public class WbsTaskService {
 		}
 		requireVersion(task, command.version());
 
-		if (!Objects.equals(task.getAssigneeUserId(), details.assigneeUserId())) {
+		if (!Objects.equals(task.getAssigneeUserIds(), details.assigneeUserIds())) {
 			editor.requirePm();
-			rules.validateAssignee(projectId, details.assigneeUserId());
+			rules.validateAssignee(projectId, details.assigneeUserIds());
 		}
 		final boolean scheduleChanged = !task.hasSameSchedule(details.startDate(), details.endDate());
 		if (scheduleChanged) {
@@ -195,9 +252,11 @@ public class WbsTaskService {
 		}
 		taskRepository.flush();
 		historyRecorder.changed(actor.userId(), before, TaskSnapshot.of(task));
-		final boolean assigneeChanged = !Objects.equals(before.assigneeUserId(), task.getAssigneeUserId());
+		final boolean assigneeChanged = !Objects.equals(before.assigneeUserIds(), task.getAssigneeUserIds().stream().sorted().toList());
 		if (assigneeChanged) {
-			notifyAssigned(actor.userId(), task);
+			final List<Long> addedAssignees = task.getAssigneeUserIds().stream()
+				.filter(userId -> !before.assigneeUserIds().contains(userId)).sorted().toList();
+			notifyAssigned(actor.userId(), task, addedAssignees);
 		} else if (scheduleChanged) {
 			notifyScheduleChanged(actor.userId(), task);
 		}
@@ -372,34 +431,42 @@ public class WbsTaskService {
 	}
 
 	private void notifyAssigned(final Long actorUserId, final WbsTask task) {
-		notificationService.publish(new PublishNotification(
-			task.getAssigneeUserId(),
-			actorUserId,
-			NotificationType.ASSIGNED,
-			task.getProjectId(),
-			NotificationTargetType.TASK,
-			task.getId(),
-			"notification.assigned",
-			Map.of("taskName", task.getName())
-		));
+		notifyAssigned(actorUserId, task, task.getAssigneeUserIds().stream().sorted().toList());
+	}
+
+	private void notifyAssigned(final Long actorUserId, final WbsTask task, final List<Long> recipients) {
+		for (final Long assigneeUserId : recipients) {
+			notificationService.publish(new PublishNotification(
+				assigneeUserId,
+				actorUserId,
+				NotificationType.ASSIGNED,
+				task.getProjectId(),
+				NotificationTargetType.TASK,
+				task.getId(),
+				"notification.assigned",
+				Map.of("taskName", task.getName())
+			));
+		}
 	}
 
 	/** FR-NTF-01: 담당자의 업무 일정(시작·종료일)이 바뀌면 알린다. 담당자가 없으면 받을 사람이 없고, 바꾼 본인은 제외된다. */
 	private void notifyScheduleChanged(final Long actorUserId, final WbsTask task) {
-		notificationService.publish(new PublishNotification(
-			task.getAssigneeUserId(),
-			actorUserId,
-			NotificationType.WBS_SCHEDULE_CHANGED,
-			task.getProjectId(),
-			NotificationTargetType.TASK,
-			task.getId(),
-			"notification.wbsScheduleChanged",
-			Map.of("taskName", task.getName())
-		));
+		for (final Long assigneeUserId : task.getAssigneeUserIds().stream().sorted().toList()) {
+			notificationService.publish(new PublishNotification(
+				assigneeUserId,
+				actorUserId,
+				NotificationType.WBS_SCHEDULE_CHANGED,
+				task.getProjectId(),
+				NotificationTargetType.TASK,
+				task.getId(),
+				"notification.wbsScheduleChanged",
+				Map.of("taskName", task.getName())
+			));
+		}
 	}
 
 	private WbsTaskChange changed(final Long taskId, final Long projectId) {
 		taskRepository.flush();
-		return new WbsTaskChange(taskId, treeReader.read(projectId));
+		return new WbsTaskChange(taskId, treeReader.read(projectId).stream().map(WbsTaskItem::from).toList());
 	}
 }

@@ -2,6 +2,7 @@ package org.wonik.coreviaai_be.domain.wbs.entity;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 
 import org.wonik.coreviaai_be.domain.wbs.entity.type.TaskPriority;
 import org.wonik.coreviaai_be.domain.wbs.entity.type.TaskType;
@@ -17,7 +18,7 @@ public record TaskSnapshot(
 	int sortOrder,
 	String name,
 	String description,
-	Long assigneeUserId,
+	List<Long> assigneeUserIds,
 	LocalDate startDate,
 	LocalDate endDate,
 	BigDecimal estimatedEffort,
@@ -32,7 +33,7 @@ public record TaskSnapshot(
 
 	public static TaskSnapshot of(final WbsTask task) {
 		return new TaskSnapshot(task.getId(), task.getParentTaskId(), task.getSortOrder(), task.getName(),
-			task.getDescription(), task.getAssigneeUserId(), task.getStartDate(), task.getEndDate(),
+			 task.getDescription(), task.getAssigneeUserIds().stream().sorted().toList(), task.getStartDate(), task.getEndDate(),
 			task.getEstimatedEffort(), task.getTaskType(), task.getPriority(), task.getCompletionCriteria(),
 			task.getStatus(), task.getSource(), task.getBoardColumnId(), task.getProgress());
 	}

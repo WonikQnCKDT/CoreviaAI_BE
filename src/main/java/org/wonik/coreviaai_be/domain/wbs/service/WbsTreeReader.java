@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -44,13 +43,13 @@ public class WbsTreeReader {
 		for (final WbsTask task : tasks) {
 			if (task.isSubtask()) {
 				subtasksByParent.computeIfAbsent(task.getParentTaskId(), key -> new ArrayList<>())
-					.add(new WbsTreeNode(task, assigneeNames.get(task.getAssigneeUserId()), List.of(), predecessorsOf(task, predecessorsBySuccessor)));
+					.add(new WbsTreeNode(task, namesFor(task, assigneeNames), List.of(), predecessorsOf(task, predecessorsBySuccessor)));
 			}
 		}
 		final List<WbsTreeNode> tree = new ArrayList<>();
 		for (final WbsTask task : tasks) {
 			if (!task.isSubtask()) {
-				tree.add(new WbsTreeNode(task, assigneeNames.get(task.getAssigneeUserId()),
+				tree.add(new WbsTreeNode(task, namesFor(task, assigneeNames),
 					List.copyOf(subtasksByParent.getOrDefault(task.getId(), List.of())), predecessorsOf(task, predecessorsBySuccessor)));
 			}
 		}
@@ -72,10 +71,7 @@ public class WbsTreeReader {
 	}
 
 	private Map<Long, String> assigneeNames(final List<WbsTask> tasks) {
-		final Set<Long> assigneeIds = tasks.stream()
-			.map(WbsTask::getAssigneeUserId)
-			.filter(Objects::nonNull)
-			.collect(Collectors.toSet());
+		final Set<Long> assigneeIds = tasks.stream().flatMap(task -> task.getAssigneeUserIds().stream()).collect(Collectors.toSet());
 		// 담당자 없는 항목은 null 키로 찾으므로 null 조회를 허용하는 HashMap을 쓴다(Map.of는 null 조회 시 NPE).
 		final Map<Long, String> names = new HashMap<>();
 		if (assigneeIds.isEmpty()) {
@@ -85,5 +81,10 @@ public class WbsTreeReader {
 			names.put(user.getId(), user.getName());
 		}
 		return names;
+	}
+
+	private Map<Long, String> namesFor(final WbsTask task, final Map<Long, String> names) {
+		return task.getAssigneeUserIds().stream().filter(names::containsKey)
+			.collect(Collectors.toMap(id -> id, names::get));
 	}
 }

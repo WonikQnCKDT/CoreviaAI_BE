@@ -2,11 +2,13 @@ package org.wonik.coreviaai_be.domain.wbs.entity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -79,7 +81,7 @@ class WbsTaskTest {
 		assertThat(task.getStatus()).isEqualTo(WbsTaskStatus.TODO);
 		assertThat(task.getProgress()).isZero();
 		assertThat(task.getSource()).isEqualTo(WbsItemSource.MANUAL);
-		assertThat(task.getAssigneeUserId()).isEqualTo(11L);
+		assertThat(task.getAssigneeUserIds()).containsExactly(11L);
 		assertThat(task.getEndDate()).isEqualTo("2026-12-09");
 	}
 
@@ -90,6 +92,19 @@ class WbsTaskTest {
 		assertThat(task("2026-12-01", "2026-12-05", 10L).isAssignedTo(11L)).isFalse();
 		assertThat(task("2026-12-01", "2026-12-05", null).isAssignedTo(10L)).isFalse();
 		assertThat(task("2026-12-01", "2026-12-05", null).isAssignedTo(null)).isFalse();
+	}
+
+	@Test
+	@DisplayName("둘 이상의 담당자가 모두 본인 담당 업무로 판정된다")
+	void assignedToMultipleUsers() {
+		final WbsTask task = WbsTask.task(1L, 1, new TaskDetails("함께 작업", null, Set.of(10L, 11L),
+			LocalDate.parse("2026-12-01"), LocalDate.parse("2026-12-05"), BigDecimal.ONE), WbsItemSource.MANUAL, 99L);
+
+		assertThat(task.isAssignedTo(10L)).isTrue();
+		assertThat(task.isAssignedTo(11L)).isTrue();
+		assertThat(task.isAssignedTo(12L)).isFalse();
+		assertThatThrownBy(() -> task.getAssigneeUserIds().add(12L))
+			.isInstanceOf(UnsupportedOperationException.class);
 	}
 
 	@Test
@@ -116,7 +131,7 @@ class WbsTaskTest {
 		assertThat(task.hasSameAttributes(defect)).isTrue();
 		assertThat(task.hasSameAttributes(new TaskAttributes(TaskType.DEFECT, TaskPriority.HIGH, null))).isFalse();
 		assertThat(task.hasSameAttributes(new TaskAttributes(TaskType.DEFECT, TaskPriority.LOW, "재현 안 됨"))).isFalse();
-		assertThat(task.getAssigneeUserId()).isEqualTo(10L);
+		assertThat(task.getAssigneeUserIds()).containsExactly(10L);
 		assertThat(task.getStatus()).isEqualTo(WbsTaskStatus.TODO);
 	}
 

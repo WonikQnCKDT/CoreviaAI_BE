@@ -59,8 +59,8 @@ public class Project extends BaseTimeEntity {
 	@Column(name = "visibility", nullable = false, length = 20)
 	private ProjectVisibility visibility;
 
-		@Column(name = "template", nullable = false, length = 20)
-	private String template;
+	@Column(name = "template_id", nullable = false)
+	private Long templateId;
 
 	@Enumerated(EnumType.STRING)
 	@JdbcTypeCode(SqlTypes.VARCHAR)
@@ -105,7 +105,7 @@ public class Project extends BaseTimeEntity {
 		final LocalDate startDate,
 		final LocalDate endDate,
 		final ProjectVisibility visibility,
-		final String template,
+		final Long templateId,
 		final Methodology methodology,
 		final DepartmentType departmentType,
 		final Long creatorUserId
@@ -115,7 +115,7 @@ public class Project extends BaseTimeEntity {
 		this.startDate = startDate;
 		this.endDate = endDate;
 		this.visibility = visibility;
-		this.template = template;
+		this.templateId = templateId;
 		this.methodology = methodology;
 		this.departmentType = departmentType;
 		this.status = ProjectStatus.PLANNED;
@@ -129,12 +129,12 @@ public class Project extends BaseTimeEntity {
 		final LocalDate startDate,
 		final LocalDate endDate,
 		final ProjectVisibility visibility,
-		final String template,
+		final Long templateId,
 		final Methodology methodology,
 		final DepartmentType departmentType,
 		final Long creatorUserId
 	) {
-		return new Project(code, name, startDate, endDate, visibility, template, methodology, departmentType,
+		return new Project(code, name, startDate, endDate, visibility, templateId, methodology, departmentType,
 			creatorUserId);
 	}
 

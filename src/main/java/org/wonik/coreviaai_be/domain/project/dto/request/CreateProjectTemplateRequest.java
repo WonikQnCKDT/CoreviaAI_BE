@@ -16,19 +16,13 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 /**
- * 템플릿 신규 등록(FR-PRJ-09). 시스템 관리자만 호출한다. 키는 영문 대문자로 시작하는 2~20자이며,
- * 프로젝트 테이블의 template 컬럼(VARCHAR(20))에 그대로 들어가므로 20자를 넘을 수 없다.
+ * 템플릿 신규 등록(FR-PRJ-09). 시스템 관리자만 호출한다. 등록된 템플릿은 서버가 부여한 id로 참조한다.
  * defaultPermissions를 생략하면 공통 기본 권한을 그대로 쓴다.
  */
 public record CreateProjectTemplateRequest(
-	@NotBlank(message = "템플릿 키를 입력해 주세요")
-	@Pattern(regexp = "^[A-Z][A-Z0-9_]{1,19}$", message = "템플릿 키는 영문 대문자로 시작하는 영문 대문자·숫자·밑줄 2~20자로 입력해 주세요")
-	String templateKey,
-
 	@NotBlank(message = "템플릿 이름을 입력해 주세요")
 	@Size(max = 100, message = "템플릿 이름은 100자 이하로 입력해 주세요")
 	String name,
@@ -59,7 +53,6 @@ public record CreateProjectTemplateRequest(
 
 	public CreateProjectTemplateCommand toCommand() {
 		return new CreateProjectTemplateCommand(
-			templateKey,
 			name,
 			methodology,
 			departmentType,

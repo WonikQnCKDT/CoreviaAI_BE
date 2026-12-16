@@ -220,12 +220,12 @@ class WbsAiDraftApiIntegrationTest extends ProjectApiTestSupport {
 		final long designTaskId = applied.get("taskIds").get("T-002").asLong();
 		final long milestoneId = applied.get("milestoneIds").get("M-001").asLong();
 
-		final WbsTask analysis = taskRepository.findById(analysisTaskId).orElseThrow();
+		final WbsTask analysis = taskRepository.findWithAssigneesById(analysisTaskId).orElseThrow();
 		final List<Long> phaseIds = phasesOf(pm, projectId).valueStream()
 			.map(phase -> phase.get("id").asLong()).toList();
 		assertThat(analysis.getPhaseId()).isEqualTo(phaseIds.get(0));
 		assertThat(analysis.getParentTaskId()).isNull();
-		assertThat(analysis.getAssigneeUserId()).isEqualTo(developer.getId());
+		assertThat(analysis.getAssigneeUserIds()).containsExactly(developer.getId());
 		assertThat(analysis.getEstimatedEffort()).isEqualByComparingTo("3.5");
 		assertThat(analysis.getSource()).isEqualTo(WbsItemSource.AI_DRAFT);
 		assertThat(analysis.getStatus()).isEqualTo(WbsTaskStatus.TODO);
@@ -465,7 +465,7 @@ class WbsAiDraftApiIntegrationTest extends ProjectApiTestSupport {
 	@DisplayName("단계 없는 WBS 활성 프로젝트에서도 AI 초안을 생성하고 단계 미지정 작업을 반영한다")
 	void projectWithoutPhasesCanGenerateAndApply() throws Exception {
 		final Map<String, Object> none = new HashMap<>(validCreateBody("NON-2026"));
-		none.put("template", "EMPTY");
+		none.put("templateId", 1L);
 		none.put("methodology", "NONE");
 		none.put("features", List.of("WBS", "KANBAN"));
 		none.remove("gateApproverActor");

@@ -23,6 +23,11 @@ import org.wonik.global.common.pagination.CursorPage;
 import org.wonik.global.common.pagination.CursorPageRequest;
 
 import lombok.RequiredArgsConstructor;
+import org.wonik.coreviaai_be.domain.note.service.result.NoteResult;
+import org.wonik.coreviaai_be.domain.note.service.result.NoteTemplateResult;
+import org.wonik.global.idempotency.IdempotentRequestExecutor;
+import org.wonik.global.idempotency.RequestFingerprint;
+import java.util.UUID;
 
 /**
  * 노트 템플릿 관리(FR-PSN-08). 권한은 범위별로 판정한다.
@@ -42,6 +47,11 @@ public class NoteTemplateService {
 	private final NoteService noteService;
 	private final ProjectAccessPolicy projectAccessPolicy;
 	private final Clock clock;
+	private final IdempotentRequestExecutor idempotentRequests;
+
+	private static final String NOTE_TEMPLATE_CREATE = "NOTE_TEMPLATE_CREATE";
+	private static final String NOTE_FROM_TEMPLATE_CREATE = "NOTE_FROM_TEMPLATE_CREATE";
+	private static final String SYSTEM_NOTE_TEMPLATE_CREATE = "SYSTEM_NOTE_TEMPLATE_CREATE";
 
 	/** 범위별 목록(커서, 최신순). PERSONAL은 본인 것만, PROJECT는 projectId가 필요하고 볼 수 있어야 한다. */
 	@Transactional(readOnly = true)
@@ -103,6 +113,39 @@ public class NoteTemplateService {
 			}
 			case SYSTEM -> throw new CustomException(ErrorCode.NOTE_TEMPLATE_FORBIDDEN);
 		};
+	}
+
+	/** 같은 requestId 재전송에는 최초 등록 결과를 돌려준다. 같은 requestId에 다른 입력이면 409. */
+	@Transactional
+	public NoteTemplateResult createIdempotent(final Long userId, final UUID requestId, final NoteTemplateScope scope,
+		final Long projectId, final NoteTemplateKind kind, final String name, final String content,
+		final Long sourceNoteId) {
+		final String hash = RequestFingerprint.of(scope, projectId, kind, name, content, sourceNoteId);
+		return idempotentRequests.execute(userId, NOTE_TEMPLATE_CREATE, requestId, hash, NoteTemplateResult.class,
+			() -> {
+				if (scope == NoteTemplateScope.PROJECT && projectId != null) {
+					projectAccessPolicy.getManagedProject(userId, projectId);
+				}
+			}, () -> NoteTemplateResult.from(create(userId, scope, projectId, kind, name, content, sourceNoteId)));
+	}
+
+	@Transactional
+	public NoteResult createNoteFromTemplateIdempotent(final Long userId, final UUID requestId, final Long templateId,
+		final Long folderId, final String title, final NoteTemplateWorklogFields worklogFields,
+		final String contentOverride) {
+		final String hash = RequestFingerprint.of(templateId, folderId, title, worklogFields, contentOverride);
+		return idempotentRequests.execute(userId, NOTE_FROM_TEMPLATE_CREATE, requestId, hash, NoteResult.class,
+			() -> get(userId, templateId), () -> NoteResult.from(createNoteFromTemplate(userId, templateId, folderId, title, worklogFields,
+				contentOverride)));
+	}
+
+	@Transactional
+	public NoteTemplateResult createSystemIdempotent(final Long actorId, final UUID requestId,
+		final NoteTemplateKind kind, final String name, final String content) {
+		final String hash = RequestFingerprint.of(kind, name, content);
+		return idempotentRequests.execute(actorId, SYSTEM_NOTE_TEMPLATE_CREATE, requestId, hash,
+			NoteTemplateResult.class, IdempotentRequestExecutor.NO_REPLAY_GUARD,
+			() -> NoteTemplateResult.from(createSystem(actorId, kind, name, content)));
 	}
 
 	@Transactional

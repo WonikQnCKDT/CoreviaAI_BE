@@ -15,7 +15,7 @@ class BottleneckWipPolicyTest {
 			new BottleneckWipPolicy.Task(2L, 10L, null, WbsTaskStatus.REVIEW),
 			new BottleneckWipPolicy.Task(3L, 10L, null, WbsTaskStatus.TODO),
 			new BottleneckWipPolicy.Task(4L, 10L, 1L, WbsTaskStatus.IN_PROGRESS),
-			new BottleneckWipPolicy.Task(5L, null, null, WbsTaskStatus.IN_PROGRESS));
+			new BottleneckWipPolicy.Task(5L, java.util.Set.of(), null, WbsTaskStatus.IN_PROGRESS));
 		assertThat(BottleneckWipPolicy.evaluate(tasks, 1)).containsExactly(new BottleneckWipPolicy.Hit(10L, 2));
 		assertThat(BottleneckWipPolicy.evaluate(tasks, 2)).isEmpty();
 	}

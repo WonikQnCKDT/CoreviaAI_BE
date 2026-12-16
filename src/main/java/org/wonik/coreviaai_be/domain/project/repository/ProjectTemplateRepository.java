@@ -15,9 +15,7 @@ public interface ProjectTemplateRepository extends JpaRepository<ProjectTemplate
 
 	List<ProjectTemplateDefinition> findAllByStatusOrderByIdAsc(String status);
 
-	Optional<ProjectTemplateDefinition> findByTemplateKey(String templateKey);
-
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
-	@Query("select t from ProjectTemplateDefinition t where t.templateKey = :templateKey")
-	Optional<ProjectTemplateDefinition> findByTemplateKeyForUpdate(@Param("templateKey") String templateKey);
+	@Query("select t from ProjectTemplateDefinition t where t.id = :id")
+	Optional<ProjectTemplateDefinition> findByIdForUpdate(@Param("id") Long id);
 }

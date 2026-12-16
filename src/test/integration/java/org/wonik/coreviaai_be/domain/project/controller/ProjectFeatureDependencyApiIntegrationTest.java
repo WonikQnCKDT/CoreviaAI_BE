@@ -48,14 +48,14 @@ class ProjectFeatureDependencyApiIntegrationTest extends ProjectApiTestSupport {
         final var admin = loginOk(saveUser("tpldep", USER_PASSWORD, SystemRole.SYSTEM_ADMIN, null).getLoginId(), USER_PASSWORD);
         final var user = loginAs(creator);
         final var templates = readResponse(getAs(user, PROJECTS + "/creation-options")).get("templates");
-        assertThat(templates.valueStream().filter(node -> node.get("value").asString().equals("EMPTY"))
+        assertThat(templates.valueStream().filter(node -> node.get("id").asLong() == 1L)
             .findFirst().orElseThrow().get("defaultFeatures").valueStream().map(node -> node.asString()).toList())
             .doesNotContain("KANBAN");
         final long version = jdbcTemplate.queryForObject(
-            "SELECT version FROM project_templates WHERE template_key = ?", Long.class, "IT_PROJECT");
+            "SELECT version FROM project_templates WHERE id = ?", Long.class, 2L);
         final var template = body("version", version, "name", "IT", "methodology", "WATERFALL",
             "departmentType", "SW", "phases", List.of("준비"), "actors", List.of("PM"),
             "features", List.of("KANBAN"), "requiredDeliverables", List.of());
-        expectError(putJson(admin, template, "/api/admin/project-templates/IT_PROJECT"), ErrorCode.WBS_FEATURE_REQUIRED);
+        expectError(putJson(admin, template, "/api/admin/project-templates/2"), ErrorCode.WBS_FEATURE_REQUIRED);
     }
 }

@@ -4,13 +4,19 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
 
 import java.time.LocalDate;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.wonik.coreviaai_be.domain.project.entity.Project;
+import org.wonik.coreviaai_be.domain.project.entity.ProjectMember;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberRepository;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
@@ -61,20 +67,18 @@ class WbsTaskRulesTest {
 	}
 
 	@Test
+	@SuppressWarnings("unchecked")
 	@DisplayName("담당자: 미지정 통과, 활성 멤버 통과, 비멤버·비활성 멤버·없는 사용자는 INVALID_TASK_ASSIGNEE")
 	void assignee() {
-		when(memberRepository.existsByProjectIdAndUserId(PROJECT_ID, 10L)).thenReturn(true);
-		when(userRepository.findById(10L)).thenReturn(Optional.of(user(true)));
-		when(memberRepository.existsByProjectIdAndUserId(PROJECT_ID, 11L)).thenReturn(true);
-		when(userRepository.findById(11L)).thenReturn(Optional.of(user(false)));
-		when(memberRepository.existsByProjectIdAndUserId(PROJECT_ID, 12L)).thenReturn(false);
-		when(userRepository.findById(12L)).thenReturn(Optional.of(user(true)));
-		when(memberRepository.existsByProjectIdAndUserId(PROJECT_ID, 13L)).thenReturn(true);
-		when(userRepository.findById(13L)).thenReturn(Optional.empty());
+		when(memberRepository.findAllByProjectIdAndUserIdIn(eq(PROJECT_ID), anyCollection()))
+			.thenAnswer(invocation -> ((Collection<Long>)invocation.getArgument(1)).stream()
+				.filter(id -> id != 12L).map(id -> ProjectMember.of(PROJECT_ID, id, ProjectActor.DEVELOPER)).toList());
+		when(userRepository.findAllById(anyCollection())).thenAnswer(invocation -> ((Collection<Long>)invocation.getArgument(0))
+			.stream().filter(id -> id != 13L).map(id -> user(id, id != 11L)).toList());
 
 		assertThatCode(() -> {
 			rules.validateAssignee(PROJECT_ID, null);
-			rules.validateAssignee(PROJECT_ID, 10L);
+			rules.validateAssignee(PROJECT_ID, java.util.Set.of(10L));
 		}).doesNotThrowAnyException();
 		expectAssigneeError(11L);
 		expectAssigneeError(12L);
@@ -82,7 +86,7 @@ class WbsTaskRulesTest {
 	}
 
 	private void expectAssigneeError(final Long userId) {
-		assertThatThrownBy(() -> rules.validateAssignee(PROJECT_ID, userId))
+		assertThatThrownBy(() -> rules.validateAssignee(PROJECT_ID, java.util.Set.of(userId)))
 			.isInstanceOf(CustomException.class)
 			.extracting(error -> ((CustomException)error).getErrorCode())
 			.isEqualTo(ErrorCode.INVALID_TASK_ASSIGNEE);
@@ -102,11 +106,10 @@ class WbsTaskRulesTest {
 		return project;
 	}
 
-	private static User user(final boolean active) {
-		final User user = User.create("user01", "사용자", SystemRole.USER);
-		if (!active) {
-			user.deactivate();
-		}
+	private static User user(final Long id, final boolean active) {
+		final User user = mock(User.class);
+		when(user.getId()).thenReturn(id);
+		when(user.isActive()).thenReturn(active);
 		return user;
 	}
 

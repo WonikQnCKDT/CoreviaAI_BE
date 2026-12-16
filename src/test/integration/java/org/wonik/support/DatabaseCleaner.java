@@ -24,7 +24,6 @@ public class DatabaseCleaner {
 		jdbcTemplate.update("DELETE FROM chat_messages");
 		jdbcTemplate.update("DELETE FROM chat_sessions");
 
-		jdbcTemplate.update("DELETE FROM meeting_create_requests");
 		jdbcTemplate.update("DELETE FROM action_items");
 		jdbcTemplate.update("DELETE FROM meeting_decisions");
 		jdbcTemplate.update("DELETE FROM meeting_attendees");
@@ -40,6 +39,9 @@ public class DatabaseCleaner {
 		jdbcTemplate.update("DELETE FROM note_folders");
 		jdbcTemplate.update("DELETE FROM personal_todos");
 		jdbcTemplate.update("DELETE FROM personal_events");
+		jdbcTemplate.update("DELETE FROM user_files");
+		jdbcTemplate.update("DELETE FROM user_file_folders WHERE parent_id IS NOT NULL");
+		jdbcTemplate.update("DELETE FROM user_file_folders");
 		jdbcTemplate.update("DELETE FROM project_calendar_events");
 		jdbcTemplate.update("DELETE FROM worklog_tasks");
 		jdbcTemplate.update("DELETE FROM worklogs");
@@ -102,6 +104,8 @@ public class DatabaseCleaner {
 		jdbcTemplate.update("DELETE FROM local_credentials");
 		jdbcTemplate.update("DELETE FROM account_requests");
 		jdbcTemplate.update("DELETE FROM user_additional_roles");
+		// 멱등 응답은 users를 참조하므로 사용자 삭제 전에 지운다.
+		jdbcTemplate.update("DELETE FROM idempotency_requests");
 		jdbcTemplate.update("DELETE FROM users");
 		// 부서는 상위 참조를 먼저 끊고 지운다.
 		jdbcTemplate.update("UPDATE departments SET parent_id = NULL");

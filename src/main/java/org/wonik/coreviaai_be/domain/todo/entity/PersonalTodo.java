@@ -3,7 +3,6 @@ package org.wonik.coreviaai_be.domain.todo.entity;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Objects;
-import java.util.UUID;
 
 import org.wonik.global.common.entity.BaseTimeEntity;
 import jakarta.persistence.Column;
@@ -38,17 +37,10 @@ public class PersonalTodo extends BaseTimeEntity {
 	private Instant doneAt;
 	@Column(name = "deleted_at")
 	private Instant deletedAt;
-	@Column(name = "request_id", nullable = false, updatable = false, length = 36)
-	private String requestId;
-	@Column(name = "request_hash", nullable = false, updatable = false, length = 64)
-	private String requestHash;
 
-	public static PersonalTodo create(final Long userId, final UUID requestId, final String requestHash,
-		final String title, final LocalDate dueDate) {
+	public static PersonalTodo create(final Long userId, final String title, final LocalDate dueDate) {
 		final PersonalTodo todo = new PersonalTodo();
 		todo.userId = userId;
-		todo.requestId = requestId.toString();
-		todo.requestHash = requestHash;
 		todo.title = title;
 		todo.dueDate = dueDate;
 		return todo;

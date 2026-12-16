@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,7 +36,7 @@ class TaskCommentApiIntegrationTest extends ProjectApiTestSupport {
 		projectId = createProject(validCreateBody("CMT-2026"));
 		pm = loginAs(creator);
 		developerCookie = loginAs(developer);
-		taskId = readResponse(postJson("/api/projects/" + projectId + "/wbs/tasks", pm, body(
+		taskId = readResponse(postJson("/api/projects/" + projectId + "/wbs/tasks", pm, body("requestId", UUID.randomUUID(),
 			"parentTaskId", null,
 			"name", "설계",
 			"description", null,
@@ -47,7 +48,7 @@ class TaskCommentApiIntegrationTest extends ProjectApiTestSupport {
 
 	@Test
 	void memberCommentNotifiesMentionedMemberAndHidesItAfterAuthorDeletes() throws Exception {
-		final JsonNode created = createdResponse(postJson(comments(), developerCookie, body(
+		final JsonNode created = createdResponse(postJson(comments(), developerCookie, body("requestId", UUID.randomUUID(),
 			"content", "  @QA 확인해 주세요  ",
 			"mentionUserIds", java.util.List.of(creator.getId(), creator.getId()))));
 
@@ -75,13 +76,13 @@ class TaskCommentApiIntegrationTest extends ProjectApiTestSupport {
 
 	@Test
 	void rejectsBlankContentUnknownMentionAndOutsiderWriteWithoutSaving() throws Exception {
-		postJson(comments(), developerCookie, body("content", "   ", "mentionUserIds", java.util.List.of()))
+		postJson(comments(), developerCookie, body("requestId", UUID.randomUUID(), "content", "   ", "mentionUserIds", java.util.List.of()))
 			.andExpect(status().isBadRequest());
-		expectError(postJson(comments(), developerCookie, body("content", "호출", "mentionUserIds", java.util.List.of(outsider.getId()))),
+		expectError(postJson(comments(), developerCookie, body("requestId", UUID.randomUUID(), "content", "호출", "mentionUserIds", java.util.List.of(outsider.getId()))),
 			ErrorCode.INVALID_TASK_MENTION);
-		expectError(postJson(comments(), loginAs(outsider), body("content", "열람자", "mentionUserIds", java.util.List.of())),
+		expectError(postJson(comments(), loginAs(outsider), body("requestId", UUID.randomUUID(), "content", "열람자", "mentionUserIds", java.util.List.of())),
 			ErrorCode.PROJECT_ACTION_FORBIDDEN);
-		expectError(postJson(comments(), loginAs(itExecutive), body("content", "경영진", "mentionUserIds", java.util.List.of())),
+		expectError(postJson(comments(), loginAs(itExecutive), body("requestId", UUID.randomUUID(), "content", "경영진", "mentionUserIds", java.util.List.of())),
 			ErrorCode.PROJECT_ACTION_FORBIDDEN);
 
 		assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM task_comments", Integer.class)).isZero();
@@ -122,5 +123,18 @@ class TaskCommentApiIntegrationTest extends ProjectApiTestSupport {
 	private JsonNode createdResponse(final ResultActions actions) throws Exception {
 		final MvcResult result = actions.andExpect(status().isCreated()).andReturn();
 		return jsonMapper.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8)).get("response");
+	}
+
+	@Test
+	void sameRequestIdRetryReturnsOriginalCommentAndRejectsDifferentContent() throws Exception {
+		final String requestId = UUID.randomUUID().toString();
+		final JsonNode first = createdResponse(postJson(comments(), developerCookie, body(
+			"requestId", requestId, "content", "재전송 코멘트", "mentionUserIds", java.util.List.of())));
+		final JsonNode replay = createdResponse(postJson(comments(), developerCookie, body(
+			"requestId", requestId, "content", "재전송 코멘트", "mentionUserIds", java.util.List.of())));
+		assertThat(replay).isEqualTo(first);
+		expectError(postJson(comments(), developerCookie, body(
+			"requestId", requestId, "content", "다른 코멘트", "mentionUserIds", java.util.List.of())),
+			ErrorCode.REQUEST_ID_CONFLICT);
 	}
 }

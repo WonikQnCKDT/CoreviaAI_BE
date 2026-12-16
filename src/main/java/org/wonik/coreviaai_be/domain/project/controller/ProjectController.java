@@ -23,6 +23,7 @@ import org.wonik.coreviaai_be.domain.project.dto.response.ProjectDetailResponse;
 import org.wonik.coreviaai_be.domain.project.dto.response.ProjectPhaseResponse;
 import org.wonik.coreviaai_be.domain.project.dto.response.ProjectSummaryResponse;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectStatus;
+import org.wonik.coreviaai_be.domain.project.service.result.ProjectDetailSnapshot;
 import org.wonik.coreviaai_be.domain.project.service.ProjectCreationService;
 import org.wonik.coreviaai_be.domain.project.service.ProjectDeletionService;
 import org.wonik.coreviaai_be.domain.project.service.ProjectPhaseService;
@@ -155,8 +156,8 @@ public class ProjectController {
 		final AuditActor actor,
 		@Valid @RequestBody final CreateProjectRequest request
 	) {
-		final Long projectId = projectCreationService.create(actor, request.toCommand());
-		return ApiResponse.success(ProjectDetailResponse.from(projectQueryService.getDetail(actor.userId(), projectId), operationalRiskSettings.inactiveProjectDays()));
+		final ProjectDetailSnapshot created = projectCreationService.createIdempotent(actor, request.requestId(), request.toCommand());
+		return ApiResponse.success(ProjectDetailResponse.from(created, operationalRiskSettings.inactiveProjectDays()));
 	}
 
 	/** 생성 화면 ②·③·④의 선택지(템플릿 기본값, 활성·필수 여부 포함). */

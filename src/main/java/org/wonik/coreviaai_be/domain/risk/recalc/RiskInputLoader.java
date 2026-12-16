@@ -8,8 +8,8 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
@@ -85,14 +85,13 @@ public class RiskInputLoader {
 	/** 담당자가 맡은 활성 프로젝트들의 계산 대상 업무. 이 프로젝트 업무도 포함한다. */
 	private List<TaskInput> personTasks(final long projectId, final List<TaskInput> projectTasks) {
 		final Set<Long> assignees = projectTasks.stream()
-			.map(TaskInput::assigneeId)
-			.filter(Objects::nonNull)
+			.flatMap(task -> task.assigneeIds().stream())
 			.collect(Collectors.toSet());
 
 		final Set<Long> candidateProjectIds = new TreeSet<>();
 		candidateProjectIds.add(projectId);
 		if (!assignees.isEmpty()) {
-			wbsTaskRepository.findAllByAssigneeUserIdIn(assignees)
+			wbsTaskRepository.findAllByAssigneeUserIdsIn(assignees)
 				.forEach(task -> candidateProjectIds.add(task.getProjectId()));
 		}
 
@@ -145,7 +144,7 @@ public class RiskInputLoader {
 			result.add(new TaskInput(
 				task.getId(),
 				task.getProjectId(),
-				task.getAssigneeUserId(),
+				task.getAssigneeUserIds(),
 				task.getStartDate(),
 				task.getEndDate(),
 				task.getEstimatedEffort(),

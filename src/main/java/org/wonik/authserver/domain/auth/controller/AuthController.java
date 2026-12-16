@@ -44,7 +44,7 @@ public class AuthController {
 			request.getRemoteAddr()
 		);
 		cookieManager.writeTokens(response, issued.accessToken(), issued.refreshToken());
-		return ApiResponse.success(AccountResponse.from(issued.account()));
+		return ApiResponse.success(issued.account());
 	}
 
 	@PostMapping("/refresh")

@@ -3,8 +3,10 @@ package org.wonik.coreviaai_be.domain.wbs.entity;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -14,13 +16,17 @@ import org.wonik.coreviaai_be.domain.wbs.entity.type.WbsItemSource;
 import org.wonik.coreviaai_be.domain.wbs.entity.type.WbsTaskStatus;
 import org.wonik.global.common.entity.BaseTimeEntity;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import lombok.AccessLevel;
@@ -79,8 +85,11 @@ public class WbsTask extends BaseTimeEntity {
 	@Column(name = "description", length = DESCRIPTION_MAX_LENGTH)
 	private String description;
 
-	@Column(name = "assignee_user_id")
-	private Long assigneeUserId;
+	@ElementCollection(fetch = FetchType.LAZY)
+	@CollectionTable(name = "wbs_task_assignees", joinColumns = @JoinColumn(name = "task_id"))
+	@Column(name = "user_id", nullable = false)
+	@Getter(AccessLevel.NONE)
+	private Set<Long> assigneeUserIds = new HashSet<>();
 
 	@Column(name = "start_date", nullable = false)
 	private LocalDate startDate;
@@ -152,7 +161,7 @@ public class WbsTask extends BaseTimeEntity {
 		this.sortOrder = sortOrder;
 		this.name = details.name();
 		this.description = details.description();
-		this.assigneeUserId = details.assigneeUserId();
+		this.assigneeUserIds.addAll(details.assigneeUserIds());
 		this.startDate = details.startDate();
 		this.endDate = details.endDate();
 		this.estimatedEffort = details.estimatedEffort();
@@ -198,15 +207,19 @@ public class WbsTask extends BaseTimeEntity {
 		return parentTaskId != null;
 	}
 
+	public Set<Long> getAssigneeUserIds() {
+		return Set.copyOf(assigneeUserIds);
+	}
+
 	public boolean isAssignedTo(final Long userId) {
-		return assigneeUserId != null && assigneeUserId.equals(userId);
+		return userId != null && assigneeUserIds.contains(userId);
 	}
 
 	/** 기본 필드(이름·설명·담당자·기간·예상 공수)가 요청 값과 모두 같은지. 같으면 수정 요청을 아무것도 바꾸지 않고 끝낸다. */
 	public boolean hasSameDetails(final TaskDetails details) {
 		return name.equals(details.name())
 			&& Objects.equals(description, details.description())
-			&& Objects.equals(assigneeUserId, details.assigneeUserId())
+			&& Objects.equals(assigneeUserIds, details.assigneeUserIds())
 			&& hasSameSchedule(details.startDate(), details.endDate())
 			&& sameEffort(estimatedEffort, details.estimatedEffort());
 	}
@@ -219,7 +232,8 @@ public class WbsTask extends BaseTimeEntity {
 	public void changeDetails(final TaskDetails details) {
 		this.name = details.name();
 		this.description = details.description();
-		this.assigneeUserId = details.assigneeUserId();
+		this.assigneeUserIds.clear();
+		this.assigneeUserIds.addAll(details.assigneeUserIds());
 		this.startDate = details.startDate();
 		this.endDate = details.endDate();
 		this.estimatedEffort = details.estimatedEffort();

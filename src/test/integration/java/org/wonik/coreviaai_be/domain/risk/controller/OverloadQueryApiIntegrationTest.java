@@ -85,7 +85,7 @@ class OverloadQueryApiIntegrationTest extends ApiIntegrationTestSupport {
 
 		final Project project = projectRepository.save(Project.create(
 			"OVLD01", "편중 프로젝트", LocalDate.of(2026, 11, 2), LocalDate.of(2026, 12, 31),
-			ProjectVisibility.COMPANY, "IT_PROJECT", Methodology.WATERFALL,
+			ProjectVisibility.COMPANY, 2L, Methodology.WATERFALL,
 			DepartmentType.SW, pm.getId()));
 		projectId = project.getId();
 		featureAssignmentRepository.save(ProjectFeatureAssignment.of(projectId, ProjectFeature.WBS));

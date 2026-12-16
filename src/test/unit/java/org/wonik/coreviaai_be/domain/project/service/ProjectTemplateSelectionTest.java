@@ -24,19 +24,19 @@ class ProjectTemplateSelectionTest {
 
 	@Test
 	void rejectsMissingAndInactiveTemplates() {
-		when(repository.findByTemplateKey("MISSING")).thenReturn(Optional.empty());
-		when(repository.findByTemplateKey("INACTIVE")).thenReturn(Optional.of(ProjectTemplateDefinition.create(
-			"INACTIVE", "Inactive", Methodology.NONE, null, "{}", "INACTIVE")));
+		when(repository.findById(999L)).thenReturn(Optional.empty());
+		when(repository.findById(2L)).thenReturn(Optional.of(ProjectTemplateDefinition.create(
+			"Inactive", Methodology.NONE, null, "{}", "INACTIVE")));
 
-		assertThatThrownBy(() -> service.defaultPhases("MISSING")).isInstanceOf(CustomException.class);
-		assertThatThrownBy(() -> service.defaultPhases("INACTIVE")).isInstanceOf(CustomException.class);
+		assertThatThrownBy(() -> service.defaultPhases(999L)).isInstanceOf(CustomException.class);
+		assertThatThrownBy(() -> service.defaultPhases(2L)).isInstanceOf(CustomException.class);
 	}
 
 	@Test
 	void returnsActiveTemplatePhases() {
-		when(repository.findByTemplateKey("ACTIVE")).thenReturn(Optional.of(ProjectTemplateDefinition.create(
-			"ACTIVE", "Active", Methodology.NONE, null, "{\"phases\":[\"Plan\"]}", "ACTIVE")));
+		when(repository.findById(3L)).thenReturn(Optional.of(ProjectTemplateDefinition.create(
+			"Active", Methodology.NONE, null, "{\"phases\":[\"Plan\"]}", "ACTIVE")));
 
-		assertThat(service.defaultPhases("ACTIVE")).containsExactly("Plan");
+		assertThat(service.defaultPhases(3L)).containsExactly("Plan");
 	}
 }

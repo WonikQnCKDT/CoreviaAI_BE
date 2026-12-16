@@ -1,8 +1,10 @@
 package org.wonik.coreviaai_be.domain.note.entity;
 
+import org.wonik.coreviaai_be.domain.note.crypto.NoteContentConverter;
 import org.wonik.global.common.entity.BaseTimeEntity;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -32,6 +34,7 @@ public class NoteVersion extends BaseTimeEntity {
 	@Column(name = "title", nullable = false, length = 200)
 	private String title;
 
+	@Convert(converter = NoteContentConverter.class)
 	@Column(name = "content")
 	private String content;
 

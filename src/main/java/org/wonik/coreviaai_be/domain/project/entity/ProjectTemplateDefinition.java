@@ -33,9 +33,6 @@ public class ProjectTemplateDefinition extends BaseTimeEntity {
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
 
-	@Column(name = "template_key", nullable = false, unique = true, length = 50)
-	private String templateKey;
-
 	@Column(name = "name", nullable = false, length = 100)
 	private String name;
 
@@ -61,7 +58,6 @@ public class ProjectTemplateDefinition extends BaseTimeEntity {
 	private long version;
 
 	public static ProjectTemplateDefinition create(
-		final String templateKey,
 		final String name,
 		final Methodology methodology,
 		final DepartmentType departmentType,
@@ -69,7 +65,6 @@ public class ProjectTemplateDefinition extends BaseTimeEntity {
 		final String status
 	) {
 		final ProjectTemplateDefinition template = new ProjectTemplateDefinition();
-		template.templateKey = templateKey;
 		template.name = name;
 		template.methodology = methodology;
 		template.departmentType = departmentType;

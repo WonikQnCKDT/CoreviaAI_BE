@@ -33,6 +33,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
+import java.util.UUID;
 
 /**
  * 프로젝트 파일(FR-DOC-09). 올리기·목록·받기는 프로젝트 멤버, 삭제는 올린 사람 또는 PM.
@@ -48,9 +49,10 @@ public class ProjectFileController {
 	public ApiResponse<ProjectFileResponse> upload(
 		final AuditActor actor,
 		@PathVariable @Positive final Long projectId,
+		@RequestParam("requestId") final UUID requestId,
 		@RequestPart("file") final MultipartFile file
 	) {
-		return ApiResponse.success(fileService.upload(actor, projectId, file));
+		return ApiResponse.success(ProjectFileResponse.from(fileService.uploadIdempotent(actor, requestId, projectId, file)));
 	}
 
 	@GetMapping
@@ -61,7 +63,8 @@ public class ProjectFileController {
 		@RequestParam(defaultValue = "" + CursorPageRequest.DEFAULT_SIZE)
 		@Min(1) @Max(CursorPageRequest.MAX_SIZE) final int size
 	) {
-		return ApiResponse.success(fileService.findPage(actor.userId(), projectId, CursorPageRequest.of(cursor, size)));
+		return ApiResponse.success(fileService.findPage(actor.userId(), projectId, CursorPageRequest.of(cursor, size))
+			.map(file -> ProjectFileResponse.from(file)));
 	}
 
 	@GetMapping("/{fileId}/download")
@@ -85,7 +88,9 @@ public class ProjectFileController {
 		final AuditActor actor,
 		@PathVariable @Positive final Long projectId
 	) {
-		return ApiResponse.success(fileService.findFolders(actor.userId(), projectId));
+		return ApiResponse.success(fileService.findFolders(actor.userId(), projectId).stream()
+			.map(folder -> FileFolderResponse.from(folder))
+			.toList());
 	}
 
 	@PostMapping("/folders")
@@ -94,7 +99,7 @@ public class ProjectFileController {
 		@PathVariable @Positive final Long projectId,
 		@Valid @RequestBody final CreateFileFolderRequest request
 	) {
-		return ApiResponse.success(fileService.createFolder(actor, projectId, request));
+		return ApiResponse.success(FileFolderResponse.from(fileService.createFolderIdempotent(actor, request.requestId(), projectId, request)));
 	}
 
 	@PatchMapping("/{fileId}/folder")
@@ -104,7 +109,7 @@ public class ProjectFileController {
 		@PathVariable @Positive final Long fileId,
 		@RequestBody final MoveProjectFileRequest request
 	) {
-		return ApiResponse.success(fileService.move(actor, projectId, fileId, request.folderId()));
+		return ApiResponse.success(ProjectFileResponse.from(fileService.move(actor, projectId, fileId, request.folderId())));
 	}
 
 	@DeleteMapping("/{fileId}")

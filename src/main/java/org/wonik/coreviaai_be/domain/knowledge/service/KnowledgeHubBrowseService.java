@@ -3,6 +3,7 @@ package org.wonik.coreviaai_be.domain.knowledge.service;
 import java.util.List;
 import java.util.Locale;
 
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.wonik.coreviaai_be.domain.knowledge.entity.KnowledgeHubRegistration;
@@ -36,9 +37,19 @@ public class KnowledgeHubBrowseService {
 	public CursorPage<KnowledgeHubEntryView> browse(final Long viewerId, final String keyword,
 		final CursorPageRequest page) {
 		requireBrowser(viewerId);
-		final List<KnowledgeHubEntryView> fetched = registrationRepository.findPublishedEntries(
-			page.cursorId(), toPattern(keyword), page.fetchPageable());
-		return CursorPage.of(fetched, page.size(), KnowledgeHubEntryView::registrationId);
+		final String needle = normalizeKeyword(keyword);
+		if (needle == null) {
+			return CursorPage.of(registrationRepository.findPublishedEntries(page.cursorId(), page.fetchPageable()),
+				page.size(), KnowledgeHubEntryView::registrationId);
+		}
+		// 본문은 암호화돼 있어 DB에서 거를 수 없다. 공개 항목을 복호화해 메모리에서 거른 뒤 size + 1개까지 자른다.
+		final List<KnowledgeHubEntryView> matched = registrationRepository
+			.findPublishedEntries(page.cursorId(), Pageable.unpaged())
+			.stream()
+			.filter(entry -> matches(entry, needle))
+			.limit(page.size() + 1L)
+			.toList();
+		return CursorPage.of(matched, page.size(), KnowledgeHubEntryView::registrationId);
 	}
 
 	@Transactional(readOnly = true)
@@ -71,10 +82,16 @@ public class KnowledgeHubBrowseService {
 			.orElseThrow(() -> new CustomException(ErrorCode.UNAUTHORIZED));
 	}
 
-	private static String toPattern(final String keyword) {
+	private static boolean matches(final KnowledgeHubEntryView entry, final String needle) {
+		return entry.title().toLowerCase(Locale.ROOT).contains(needle)
+			|| (entry.content() != null && entry.content().toLowerCase(Locale.ROOT).contains(needle));
+	}
+
+	/** 키워드를 소문자·공백 제거 형태로 만든다. 비어 있으면 null이며 전체 목록을 뜻한다. */
+	private static String normalizeKeyword(final String keyword) {
 		if (keyword == null || keyword.isBlank()) {
 			return null;
 		}
-		return "%" + keyword.trim().toLowerCase(Locale.ROOT) + "%";
+		return keyword.trim().toLowerCase(Locale.ROOT);
 	}
 }

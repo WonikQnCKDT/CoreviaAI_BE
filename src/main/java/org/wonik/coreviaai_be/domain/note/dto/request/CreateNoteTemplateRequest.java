@@ -6,8 +6,10 @@ import org.wonik.coreviaai_be.domain.note.entity.type.NoteTemplateScope;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
+import java.util.UUID;
 
 public record CreateNoteTemplateRequest(
+	@NotNull(message = "요청 ID를 확인해 주세요") UUID requestId,
 	@NotNull NoteTemplateScope scope,
 	@Positive Long projectId,
 	NoteTemplateKind kind,

@@ -1,8 +1,13 @@
 package org.wonik.coreviaai_be.domain.note.dto.request;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import jakarta.validation.constraints.Size;
 import java.util.Set;
+import org.wonik.global.common.exception.CustomException;
+import org.wonik.global.common.exception.ErrorCode;
 import org.wonik.coreviaai_be.domain.note.entity.type.NoteTag;
+import tools.jackson.databind.JsonNode;
 
 /** 노트 수정. null인 항목은 바꾸지 않는다. folderId로 다른 폴더에 옮긴다. */
 public record UpdateNoteRequest(
@@ -13,6 +18,24 @@ public record UpdateNoteRequest(
 	String content,
 
 	Long folderId,
-	Set<NoteTag> tags
+	Set<NoteTag> tags,
+	JsonNode calendarDate
 ) {
+	public boolean calendarDateProvided() {
+		return calendarDate != null;
+	}
+
+	public LocalDate calendarDateValue() {
+		if (calendarDate == null || calendarDate.isNull()) {
+			return null;
+		}
+		if (!calendarDate.isString()) {
+			throw new CustomException(ErrorCode.NOTE_CALENDAR_DATE_INVALID);
+		}
+		try {
+			return LocalDate.parse(calendarDate.asString());
+		} catch (final DateTimeParseException e) {
+			throw new CustomException(ErrorCode.NOTE_CALENDAR_DATE_INVALID, e);
+		}
+	}
 }

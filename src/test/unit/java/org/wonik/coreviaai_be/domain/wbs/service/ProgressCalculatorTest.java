@@ -27,7 +27,7 @@ class ProgressCalculatorTest {
 	}
 
 	private static WbsTask task(final BigDecimal effort, final int progress) {
-		final WbsTask task = WbsTask.task(1L, 1, new TaskDetails("작업", null, null,
+		final WbsTask task = WbsTask.task(1L, 1, new TaskDetails("작업", null, java.util.Set.of(),
 			LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 2), effort), WbsItemSource.MANUAL, 1L);
 		task.changeProgress(progress);
 		return task;

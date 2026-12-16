@@ -17,6 +17,7 @@ import org.wonik.coreviaai_be.domain.project.entity.ProjectActorAssignment;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectDepartment;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectFeatureAssignment;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectMember;
+import org.wonik.coreviaai_be.domain.project.entity.ProjectMemberActor;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectPhase;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
@@ -27,6 +28,7 @@ import org.wonik.coreviaai_be.domain.project.repository.ProjectActorAssignmentRe
 import org.wonik.coreviaai_be.domain.project.repository.ProjectDepartmentRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectFeatureAssignmentRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberRepository;
+import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberActorRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectPhaseRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectRepository;
 import org.wonik.coreviaai_be.domain.project.service.result.NamedRef;
@@ -59,6 +61,7 @@ public class ProjectQueryService {
 	private final ProjectDepartmentRepository projectDepartmentRepository;
 	private final ProjectFeatureAssignmentRepository featureAssignmentRepository;
 	private final ProjectMemberRepository memberRepository;
+	private final ProjectMemberActorRepository memberActorRepository;
 	private final ProjectPhaseRepository phaseRepository;
 	private final WbsTaskRepository taskRepository;
 	private final UserRepository userRepository;
@@ -87,7 +90,7 @@ public class ProjectQueryService {
 		final CursorPage<Project> projects = CursorPage.of(fetched, page.size(), Project::getId);
 		final Set<Long> projectIds = projects.items().stream().map(Project::getId).collect(Collectors.toSet());
 		if (projectIds.isEmpty()) {
-			return projects.map(project -> new ProjectSummaryResult(project, List.of(), List.of()));
+			return projects.map(project -> new ProjectSummaryResult(project, List.of(), List.of(), List.of()));
 		}
 		// 한 페이지의 주관 부서·PM을 각각 한 번에 읽어 N+1 query를 피한다.
 		final Map<Long, List<Long>> departmentIdsByProject = projectDepartmentRepository.findAllByProjectIdIn(projectIds)
@@ -100,13 +103,37 @@ public class ProjectQueryService {
 			.sorted(Comparator.comparing(ProjectMember::getId))
 			.collect(Collectors.groupingBy(ProjectMember::getProjectId,
 				Collectors.mapping(ProjectMember::getUserId, Collectors.toList())));
+		final Map<Long, List<ProjectActor>> myActorsByProject = myActorsByProject(projectIds, viewerId);
 		final Map<Long, String> departmentNames = departmentNamesOf(flatten(departmentIdsByProject));
 		final Map<Long, String> userNames = userNamesOf(flatten(pmUserIdsByProject));
 		return projects.map(project -> new ProjectSummaryResult(
 			project,
 			namedRefs(departmentIdsByProject.getOrDefault(project.getId(), List.of()), departmentNames),
-			namedRefs(pmUserIdsByProject.getOrDefault(project.getId(), List.of()), userNames)
+			namedRefs(pmUserIdsByProject.getOrDefault(project.getId(), List.of()), userNames),
+			myActorsByProject.getOrDefault(project.getId(), List.of())
 		));
+	}
+
+	private Map<Long, List<ProjectActor>> myActorsByProject(final Set<Long> projectIds, final Long viewerId) {
+		final List<ProjectMember> memberships = memberRepository.findAllByProjectIdInAndUserId(projectIds, viewerId);
+		if (memberships.isEmpty()) {
+			return Map.of();
+		}
+		final Map<Long, Long> projectIdByMemberId = memberships.stream()
+			.collect(Collectors.toMap(ProjectMember::getId, ProjectMember::getProjectId));
+		final Map<Long, Set<ProjectActor>> actorSetsByProject = memberships.stream().collect(Collectors.groupingBy(
+			ProjectMember::getProjectId,
+			Collectors.mapping(ProjectMember::getActor, Collectors.toSet())));
+		for (final ProjectMemberActor additionalActor : memberActorRepository
+			.findAllByProjectMemberIdIn(projectIdByMemberId.keySet())) {
+			final Long projectId = projectIdByMemberId.get(additionalActor.getProjectMemberId());
+			if (projectId != null) {
+				actorSetsByProject.computeIfAbsent(projectId, ignored -> new java.util.HashSet<>())
+					.add(additionalActor.getActor());
+			}
+		}
+		return actorSetsByProject.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey,
+			entry -> entry.getValue().stream().sorted().toList()));
 	}
 
 	@Transactional(readOnly = true)

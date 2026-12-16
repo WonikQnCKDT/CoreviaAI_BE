@@ -25,13 +25,11 @@ import org.wonik.coreviaai_be.domain.meeting.entity.Meeting.ActionItemValue;
 import org.wonik.coreviaai_be.domain.meeting.entity.Meeting.AttendeeValue;
 import org.wonik.coreviaai_be.domain.meeting.entity.MeetingAttendee;
 import org.wonik.coreviaai_be.domain.meeting.entity.MeetingDecision;
-import org.wonik.coreviaai_be.domain.meeting.entity.MeetingCreateRequest;
 import org.wonik.coreviaai_be.domain.meeting.entity.type.ActionItemStatus;
 import org.wonik.coreviaai_be.domain.meeting.entity.type.MeetingItemSource;
 import org.wonik.coreviaai_be.domain.meeting.pagination.MeetingCursor;
 import org.wonik.coreviaai_be.domain.meeting.policy.MeetingAccessPolicy;
 import org.wonik.coreviaai_be.domain.meeting.repository.MeetingRepository;
-import org.wonik.coreviaai_be.domain.meeting.repository.MeetingCreateRequestRepository;
 import org.wonik.coreviaai_be.domain.meeting.service.command.ConvertActionItemCommand;
 import org.wonik.coreviaai_be.domain.meeting.service.command.MeetingActionItemCommand;
 import org.wonik.coreviaai_be.domain.meeting.service.command.MeetingAttendeeCommand;
@@ -56,20 +54,20 @@ import org.wonik.coreviaai_be.domain.wbs.service.result.WbsTaskChange;
 import org.wonik.global.audit.AuditAction;
 import org.wonik.global.audit.AuditActor;
 import org.wonik.global.audit.AuditChanges;
+import org.wonik.global.idempotency.IdempotentRequestExecutor;
+import org.wonik.global.idempotency.RequestFingerprint;
 import org.wonik.global.audit.AuditLogger;
 import org.wonik.global.audit.AuditTargetType;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
 import org.wonik.global.common.pagination.CursorPage;
-import org.wonik.global.user.entity.User;
 import org.wonik.global.user.entity.UserStatus;
+import org.wonik.global.user.entity.User;
 import org.wonik.global.user.repository.UserRepository;
 
 import lombok.RequiredArgsConstructor;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
-import jakarta.persistence.LockTimeoutException;
-import jakarta.persistence.PessimisticLockException;
 
 /** FR-DOC-01 회의록 작성·수정·검색과 작성자/PM 권한을 한 트랜잭션 경계에서 처리한다. */
 @Service
@@ -83,10 +81,12 @@ public class MeetingService {
 	public static final int MAX_ACTION_ITEMS = 100;
 	private static final String LIKE_ESCAPE = "\\";
 	private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Seoul");
+	private static final String MEETING_CREATE = "MEETING_CREATE";
+	private static final String ACTION_ITEM_CONVERT = "ACTION_ITEM_CONVERT";
 	private static final String OVERLOAD_WARNING = "담당자의 예상 공수가 가용 인일을 초과합니다. 일정이나 담당을 확인해 주세요";
 
 	private final MeetingRepository meetingRepository;
-	private final MeetingCreateRequestRepository requestRepository;
+	private final IdempotentRequestExecutor idempotentRequests;
 	private final MeetingAccessPolicy accessPolicy;
 	private final UserRepository userRepository;
 	private final AuditLogger auditLogger;
@@ -126,6 +126,10 @@ public class MeetingService {
 		return detail(getMeeting(projectId, meetingId));
 	}
 
+	/**
+	 * 같은 requestId 재전송에는 최초 등록 결과를 그대로 돌려주고 회의록을 다시 만들지 않는다.
+	 * 같은 requestId에 다른 입력이면 409.
+	 */
 	@Transactional
 	public MeetingDetailResult create(
 		final Long authorUserId,
@@ -138,35 +142,16 @@ public class MeetingService {
 		if (requestId == null) {
 			throw new CustomException(ErrorCode.INVALID_MEETING_CONTENT);
 		}
-		// 같은 작성자의 생성 요청을 직렬화해 동시 재전송도 하나만 저장한다.
-		try {
-			if (entityManager.find(User.class, authorUserId, LockModeType.PESSIMISTIC_WRITE) == null) {
-				throw new CustomException(ErrorCode.USER_NOT_FOUND);
-			}
-		} catch (final LockTimeoutException | PessimisticLockException ex) {
-			throw new CustomException(ErrorCode.CONCURRENT_MODIFICATION, ex);
-		}
-		final String hash = MeetingRequestHash.of(command);
-		final MeetingCreateRequest previous = requestRepository
-			.findByProjectIdAndAuthorUserIdAndRequestId(projectId, authorUserId, requestId.toString()).orElse(null);
-		if (previous != null) {
-			if (!previous.getRequestHash().equals(hash)) {
-				throw new CustomException(ErrorCode.MEETING_REQUEST_CONFLICT);
-			}
-			if (previous.getMeetingId() == null) {
-				throw new CustomException(ErrorCode.MEETING_REQUEST_DELETED);
-			}
-			return detail(getMeeting(projectId, previous.getMeetingId()));
-		}
-		validateReferencedUsers(prepared);
-		final Meeting meeting = Meeting.create(projectId, prepared.title(), command.heldAt(), command.content(),
-			authorUserId);
-		apply(meeting, prepared);
-		meetingRepository.saveAndFlush(meeting);
-		requestRepository.saveAndFlush(MeetingCreateRequest.create(projectId, authorUserId, requestId.toString(),
-			hash, meeting.getId()));
-		activityRecorder.record(projectId);
-		return detail(meeting);
+		return idempotentRequests.execute(authorUserId, MEETING_CREATE, requestId, MeetingRequestHash.of(command),
+			MeetingDetailResult.class, () -> accessPolicy.getWritableProject(authorUserId, projectId), () -> {
+				validateReferencedUsers(prepared);
+				final Meeting meeting = Meeting.create(projectId, prepared.title(), command.heldAt(), command.content(),
+					authorUserId);
+				apply(meeting, prepared);
+				meetingRepository.saveAndFlush(meeting);
+				activityRecorder.record(projectId);
+				return detail(meeting);
+			});
 	}
 
 	@Transactional
@@ -203,13 +188,28 @@ public class MeetingService {
 		final Meeting meeting = getMeetingForUpdate(projectId, meetingId);
 		accessPolicy.requireEditor(actor.userId(), meeting);
 		requireReplaceable(meeting);
-		requestRepository.findByMeetingId(meetingId).ifPresent(MeetingCreateRequest::markDeleted);
-		requestRepository.flush();
 		meetingRepository.delete(meeting);
 		meetingRepository.flush();
 		activityRecorder.record(projectId);
 		auditLogger.record(actor, AuditAction.MEETING_DELETED, AuditTargetType.MEETING, meetingId,
 			AuditChanges.create().value("projectId", projectId).value("title", meeting.getTitle()));
+	}
+
+	/** 같은 requestId 재전송에는 최초 전환 결과를 돌려주고 업무를 다시 만들지 않는다. 같은 requestId에 다른 입력이면 409. */
+	@Transactional
+	public ActionItemTaskResult convertActionItemIdempotent(final AuditActor actor, final UUID requestId,
+		final Long projectId, final Long meetingId, final Long actionItemId, final ConvertActionItemCommand command) {
+		final String effort = command.estimatedEffort() == null ? null
+			: command.estimatedEffort().stripTrailingZeros().toPlainString();
+		final String hash = RequestFingerprint.of(projectId, meetingId, actionItemId, command.version(),
+			command.assigneeUserId(), command.dueDate(), effort, command.phaseId());
+		return idempotentRequests.execute(actor.userId(), ACTION_ITEM_CONVERT, requestId, hash,
+			ActionItemTaskResult.class,
+			() -> {
+				accessPolicy.getReadableProject(actor.userId(), projectId);
+				wbsTaskService.requireTopLevelCreator(actor.userId(), projectId);
+			},
+			() -> convertActionItem(actor, projectId, meetingId, actionItemId, command));
 	}
 
 	/**

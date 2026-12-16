@@ -53,6 +53,7 @@ services:
       AI_EMBEDDING_TOKENIZER_SHA256: ${AI_EMBEDDING_TOKENIZER_SHA256:-}
       FILE_STORAGE_ROOT: ${FILE_STORAGE_ROOT:-/app/storage}
       FILE_ENCRYPTION_KEY: ${FILE_ENCRYPTION_KEY:?FILE_ENCRYPTION_KEY is required}
+      NOTE_ENCRYPTION_KEY: ${NOTE_ENCRYPTION_KEY:?NOTE_ENCRYPTION_KEY is required}
     volumes:
       - file_storage:/app/storage
     depends_on:

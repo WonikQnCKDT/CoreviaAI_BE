@@ -32,8 +32,8 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>
  * before_value·after_value에는 아래 필드만 넣는다(서버가 정한 필드, 사용자 입력 JSON을 그대로 넣지 않음). 날짜는 YYYY-MM-DD.
  * <ul>
- *   <li>CREATED: after = parentTaskId, name, assigneeUserId, startDate, endDate, estimatedEffort, taskType, priority, source</li>
- *   <li>ASSIGNED·UNASSIGNED: assigneeUserId</li>
+ *   <li>CREATED: after = parentTaskId, name, assigneeUserIds, startDate, endDate, estimatedEffort, taskType, priority, source</li>
+ *   <li>ASSIGNED·UNASSIGNED: assigneeUserIds</li>
  *   <li>DATE_CHANGED: startDate, endDate</li>
  *   <li>DETAILS_CHANGED: 바뀐 필드만(name, description, estimatedEffort, taskType, priority, completionCriteria)</li>
  *   <li>MOVED: parentTaskId, sortOrder</li>
@@ -83,12 +83,12 @@ public class TaskHistoryRecorder {
 		final List<TaskHistory> histories = new ArrayList<>();
 		final Long taskId = after.taskId();
 
-		if (!Objects.equals(before.assigneeUserId(), after.assigneeUserId())) {
-			final TaskActivityType type = after.assigneeUserId() == null
+		if (!Objects.equals(before.assigneeUserIds(), after.assigneeUserIds())) {
+			final TaskActivityType type = after.assigneeUserIds().isEmpty()
 				? TaskActivityType.UNASSIGNED
 				: TaskActivityType.ASSIGNED;
-			histories.add(history(taskId, type, values("assigneeUserId", before.assigneeUserId()),
-				values("assigneeUserId", after.assigneeUserId()), actorUserId, now));
+			histories.add(history(taskId, type, values("assigneeUserIds", before.assigneeUserIds()),
+				values("assigneeUserIds", after.assigneeUserIds()), actorUserId, now));
 		}
 		if (!Objects.equals(before.startDate(), after.startDate()) || !Objects.equals(before.endDate(), after.endDate())) {
 			histories.add(history(taskId, TaskActivityType.DATE_CHANGED, schedule(before), schedule(after),
@@ -156,7 +156,7 @@ public class TaskHistoryRecorder {
 		final Map<String, Object> values = new LinkedHashMap<>();
 		values.put("parentTaskId", task.parentTaskId());
 		values.put("name", task.name());
-		values.put("assigneeUserId", task.assigneeUserId());
+		values.put("assigneeUserIds", task.assigneeUserIds());
 		values.putAll(schedule(task));
 		values.put("estimatedEffort", task.estimatedEffort());
 		values.put("taskType", task.taskType().name());
