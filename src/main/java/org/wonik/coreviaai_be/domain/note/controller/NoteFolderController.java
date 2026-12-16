@@ -43,8 +43,8 @@ public class NoteFolderController {
 	@ResponseStatus(HttpStatus.CREATED)
 	public ApiResponse<NoteFolderResponse> create(@AuthenticationPrincipal final LoginUser viewer,
 		@Valid @RequestBody final CreateNoteFolderRequest request) {
-		return ApiResponse.success(NoteFolderResponse.from(
-			noteService.createFolder(viewer.userId(), request.parentId(), request.name())));
+		return ApiResponse.success(NoteFolderResponse.from(noteService.createFolderIdempotent(viewer.userId(),
+			request.requestId(), request.parentId(), request.name())));
 	}
 
 	@PatchMapping("/{folderId}")

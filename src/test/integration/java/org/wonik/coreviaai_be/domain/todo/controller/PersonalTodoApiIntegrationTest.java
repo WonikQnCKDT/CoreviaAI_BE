@@ -67,7 +67,7 @@ class PersonalTodoApiIntegrationTest extends ProjectApiTestSupport {
 		final UUID requestId=UUID.randomUUID();
 		final JsonNode first=createTodo(cookie,"Plan",null,requestId);
 		assertThat(createTodo(cookie,"Plan",null,requestId)).isEqualTo(first);
-		expectError(postJson(URL,cookie,body("requestId",requestId,"title","Other")),ErrorCode.TODO_REQUEST_CONFLICT);
+		expectError(postJson(URL,cookie,body("requestId",requestId,"title","Other")),ErrorCode.REQUEST_ID_CONFLICT);
 		patchJson(cookie,body("title","Edited","done",true),URL+"/{id}",first.get("id").asLong()).andExpect(status().isOk());
 		assertThat(createTodo(cookie,"Plan",null,requestId)).isEqualTo(first);
 		createTodo(loginAs(outsider),"Plan",null,requestId);
@@ -166,11 +166,15 @@ class PersonalTodoApiIntegrationTest extends ProjectApiTestSupport {
 		final Cookie cookie=loginAs(developer);
 		final WbsTask task=saveTask(projectId,developer.getId(),"Assigned",TODAY);
 		assertThat(items(cookie,false)).hasSize(1);
+		jdbc.update("insert into wbs_task_assignees (task_id, user_id) values (?, ?)", task.getId(), creator.getId());
+		assertThat(items(loginAs(creator),false)).anySatisfy(item -> assertThat(item.get("title").asString()).isEqualTo("Assigned"));
+		assertThat(items(cookie,false)).hasSize(1);
 		jdbc.update("update wbs_tasks set status='DONE' where id=?",task.getId());
 		assertThat(items(cookie,false)).isEmpty();
-		jdbc.update("update wbs_tasks set status='TODO', assignee_user_id=null where id=?",task.getId());
+		jdbc.update("update wbs_tasks set status='TODO' where id=?", task.getId());
+		jdbc.update("delete from wbs_task_assignees where task_id=?", task.getId());
 		assertThat(items(cookie,false)).isEmpty();
-		jdbc.update("update wbs_tasks set assignee_user_id=? where id=?",developer.getId(),task.getId());
+		jdbc.update("insert into wbs_task_assignees (task_id, user_id) values (?, ?)", task.getId(), developer.getId());
 		assertThat(items(cookie,false)).hasSize(1);
 		jdbc.update("delete from project_member_actors where project_member_id in (select id from project_members where project_id=? and user_id=?)",projectId,developer.getId()); jdbc.update("delete from project_members where project_id=? and user_id=?",projectId,developer.getId());
 		assertThat(items(cookie,false)).isEmpty();

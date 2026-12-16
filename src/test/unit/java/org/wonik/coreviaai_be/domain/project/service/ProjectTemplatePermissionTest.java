@@ -34,7 +34,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** 템플릿별 기본 액터·행위 권한(SCRUM-188, FR-PRJ-09·FR-PRJ-15). 저장·검증·생성 기본값 조회를 확인한다. */
 class ProjectTemplatePermissionTest {
 
-	private static final String KEY = "CUSTOM_DEV";
+	private static final long TEMPLATE_ID = 3L;
 	private static final Set<ProjectActor> ACTORS = Set.of(ProjectActor.PM, ProjectActor.DEVELOPER,
 		ProjectActor.BUSINESS_OWNER, ProjectActor.QA);
 	private static final Set<ProjectFeature> FEATURES = Set.of(ProjectFeature.WBS, ProjectFeature.DELIVERABLE,
@@ -61,9 +61,9 @@ class ProjectTemplatePermissionTest {
 			new ActionPermissionChangeCommand(ProjectActor.QA, ProjectAction.ISSUE_WORKFLOW, ProjectPermissionScope.OWN),
 			new ActionPermissionChangeCommand(ProjectActor.DEVELOPER, ProjectAction.DELIVERABLE_REVIEW,
 				ProjectPermissionScope.ALL)));
-		when(repository.findByTemplateKey(KEY)).thenReturn(Optional.of(saved));
+		when(repository.findById(TEMPLATE_ID)).thenReturn(Optional.of(saved));
 
-		assertThat(service.defaultPermissions(KEY)).containsExactly(
+		assertThat(service.defaultPermissions(TEMPLATE_ID)).containsExactly(
 			new ActionPermissionChangeCommand(ProjectActor.DEVELOPER, ProjectAction.DELIVERABLE_REVIEW,
 				ProjectPermissionScope.ALL),
 			new ActionPermissionChangeCommand(ProjectActor.QA, ProjectAction.ISSUE_WORKFLOW, ProjectPermissionScope.OWN));
@@ -71,11 +71,11 @@ class ProjectTemplatePermissionTest {
 
 	@Test
 	void legacyConfigWithoutPermissionsMeansCommonDefaults() {
-		final ProjectTemplateDefinition legacy = ProjectTemplateDefinition.create(KEY, "기존", Methodology.NONE,
+		final ProjectTemplateDefinition legacy = ProjectTemplateDefinition.create("기존", Methodology.NONE,
 			DepartmentType.SW, "{\"phases\":[],\"actors\":[\"PM\"],\"features\":[],\"requiredDeliverables\":[]}", "ACTIVE");
-		when(repository.findByTemplateKey(KEY)).thenReturn(Optional.of(legacy));
+		when(repository.findById(TEMPLATE_ID)).thenReturn(Optional.of(legacy));
 
-		assertThat(service.defaultPermissions(KEY)).isEmpty();
+		assertThat(service.defaultPermissions(TEMPLATE_ID)).isEmpty();
 	}
 
 	@Test
@@ -116,7 +116,7 @@ class ProjectTemplatePermissionTest {
 	void updateWithoutPermissionsKeepsExistingAndEmptyListResetsToCommonDefaults() {
 		final ProjectTemplateDefinition saved = saveTemplate(List.of(
 			new ActionPermissionChangeCommand(ProjectActor.DEVELOPER, ProjectAction.WBS_EDIT, ProjectPermissionScope.ALL)));
-		when(repository.findByTemplateKeyForUpdate(KEY)).thenReturn(Optional.of(saved));
+		when(repository.findByIdForUpdate(TEMPLATE_ID)).thenReturn(Optional.of(saved));
 
 		final ProjectTemplateResponse kept = service.update(null, updateCommand(null));
 		assertThat(kept.defaultPermissions()).hasSize(1);
@@ -129,7 +129,7 @@ class ProjectTemplatePermissionTest {
 	void updateReplacesWholeExplicitSetWhenListGiven() {
 		final ProjectTemplateDefinition saved = saveTemplate(List.of(
 			new ActionPermissionChangeCommand(ProjectActor.DEVELOPER, ProjectAction.WBS_EDIT, ProjectPermissionScope.ALL)));
-		when(repository.findByTemplateKeyForUpdate(KEY)).thenReturn(Optional.of(saved));
+		when(repository.findByIdForUpdate(TEMPLATE_ID)).thenReturn(Optional.of(saved));
 
 		final ProjectTemplateResponse updated = service.update(null, updateCommand(List.of(
 			new ActionPermissionChangeCommand(ProjectActor.QA, ProjectAction.TASK_EDIT, ProjectPermissionScope.OWN))));
@@ -140,12 +140,11 @@ class ProjectTemplatePermissionTest {
 
 	private ProjectTemplateDefinition saveTemplate(final List<ActionPermissionChangeCommand> permissions) {
 		final ProjectTemplateDefinition[] holder = new ProjectTemplateDefinition[1];
-		when(repository.findByTemplateKey(KEY)).thenReturn(Optional.empty());
 		when(repository.save(any())).thenAnswer(invocation -> {
 			holder[0] = invocation.getArgument(0);
 			return holder[0];
 		});
-		service.create(null, new CreateProjectTemplateCommand(KEY, "개발 프로젝트", Methodology.WATERFALL, DepartmentType.SW,
+		service.create(null, new CreateProjectTemplateCommand("개발 프로젝트", Methodology.WATERFALL, DepartmentType.SW,
 			List.of("분석"), ACTORS, FEATURES, List.of(), permissions));
 		return holder[0];
 	}
@@ -168,15 +167,14 @@ class ProjectTemplatePermissionTest {
 		final Set<ProjectActor> actors,
 		final Set<ProjectFeature> features
 	) {
-		when(repository.findByTemplateKey(KEY)).thenReturn(Optional.empty());
-		assertThatThrownBy(() -> service.create(null, new CreateProjectTemplateCommand(KEY, "개발", Methodology.WATERFALL,
+		assertThatThrownBy(() -> service.create(null, new CreateProjectTemplateCommand("개발", Methodology.WATERFALL,
 			DepartmentType.SW, List.of("분석"), actors, features, List.of(), permissions)))
 			.isInstanceOf(CustomException.class)
 			.satisfies(e -> assertThat(((CustomException) e).getErrorCode()).isEqualTo(code));
 	}
 
 	private static UpdateProjectTemplateCommand updateCommand(final List<ActionPermissionChangeCommand> permissions) {
-		return new UpdateProjectTemplateCommand(KEY, 0L, "개발 프로젝트", Methodology.WATERFALL, DepartmentType.SW,
+		return new UpdateProjectTemplateCommand(TEMPLATE_ID, 0L, "개발 프로젝트", Methodology.WATERFALL, DepartmentType.SW,
 			List.of("분석"), ACTORS, FEATURES, List.of(), permissions);
 	}
 }

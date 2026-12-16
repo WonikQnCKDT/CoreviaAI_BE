@@ -5,6 +5,7 @@ import java.time.Instant;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.wonik.coreviaai_be.domain.schedule.dto.request.CreateScheduleRequest;
 import org.wonik.coreviaai_be.domain.schedule.dto.request.ScheduleRequest;
 import org.wonik.coreviaai_be.domain.schedule.dto.response.ScheduleResponse;
 import org.wonik.coreviaai_be.domain.schedule.dto.response.SchedulePageResponse;
@@ -45,8 +47,9 @@ public class PersonalScheduleController {
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	public ApiResponse<ScheduleResponse> create(@AuthenticationPrincipal final LoginUser viewer,
-		@Valid @RequestBody final ScheduleRequest request) {
-		return ApiResponse.success(ScheduleResponse.from(scheduleService.create(viewer.userId(), request.toCommand())));
+		@Valid @RequestBody final CreateScheduleRequest request) {
+		return ApiResponse.success(ScheduleResponse.from(
+			scheduleService.create(viewer.userId(), request.requestId(), request.toCommand())));
 	}
 
 	@PatchMapping("/{eventId}")
@@ -54,5 +57,11 @@ public class PersonalScheduleController {
 		@PathVariable @Positive final Long eventId, @Valid @RequestBody final ScheduleRequest request) {
 		return ApiResponse.success(ScheduleResponse.from(
 			scheduleService.update(viewer.userId(), eventId, request.toCommand())));
+	}
+
+	@DeleteMapping("/{eventId}")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void delete(@AuthenticationPrincipal final LoginUser viewer, @PathVariable @Positive final Long eventId) {
+		scheduleService.delete(viewer.userId(), eventId);
 	}
 }

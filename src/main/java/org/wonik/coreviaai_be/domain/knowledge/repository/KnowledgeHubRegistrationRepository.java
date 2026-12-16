@@ -24,8 +24,8 @@ public interface KnowledgeHubRegistrationRepository extends JpaRepository<Knowle
 	List<KnowledgeHubRegistration> findAllByRequesterUserIdOrderByIdDesc(Long requesterUserId);
 
 	/**
-	 * 공개 중인 항목의 승인 버전(id 내림차순). keyword는 소문자 LIKE 패턴이며 null이면 전체.
-	 * 호출자가 size + 1개를 요청한다.
+	 * 공개 중인 항목의 승인 버전을 id 내림차순으로 가져온다. cursorId가 있으면 그보다 작은 항목만 가져온다.
+	 * 본문은 암호화돼 있어 DB에서 키워드로 거를 수 없다. 키워드 검색은 pageable을 unpaged로 주고, 서비스가 복호화한 뒤 메모리에서 거른다.
 	 */
 	@Query("""
 		select new org.wonik.coreviaai_be.domain.knowledge.service.result.KnowledgeHubEntryView(
@@ -34,12 +34,7 @@ public interface KnowledgeHubRegistrationRepository extends JpaRepository<Knowle
 		where r.status = org.wonik.coreviaai_be.domain.knowledge.entity.type.KnowledgeRegistrationStatus.APPROVED
 		  and v.id = r.approvedVersionId
 		  and (:cursorId is null or r.id < :cursorId)
-		  and (:keyword is null or lower(v.title) like :keyword or lower(v.content) like :keyword)
 		order by r.id desc
 		""")
-	List<KnowledgeHubEntryView> findPublishedEntries(
-		@Param("cursorId") Long cursorId,
-		@Param("keyword") String keyword,
-		Pageable pageable
-	);
+	List<KnowledgeHubEntryView> findPublishedEntries(@Param("cursorId") Long cursorId, Pageable pageable);
 }

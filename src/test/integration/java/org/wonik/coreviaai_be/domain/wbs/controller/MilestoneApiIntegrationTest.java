@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -404,7 +405,7 @@ class MilestoneApiIntegrationTest extends ProjectApiTestSupport {
 		final long own = createTask("내 작업", null, "2026-12-01", "2026-12-10");
 		final long otherProjectId = createProject(validCreateBody("OTHER-2026"));
 		final long foreign = readResponse(postJson(TASKS.replace("{projectId}", String.valueOf(otherProjectId)), pm,
-			body("parentTaskId", null, "name", "다른 프로젝트 작업", "startDate", "2026-12-01", "endDate", "2026-12-02")))
+			body("requestId", UUID.randomUUID(), "parentTaskId", null, "name", "다른 프로젝트 작업", "startDate", "2026-12-01", "endDate", "2026-12-02")))
 			.get("taskId").asLong();
 
 		expectError(postJson(url(MILESTONES), pm, milestoneBody("마일스톤", "2026-12-10", List.of(own, foreign))),
@@ -495,7 +496,7 @@ class MilestoneApiIntegrationTest extends ProjectApiTestSupport {
 
 	private long createTask(final String name, final Long parentTaskId, final String start, final String end)
 		throws Exception {
-		return readResponse(postJson(url(TASKS), pm, body("parentTaskId", parentTaskId, "name", name,
+		return readResponse(postJson(url(TASKS), pm, body("requestId", UUID.randomUUID(), "parentTaskId", parentTaskId, "name", name,
 			"startDate", start, "endDate", end))).get("taskId").asLong();
 	}
 
@@ -531,7 +532,7 @@ class MilestoneApiIntegrationTest extends ProjectApiTestSupport {
 	}
 
 	private static Map<String, Object> milestoneBody(final String name, final String targetDate, final List<Long> taskIds) {
-		return body("name", name, "targetDate", targetDate, "taskIds", taskIds);
+		return body("requestId", UUID.randomUUID().toString(), "name", name, "targetDate", targetDate, "taskIds", taskIds);
 	}
 
 	private static Map<String, Object> updateBody(final String name, final String targetDate, final long version) {

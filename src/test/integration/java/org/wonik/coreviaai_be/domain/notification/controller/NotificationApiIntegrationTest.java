@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -53,11 +54,11 @@ class NotificationApiIntegrationTest extends ProjectApiTestSupport {
 	@Test
 	@DisplayName("배정과 상태 변경은 담당자에게만 알리고, 본인 작업과 다른 사람 알림은 보여 주지 않는다")
 	void assignmentAndStatusChangeReachAssigneeOnly() throws Exception {
-		final long taskId = readResponse(postJson("/api/projects/" + projectId + "/wbs/tasks", pm, body(
+		final long taskId = readResponse(postJson("/api/projects/" + projectId + "/wbs/tasks", pm, body("requestId", UUID.randomUUID().toString(),
 			"name", "설계", "description", null, "assigneeUserId", developer.getId(),
 			"startDate", "2026-12-01", "endDate", "2026-12-10", "estimatedEffort", null
 		))).get("taskId").asLong();
-		readResponse(postJson("/api/projects/" + projectId + "/wbs/tasks", pm, body(
+		readResponse(postJson("/api/projects/" + projectId + "/wbs/tasks", pm, body("requestId", UUID.randomUUID().toString(),
 			"name", "PM 본인 업무", "description", null, "assigneeUserId", creator.getId(),
 			"startDate", "2026-12-01", "endDate", "2026-12-10", "estimatedEffort", null
 		)));
@@ -112,7 +113,7 @@ class NotificationApiIntegrationTest extends ProjectApiTestSupport {
 	@Test
 	@DisplayName("마감 하루 전 미완료 담당 업무만 알리고 같은 날 다시 실행해도 늘지 않는다")
 	void dueSoonNotifiesOncePerTaskPerDay() throws Exception {
-		readResponse(postJson("/api/projects/" + projectId + "/wbs/tasks", pm, body(
+		readResponse(postJson("/api/projects/" + projectId + "/wbs/tasks", pm, body("requestId", UUID.randomUUID().toString(),
 			"name", "마감 업무", "description", null, "assigneeUserId", developer.getId(),
 			"startDate", "2026-12-01", "endDate", "2026-12-10", "estimatedEffort", null
 		)));
@@ -132,7 +133,7 @@ class NotificationApiIntegrationTest extends ProjectApiTestSupport {
 	@Test
 	@DisplayName("담당자의 WBS 일정이 바뀌면 WBS_SCHEDULE_CHANGED를 보내고, 이름만 바꾸면 보내지 않으며, 바꾼 PM은 받지 않는다")
 	void wbsScheduleChangeNotifiesAssigneeOnly() throws Exception {
-		final long taskId = readResponse(postJson("/api/projects/" + projectId + "/wbs/tasks", pm, body(
+		final long taskId = readResponse(postJson("/api/projects/" + projectId + "/wbs/tasks", pm, body("requestId", UUID.randomUUID().toString(),
 			"name", "일정 업무", "description", null, "assigneeUserId", developer.getId(),
 			"startDate", "2026-12-01", "endDate", "2026-12-10", "estimatedEffort", null
 		))).get("taskId").asLong();

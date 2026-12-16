@@ -106,7 +106,7 @@ class BoardApiIntegrationTest extends ProjectApiTestSupport {
 
 		// 단계 없음·빈 템플릿·칸반 미사용 프로젝트에도 만든다(모듈을 나중에 켜도 바로 쓸 수 있게)
 		final Map<String, Object> plain = validCreateBody("OPS-1");
-		plain.put("template", "EMPTY");
+		plain.put("templateId", 1L);
 		plain.put("methodology", "NONE");
 		plain.put("features", List.of("WBS"));
 		plain.put("gateApproverActor", null);
@@ -140,7 +140,7 @@ class BoardApiIntegrationTest extends ProjectApiTestSupport {
 			.map(phase -> phase.get("id").asLong()).toList();
 		final long design = createTask("설계", null, developer.getId(), "2026-12-20");
 		final long api = createTask("API 설계", design, qa.getId(), "2026-12-05");
-		final Map<String, Object> buildRequest = taskBody("개발", null, null, "2026-12-31");
+		final Map<String, Object> buildRequest = withRequestId(taskBody("개발", null, null, "2026-12-31"));
 		buildRequest.put("phaseId", phaseIds.get(1));
 		final long build = readResponse(postJson(url(WBS_TASKS), pm, buildRequest)).get("taskId").asLong();
 		move(pm, build, inProgress);
@@ -340,7 +340,7 @@ class BoardApiIntegrationTest extends ProjectApiTestSupport {
 		membersOnly.put("visibility", "MEMBERS_ONLY");
 		final long membersOnlyId = createProject(membersOnly);
 		final long hiddenTask = readResponse(postJson(WBS_TASKS.replace("{projectId}", String.valueOf(membersOnlyId)),
-			pm, taskBody("비공개", null, null, "2026-12-10"))).get("taskId").asLong();
+			pm, withRequestId(taskBody("비공개", null, null, "2026-12-10")))).get("taskId").asLong();
 		final long otherColumn = readResponse(getAs(pm, BOARD, membersOnlyId)).get("columns").get(1).get("id").asLong();
 		expectError(putJson(loginAs(outsider), moveBody(otherColumn, 0L), CARD_COLUMN, membersOnlyId, hiddenTask),
 			ErrorCode.PROJECT_NOT_FOUND);
@@ -575,8 +575,8 @@ class BoardApiIntegrationTest extends ProjectApiTestSupport {
 	@DisplayName("마일스톤: 연결 작업을 보드에서 완료로 옮기면 지연 경고가 해제되고, 다시 검토로 옮기면 경고가 돌아온다")
 	void milestoneDelayFollowsBoard() throws Exception {
 		final long taskId = createTask("오픈 준비", null, null, "2026-12-10");
-		final long milestoneId = readResponse(postJson(url(MILESTONES), pm, body("name", "오픈", "targetDate",
-			"2026-12-10", "taskIds", List.of(taskId)))).get("id").asLong();
+		final long milestoneId = readResponse(postJson(url(MILESTONES), pm, body("requestId", java.util.UUID.randomUUID().toString(), "name", "오픈",
+			"targetDate", "2026-12-10", "taskIds", List.of(taskId)))).get("id").asLong();
 		clock.setInstant(LocalDateTime.of(2026, 12, 10, 9, 0).atZone(BusinessCalendar.ZONE).toInstant());
 		pm = loginAs(creator);
 		assertThat(milestone(milestoneId).get("delayed").asBoolean()).isTrue();
@@ -606,7 +606,7 @@ class BoardApiIntegrationTest extends ProjectApiTestSupport {
 
 	private long createTask(final String name, final Long parentTaskId, final Long assigneeUserId, final String end)
 		throws Exception {
-		return readResponse(postJson(url(WBS_TASKS), pm, taskBody(name, parentTaskId, assigneeUserId, end)))
+		return readResponse(postJson(url(WBS_TASKS), pm, withRequestId(taskBody(name, parentTaskId, assigneeUserId, end))))
 			.get("taskId").asLong();
 	}
 

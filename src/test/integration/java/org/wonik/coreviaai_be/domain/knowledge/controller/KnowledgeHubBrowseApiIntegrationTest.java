@@ -53,6 +53,8 @@ class KnowledgeHubBrowseApiIntegrationTest extends ProjectApiTestSupport {
 
 		final JsonNode searched = readResponse(getAs(loginAs(outsider), ENTRIES + "?q={q}", "ALPHA"));
 		assertThat(contentsOf(searched.get("items"))).contains("alpha 본문");
+		final JsonNode bodySearched = readResponse(getAs(loginAs(outsider), ENTRIES + "?q={q}", "본문"));
+		assertThat(contentsOf(bodySearched.get("items"))).contains("alpha 본문");
 		assertThat(readResponse(getAs(loginAs(outsider), ENTRIES + "?q={q}", "zzz-없음")).get("items").isEmpty())
 			.isTrue();
 
@@ -123,7 +125,7 @@ class KnowledgeHubBrowseApiIntegrationTest extends ProjectApiTestSupport {
 	}
 
 	private long noteId(final Cookie cookie, final String title, final String content) throws Exception {
-		return createdResponse(postJson(NOTES, cookie, body("title", title, "content", content))).get("id").asLong();
+		return createdResponse(postJson(NOTES, cookie, body("requestId", newRequestId(), "title", title, "content", content))).get("id").asLong();
 	}
 
 	private static java.util.List<String> contentsOf(final JsonNode nodes) {

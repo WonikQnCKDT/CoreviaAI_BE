@@ -20,6 +20,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
+import java.util.UUID;
 
 /**
  * 프로젝트 생성 요청(FR-PRJ-01). 단계형 화면 ① 기본 정보 → ② 템플릿·운영 방식 → ③ 액터 → ④ 기능 구성 →
@@ -28,6 +29,7 @@ import jakarta.validation.constraints.Size;
  * 코드는 영문·숫자·하이픈 2~20자로 받고 대문자로 바꿔 저장해, 대소문자만 다른 코드를 중복으로 본다.
  */
 public record CreateProjectRequest(
+	@NotNull(message = "요청 ID를 확인해 주세요") UUID requestId,
 	@NotBlank(message = "프로젝트 이름을 입력해 주세요")
 	@Size(max = 100, message = "프로젝트 이름은 100자 이하로 입력해 주세요")
 	String name,
@@ -47,7 +49,8 @@ public record CreateProjectRequest(
 	ProjectVisibility visibility,
 
 	@NotNull(message = "템플릿을 선택해 주세요")
-	String template,
+	@Positive(message = "템플릿을 확인해 주세요")
+	Long templateId,
 
 	Methodology methodology,
 
@@ -86,7 +89,7 @@ public record CreateProjectRequest(
 			endDate,
 			departmentIds == null ? List.of() : List.copyOf(departmentIds),
 			visibility,
-			template,
+			templateId,
 			methodology,
 			phases == null ? null : phases.stream().map(String::strip).toList(),
 			departmentType,

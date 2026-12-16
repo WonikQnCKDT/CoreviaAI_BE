@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -51,7 +52,7 @@ class IssueApiIntegrationTest extends ProjectApiTestSupport {
 		developerCookie = loginAs(developer);
 		qaCookie = loginAs(qa);
 		phaseId = phasesOf(pm, projectId).get(0).get("id").asLong();
-		taskId = readResponse(postJson("/api/projects/" + projectId + "/wbs/tasks", pm, body(
+		taskId = readResponse(postJson("/api/projects/" + projectId + "/wbs/tasks", pm, body("requestId", UUID.randomUUID().toString(),
 			"parentTaskId", null, "name", "설계", "description", null, "assigneeUserId", developer.getId(),
 			"startDate", "2026-12-01", "endDate", "2026-12-10", "estimatedEffort", null, "phaseId", phaseId)))
 			.get("taskId").asLong();

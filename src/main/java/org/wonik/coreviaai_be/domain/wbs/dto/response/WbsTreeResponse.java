@@ -2,6 +2,7 @@ package org.wonik.coreviaai_be.domain.wbs.dto.response;
 
 import java.util.List;
 
+import org.wonik.coreviaai_be.domain.wbs.service.result.WbsTaskItem;
 import org.wonik.coreviaai_be.domain.wbs.service.result.WbsTreeNode;
 
 /**
@@ -11,6 +12,6 @@ import org.wonik.coreviaai_be.domain.wbs.service.result.WbsTreeNode;
 public record WbsTreeResponse(List<WbsTaskResponse> tasks) {
 
 	public static WbsTreeResponse from(final List<WbsTreeNode> tree) {
-		return new WbsTreeResponse(WbsTaskResponse.listOf(tree));
+		return new WbsTreeResponse(WbsTaskResponse.listOf(tree.stream().map(WbsTaskItem::from).toList()));
 	}
 }

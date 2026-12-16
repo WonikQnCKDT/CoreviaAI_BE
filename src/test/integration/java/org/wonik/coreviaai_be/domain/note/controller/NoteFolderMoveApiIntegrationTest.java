@@ -33,7 +33,7 @@ class NoteFolderMoveApiIntegrationTest extends ProjectApiTestSupport {
 		final Cookie cookie = loginAs(developer);
 		final long parentId = createFolder(cookie, "프로젝트", null);
 		final long folderId = createFolder(cookie, "설계", null);
-		postJson(NOTES, cookie, body("folderId", folderId, "title", "안의 노트")).andExpect(status().isCreated());
+		postJson(NOTES, cookie, body("requestId", newRequestId(), "folderId", folderId, "title", "안의 노트")).andExpect(status().isCreated());
 
 		final JsonNode moved = readResponse(patchJson(cookie, body("parentId", parentId), FOLDERS + "/{id}/move",
 			folderId));
@@ -80,7 +80,7 @@ class NoteFolderMoveApiIntegrationTest extends ProjectApiTestSupport {
 	}
 
 	private long createFolder(final Cookie cookie, final String name, final Long parentId) throws Exception {
-		return createdResponse(postJson(FOLDERS, cookie, body("name", name, "parentId", parentId)))
+		return createdResponse(postJson(FOLDERS, cookie, body("requestId", newRequestId(), "name", name, "parentId", parentId)))
 			.get("id").asLong();
 	}
 

@@ -3,7 +3,6 @@ package org.wonik.coreviaai_be.domain.risk.engine.calc;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -31,25 +30,35 @@ public final class DelayIndicators {
         LocalDate start = task.startDate();
         LocalDate end = task.endDate();
 
+        // D01: 계획 시작일~종료일의 영업일 수 (양끝 포함)
         int d01 = WorkdayCalendar.countWorkdays(start, end);
+        // D02: 기준일까지 지난 영업일 수. 시작 전이면 0, 종료 후에는 기간 안으로 자른다.
         int d02 = baseDate.isBefore(start) ? 0
                 : WorkdayCalendar.countWorkdays(start, minDate(baseDate, end));
+        // D03: 기준일 다음 날(시작 전이면 시작일)부터 종료일까지의 영업일 수 (잔여 기간)
         LocalDate remainStart = maxDate(baseDate.plusDays(1), start);
         int d03 = WorkdayCalendar.countWorkdays(remainStart, end);
 
+        // D04: 기간 경과율(%). 계획 기간 중 지난 영업일 비율이며, 계획상 진척률로 쓴다. D01이 0이면 0이다.
         BigDecimal d04 = d01 == 0 ? BigDecimal.ZERO
                 : BigDecimal.valueOf(d02).multiply(HUNDRED)
                         .divide(BigDecimal.valueOf(d01), SCALE, RoundingMode.HALF_UP);
+        // D05: 진척률 차이(%p). 실제 진척률 − 계획 진척률(D04). 음수이면 계획보다 늦다.
         BigDecimal progress = BigDecimal.valueOf(task.progressPercent());
         BigDecimal d05 = progress.subtract(d04);
 
+        // D06: 완료 환산 공수(MD) = 예상 공수 × 진척률 ÷ 100. 실제 투입 시간과 다를 수 있다.
+        // D07: 잔여 예상 공수(MD) = 예상 공수 − D06
         BigDecimal md = task.estimatedMd();
         BigDecimal d06 = md.multiply(progress).divide(HUNDRED, SCALE, RoundingMode.HALF_UP);
         BigDecimal d07 = md.multiply(HUNDRED.subtract(progress)).divide(HUNDRED, SCALE, RoundingMode.HALF_UP);
 
+        // D08: 잔여 가용 공수(MD). 아래 availableDays 참고.
         BigDecimal d08 = BigDecimal.valueOf(availableDays(task, baseDate, projectTasks));
+        // D09: 공수 부족량(MD) = D07 − D08. 양수이면 부족, 음수이면 여유.
         BigDecimal d09 = d07.subtract(d08);
 
+        // D10: 잔여 공수 부하율(%) = D07 ÷ D08 × 100. D08이 0이면 계산하지 않고 zeroCapacity를 true로 둔다.
         boolean zeroCapacity = d08.signum() == 0;
         BigDecimal d10;
         if (zeroCapacity) {
@@ -63,18 +72,21 @@ public final class DelayIndicators {
             zeroCapacity = false;
         }
 
-        int d11 = baseDate.isAfter(end) ? (int) ChronoUnit.DAYS.between(end, baseDate) : 0;
+        // D11: 마감 경과일(영업일). 종료일 다음 날부터 기준일까지의 영업일 수. 마감 전과 당일은 0이다.
+        int d11 = WorkdayCalendar.countWorkdays(end.plusDays(1), baseDate);
 
         return new DelayValues(d01, d02, d03, d04, d05, d06, d07, d08, d09, d10, zeroCapacity, d11);
     }
 
     /**
-     * D08: 남은 계획 기간 중 담당자가 같은 프로젝트에서 먼저 맡은 업무에 쓰이지 않는 영업일 수.
-     * 먼저 맡은 업무는 시작일이 빠르거나, 시작일이 같으면 ID가 작은 업무다.
+     * D08: 잔여 가용 공수(MD). 남은 계획 기간(기준일 다음 날~종료일, 시작 전이면 시작일부터)의 영업일 중,
+     * 담당자가 같은 프로젝트에서 먼저 맡은 미완료 업무에 쓰이지 않는 날의 수다. 하루 1MD로 본다.
+     * 먼저 맡은 업무는 시작일이 빠르거나, 시작일이 같으면 ID가 작은 업무다. 다른 프로젝트의 업무는 빼지 않는다
+     * (담당자 전체 부하는 W 지표에서 본다). 미배정 업무는 0이다.
      */
     private static int availableDays(final TaskInput task, final LocalDate baseDate,
                                      final List<TaskInput> projectTasks) {
-        if (task.assigneeId() == null) {
+		if (task.assigneeIds().isEmpty()) {
             return 0;
         }
         LocalDate windowStart = maxDate(baseDate.plusDays(1), task.startDate());
@@ -82,7 +94,7 @@ public final class DelayIndicators {
         Set<LocalDate> occupied = new HashSet<>();
         for (TaskInput other : projectTasks) {
             if (other.id() == task.id() || other.completed()
-                    || !task.assigneeId().equals(other.assigneeId())
+					|| java.util.Collections.disjoint(task.assigneeIds(), other.assigneeIds())
                     || !isEarlier(other, task)) {
                 continue;
             }

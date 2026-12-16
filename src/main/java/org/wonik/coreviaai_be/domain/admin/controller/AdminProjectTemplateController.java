@@ -43,12 +43,12 @@ public class AdminProjectTemplateController {
 		return ApiResponse.success(templateService.create(actor, request.toCommand()));
 	}
 
-	@PutMapping("/{templateKey}")
+	@PutMapping("/{templateId}")
 	public ApiResponse<ProjectTemplateResponse> update(
 		final AuditActor actor,
-		@PathVariable final String templateKey,
+		@PathVariable final Long templateId,
 		@Valid @RequestBody final UpdateProjectTemplateRequest request
 	) {
-		return ApiResponse.success(templateService.update(actor, request.toCommand(templateKey)));
+		return ApiResponse.success(templateService.update(actor, request.toCommand(templateId)));
 	}
 }

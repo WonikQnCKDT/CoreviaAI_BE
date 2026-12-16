@@ -11,6 +11,8 @@ public enum AuditTargetType {
 	PROJECT,
 	/** 파일(files.id) */
 	PROJECT_FILE,
+	/** 개인 파일(user_files.id, SCRUM-206) */
+	PERSONAL_FILE,
 	/** 프로젝트 템플릿(project_templates.id) */
 	PROJECT_TEMPLATE,
 	PERSONAL_TODO,

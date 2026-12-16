@@ -165,9 +165,9 @@ class ProjectFileApiIntegrationTest extends ProjectApiTestSupport {
 		final Cookie dev = loginAs(developer);
 		final long fileId = readResponse(upload(dev, projectId, "옮길.txt", "text/plain", CONTENT)).get("id").asLong();
 		final long folderId = readResponse(postJson(PROJECTS + "/" + projectId + "/files/folders", dev,
-			body("name", "설계", "parentId", null))).get("id").asLong();
+			body("requestId", newRequestId(), "name", "설계", "parentId", null))).get("id").asLong();
 		final long otherFolderId = readResponse(postJson(PROJECTS + "/" + otherId + "/files/folders", dev,
-			body("name", "다른", "parentId", null))).get("id").asLong();
+			body("requestId", newRequestId(), "name", "다른", "parentId", null))).get("id").asLong();
 
 		final JsonNode moved = readResponse(patchJson(dev, body("folderId", folderId),
 			PROJECTS + "/{id}/files/{fileId}/folder", projectId, fileId));
@@ -175,8 +175,8 @@ class ProjectFileApiIntegrationTest extends ProjectApiTestSupport {
 		expectError(patchJson(dev, body("folderId", otherFolderId),
 			PROJECTS + "/{id}/files/{fileId}/folder", projectId, fileId), ErrorCode.FILE_FOLDER_NOT_FOUND);
 		expectError(postJson(PROJECTS + "/" + projectId + "/files/folders", loginAs(outsider),
-			body("name", "외부", "parentId", null)), ErrorCode.PROJECT_FILE_FORBIDDEN);
-		expectError(postJson(PROJECTS + "/" + projectId + "/files/folders", dev, body("name", "설계/초안", "parentId", null)),
+			body("requestId", newRequestId(), "name", "외부", "parentId", null)), ErrorCode.PROJECT_FILE_FORBIDDEN);
+		expectError(postJson(PROJECTS + "/" + projectId + "/files/folders", dev, body("requestId", newRequestId(), "name", "설계/초안", "parentId", null)),
 			ErrorCode.INVALID_FILE_FOLDER);
 	}
 
@@ -197,6 +197,7 @@ class ProjectFileApiIntegrationTest extends ProjectApiTestSupport {
 	) throws Exception {
 		return mockMvc.perform(multipart(PROJECTS + "/{id}/files", projectId)
 			.file(new MockMultipartFile("file", name, contentType, content))
+			.param("requestId", newRequestId())
 			.cookie(cookie));
 	}
 }

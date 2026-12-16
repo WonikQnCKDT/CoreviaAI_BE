@@ -34,7 +34,8 @@ public class AdminNoteTemplateController {
 	public ApiResponse<NoteTemplateResponse> create(@AuthenticationPrincipal final LoginUser admin,
 		@Valid @RequestBody final CreateSystemNoteTemplateRequest request) {
 		return ApiResponse.success(NoteTemplateResponse.from(
-			templateService.createSystem(admin.userId(), request.kind(), request.name(), request.content())));
+			templateService.createSystemIdempotent(admin.userId(), request.requestId(), request.kind(), request.name(),
+				request.content())));
 	}
 
 	@PatchMapping("/{templateId}")

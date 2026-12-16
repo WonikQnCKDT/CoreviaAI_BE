@@ -25,6 +25,7 @@ public record IssueResponse(
 	int reopenCount,
 	Instant closedAt,
 	long version,
+	Instant createdAt,
 	Long knowledgeNoteId
 ) {
 	public static IssueResponse of(final Issue issue, final String taskName, final String phaseName, final Long knowledgeNoteId) {
@@ -48,6 +49,7 @@ public record IssueResponse(
 			issue.getReopenCount(),
 			issue.getClosedAt(),
 			issue.getVersion(),
+			issue.getCreatedAt(),
 			knowledgeNoteId
 		);
 	}

@@ -1,5 +1,6 @@
 package org.wonik.coreviaai_be.domain.worklog.controller;
 
+import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import org.junit.jupiter.api.*;
@@ -25,7 +26,7 @@ class WorklogTaskApiIntegrationTest extends ProjectApiTestSupport {
     }
     private long addTask(Long parent, String name) throws Exception {
         return readResponse(postJson("/api/projects/" + project + "/wbs/tasks", loginAs(creator),
-            body("parentTaskId", parent, "name", name, "assigneeUserId", developer.getId(),
+            body("requestId", UUID.randomUUID(), "parentTaskId", parent, "name", name, "assigneeUserId", developer.getId(),
                 "startDate", "2026-12-01", "endDate", "2026-12-03", "estimatedEffort", 1.0)))
             .get("taskId").asLong();
     }
@@ -74,10 +75,13 @@ class WorklogTaskApiIntegrationTest extends ProjectApiTestSupport {
         assertThat(first.size()).isEqualTo(1);
         assertThat(first.get(0).get("startAt").asString()).isEqualTo("2026-11-30T15:00:00Z");
         assertThat(first.get(0).get("endAt").asString()).isEqualTo("2026-12-03T15:00:00Z");
+        jdbcTemplate.update("insert into wbs_task_assignees (task_id, user_id) values (?, ?)", task, creator.getId());
+        assertThat(readResponse(getAs(loginAs(creator), path)).get("items").size()).isEqualTo(1);
         save(task, 100, true, 120);
         assertThat(readResponse(getAs(owner, path)).get("items").get(0).get("taskStatus").asString()).isEqualTo("DONE");
         assertThat(readResponse(getAs(owner, path)).get("items").get(0).get("spentMinutes").asLong()).isEqualTo(120);
-        jdbcTemplate.update("update wbs_tasks set assignee_user_id = ? where id = ?", creator.getId(), task);
+		jdbcTemplate.update("delete from wbs_task_assignees where task_id = ?", task);
+		jdbcTemplate.update("insert into wbs_task_assignees (task_id, user_id) values (?, ?)", task, creator.getId());
         assertThat(readResponse(getAs(owner, path)).get("items").size()).isZero();
         assertThat(readResponse(getAs(loginAs(creator), path)).get("items").size()).isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject("select count(*) from personal_events", Integer.class)).isZero();

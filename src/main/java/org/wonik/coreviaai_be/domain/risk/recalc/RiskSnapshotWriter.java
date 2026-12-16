@@ -67,7 +67,8 @@ public class RiskSnapshotWriter {
 			d.d01(), d.d02(), d.d03(),
 			d.d04(), d.d05(), d.d06(), d.d07(), d.d08(), d.d09(), d.d10(),
 			d.zeroCapacity(), d.d11(),
-			i.i01(), i.i02(), i.i03(), i.i06(), i.i07());
+			i.i01(), i.i02(), i.i03(), i.i06(), i.i07(),
+			i.i05Inbound(), i.i12(), i.i14(), task.impactCause());
 	}
 
 	private static RiskPersonLoadResult toPersonEntity(final Long snapshotId, final PersonLoadResult person) {

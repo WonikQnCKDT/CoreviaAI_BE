@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Map;
 
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -47,7 +48,7 @@ class SelectionNoteApiIntegrationTest extends ProjectApiTestSupport {
 		project.put("visibility", "MEMBERS_ONLY");
 		final long projectId = createProject(project);
 		final Cookie pm = loginAs(creator);
-		final long taskId = readResponse(postJson("/api/projects/" + projectId + "/wbs/tasks", pm, body(
+		final long taskId = readResponse(postJson("/api/projects/" + projectId + "/wbs/tasks", pm, body("requestId", UUID.randomUUID().toString(),
 			"parentTaskId", null, "name", "설계", "description", null, "assigneeUserId", developer.getId(),
 			"startDate", "2026-12-01", "endDate", "2026-12-10", "estimatedEffort", null)))
 			.get("taskId").asLong();
@@ -57,10 +58,12 @@ class SelectionNoteApiIntegrationTest extends ProjectApiTestSupport {
 			"selectedText", "  범위에서 제외할 항목  ", "folderId", null)));
 		assertThat(saved.get("noteId").asLong()).isPositive();
 		assertThat(saved.get("folderId").asLong()).isPositive();
-		assertThat(jdbcTemplate.queryForObject(
-			"select content from notes where id = ?", String.class, saved.get("noteId").asLong()))
+		assertThat(contentOf(saved.get("noteId").asLong()))
 			.contains("범위에서 제외할 항목")
 			.contains("/projects/" + projectId + "/tasks/" + taskId);
+		assertThat(jdbcTemplate.queryForObject(
+			"select content from notes where id = ?", String.class, saved.get("noteId").asLong()))
+			.doesNotContain("범위에서 제외할 항목");
 		assertThat(jdbcTemplate.queryForObject(
 			"select count(*) from note_links where note_id = ? and target_type = 'TASK' and target_id = ?",
 			Integer.class, saved.get("noteId").asLong(), taskId)).isEqualTo(1);
@@ -83,7 +86,7 @@ class SelectionNoteApiIntegrationTest extends ProjectApiTestSupport {
 			"sourceType", "KNOWLEDGE", "sourceId", sourceId, "wholeDocument", true,
 			"sourceVersionId", initial.getId(), "selectedText", null, "folderId", null)));
 		final long noteId = saved.get("noteId").asLong();
-		assertThat(jdbcTemplate.queryForObject("select content from notes where id = ?", String.class, noteId))
+		assertThat(contentOf(noteId))
 			.isEqualTo("# 접근 권한\n\n내용을 확인합니다.");
 		assertThat(jdbcTemplate.queryForObject("select source_title from note_links where note_id = ?", String.class, noteId))
 			.isEqualTo("보안 가이드");
@@ -98,7 +101,7 @@ class SelectionNoteApiIntegrationTest extends ProjectApiTestSupport {
 			.isEqualTo(1);
 		final long newCopyId = created(postJson("/api/me/notes/selections", user, body(
 			"sourceType", "KNOWLEDGE", "sourceId", sourceId, "wholeDocument", true))).get("noteId").asLong();
-		assertThat(jdbcTemplate.queryForObject("select content from notes where id = ?", String.class, newCopyId))
+		assertThat(contentOf(newCopyId))
 			.isEqualTo("# 새 접근 권한");
 		assertThat(jdbcTemplate.queryForObject("select source_version_no from note_links where note_id = ?", Integer.class, newCopyId))
 			.isEqualTo(2);
@@ -122,7 +125,7 @@ class SelectionNoteApiIntegrationTest extends ProjectApiTestSupport {
 			"sourceType", "KNOWLEDGE", "sourceId", source.getId(), "sourceVersionId", approved.getId(),
 			"wholeDocument", true, "folderId", null)));
 		final long noteId = saved.get("noteId").asLong();
-		assertThat(jdbcTemplate.queryForObject("select content from notes where id = ?", String.class, noteId))
+		assertThat(contentOf(noteId))
 			.isEqualTo("# 승인된 본문");
 		assertThat(jdbcTemplate.queryForObject("select source_title from note_links where note_id = ?", String.class, noteId))
 			.isEqualTo("승인 문서");
@@ -137,5 +140,10 @@ class SelectionNoteApiIntegrationTest extends ProjectApiTestSupport {
 	private JsonNode created(final ResultActions actions) throws Exception {
 		final MvcResult result = actions.andExpect(status().isCreated()).andReturn();
 		return jsonMapper.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8)).get("response");
+	}
+
+	/** 노트 본문은 저장할 때 암호화되므로, 복호화된 값은 엔티티로 읽는다. */
+	private String contentOf(final long noteId) {
+		return noteRepository.findById(noteId).orElseThrow().getContent();
 	}
 }
