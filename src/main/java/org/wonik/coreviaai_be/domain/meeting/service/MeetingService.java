@@ -199,7 +199,10 @@ public class MeetingService {
 	@Transactional
 	public ActionItemTaskResult convertActionItemIdempotent(final AuditActor actor, final UUID requestId,
 		final Long projectId, final Long meetingId, final Long actionItemId, final ConvertActionItemCommand command) {
-		final String hash = RequestFingerprint.of(projectId, meetingId, actionItemId, command);
+		final String effort = command.estimatedEffort() == null ? null
+			: command.estimatedEffort().stripTrailingZeros().toPlainString();
+		final String hash = RequestFingerprint.of(projectId, meetingId, actionItemId, command.version(),
+			command.assigneeUserId(), command.dueDate(), effort, command.phaseId());
 		return idempotentRequests.execute(actor.userId(), ACTION_ITEM_CONVERT, requestId, hash,
 			ActionItemTaskResult.class,
 			() -> convertActionItem(actor, projectId, meetingId, actionItemId, command));

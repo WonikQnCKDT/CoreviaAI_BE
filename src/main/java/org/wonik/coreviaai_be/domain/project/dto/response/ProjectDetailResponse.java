@@ -4,7 +4,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
-import org.wonik.coreviaai_be.domain.project.entity.Project;
 import org.wonik.coreviaai_be.domain.project.entity.type.DepartmentType;
 import org.wonik.coreviaai_be.domain.project.entity.type.Methodology;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
@@ -12,6 +11,7 @@ import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectStatus;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectVisibility;
 import org.wonik.coreviaai_be.domain.project.service.result.ProjectDetailResult;
+import org.wonik.coreviaai_be.domain.project.service.result.ProjectDetailSnapshot;
 
 /**
  * 프로젝트 상세(FR-PRJ-01 인수 기준: 운영 방식을 프로젝트 정보에 표시). 운영 방식과 관계없는 공통 정보만 담는다.
@@ -49,30 +49,33 @@ public record ProjectDetailResponse(
 ) {
 
 	public static ProjectDetailResponse from(final ProjectDetailResult result, final int inactiveProjectDays) {
-		final Project project = result.project();
+		return from(ProjectDetailSnapshot.from(result), inactiveProjectDays);
+	}
+
+	public static ProjectDetailResponse from(final ProjectDetailSnapshot snapshot, final int inactiveProjectDays) {
 		return new ProjectDetailResponse(
-			project.getId(),
-			project.getCode(),
-			project.getName(),
-			project.getStatus(),
-			project.getStartDate(),
-			project.getEndDate(),
-			NamedRefResponse.listOf(result.departments()),
-			project.getVisibility(),
-			project.getTemplateId(),
-			project.getMethodology(),
-			project.getDepartmentType(),
-			NamedRefResponse.listOf(result.pms()),
-			project.getCreatedBy(),
-			result.actors(),
-			result.features(),
-			result.progress(),
-			project.getCreatedAt(),
-			project.getUpdatedAt(),
-			project.getLastActivityAt(),
-			project.getArchivedAt(),
+			snapshot.id(),
+			snapshot.code(),
+			snapshot.name(),
+			snapshot.status(),
+			snapshot.startDate(),
+			snapshot.endDate(),
+			NamedRefResponse.listOf(snapshot.departments()),
+			snapshot.visibility(),
+			snapshot.templateId(),
+			snapshot.methodology(),
+			snapshot.departmentType(),
+			NamedRefResponse.listOf(snapshot.pms()),
+			snapshot.createdBy(),
+			snapshot.actors(),
+			snapshot.features(),
+			snapshot.progress(),
+			snapshot.createdAt(),
+			snapshot.updatedAt(),
+			snapshot.lastActivityAt(),
+			snapshot.archivedAt(),
 			inactiveProjectDays,
-			project.getVersion()
+			snapshot.version()
 		);
 	}
 }

@@ -63,7 +63,8 @@ public class ProjectFileController {
 		@RequestParam(defaultValue = "" + CursorPageRequest.DEFAULT_SIZE)
 		@Min(1) @Max(CursorPageRequest.MAX_SIZE) final int size
 	) {
-		return ApiResponse.success(fileService.findPage(actor.userId(), projectId, CursorPageRequest.of(cursor, size)));
+		return ApiResponse.success(fileService.findPage(actor.userId(), projectId, CursorPageRequest.of(cursor, size))
+			.map(file -> ProjectFileResponse.from(file)));
 	}
 
 	@GetMapping("/{fileId}/download")
@@ -87,7 +88,9 @@ public class ProjectFileController {
 		final AuditActor actor,
 		@PathVariable @Positive final Long projectId
 	) {
-		return ApiResponse.success(fileService.findFolders(actor.userId(), projectId));
+		return ApiResponse.success(fileService.findFolders(actor.userId(), projectId).stream()
+			.map(folder -> FileFolderResponse.from(folder))
+			.toList());
 	}
 
 	@PostMapping("/folders")
@@ -106,7 +109,7 @@ public class ProjectFileController {
 		@PathVariable @Positive final Long fileId,
 		@RequestBody final MoveProjectFileRequest request
 	) {
-		return ApiResponse.success(fileService.move(actor, projectId, fileId, request.folderId()));
+		return ApiResponse.success(ProjectFileResponse.from(fileService.move(actor, projectId, fileId, request.folderId())));
 	}
 
 	@DeleteMapping("/{fileId}")

@@ -95,7 +95,9 @@ public class BoardPostService {
 	@Transactional
 	public BoardPostResult createIdempotent(final Long authorUserId, final UUID requestId, final Long projectId,
 		final SaveBoardPostCommand command) {
-		final String hash = RequestFingerprint.of(projectId, command);
+		final Normalized normalized = normalize(command);
+		final String hash = RequestFingerprint.of(projectId, normalized.title(), normalized.body(),
+			normalized.pinned(), normalized.fileIds());
 		return idempotentRequests.execute(authorUserId, BOARD_POST_CREATE, requestId, hash, BoardPostResult.class,
 			() -> create(authorUserId, projectId, command));
 	}

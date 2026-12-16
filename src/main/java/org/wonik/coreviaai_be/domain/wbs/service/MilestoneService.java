@@ -94,7 +94,8 @@ public class MilestoneService {
 	@Transactional
 	public MilestoneResult create(final AuditActor actor, final Long projectId, final UUID requestId,
 		final CreateMilestoneCommand command) {
-		final String hash = RequestFingerprint.of(projectId, command.name(), command.targetDate(), command.taskIds());
+		final List<Long> taskIds = command.taskIds() == null ? null : command.taskIds().stream().sorted().toList();
+		final String hash = RequestFingerprint.of(projectId, command.name(), command.targetDate(), taskIds);
 		return idempotentRequests.execute(actor.userId(), MILESTONE_CREATE, requestId, hash, MilestoneResult.class,
 			() -> {
 				riskRecalcQueue.enqueueInputChanged(projectId);

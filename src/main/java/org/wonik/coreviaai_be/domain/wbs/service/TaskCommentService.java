@@ -20,7 +20,6 @@ import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectPermissionScope;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectActionGate;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberRepository;
-import org.wonik.coreviaai_be.domain.wbs.dto.response.TaskCommentResponse;
 import org.wonik.coreviaai_be.domain.wbs.entity.TaskComment;
 import org.wonik.coreviaai_be.domain.wbs.entity.TaskMention;
 import org.wonik.coreviaai_be.domain.wbs.entity.WbsTask;
@@ -29,6 +28,7 @@ import org.wonik.coreviaai_be.domain.wbs.policy.WbsTaskAccessPolicy;
 import org.wonik.coreviaai_be.domain.wbs.repository.TaskCommentRepository;
 import org.wonik.coreviaai_be.domain.wbs.repository.TaskMentionRepository;
 import org.wonik.coreviaai_be.domain.wbs.repository.WbsTaskRepository;
+import org.wonik.coreviaai_be.domain.wbs.service.result.TaskCommentResult;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
 import org.wonik.global.common.pagination.CursorPage;
@@ -70,7 +70,7 @@ public class TaskCommentService {
 	 * 같은 requestId에 다른 업무·내용이면 409.
 	 */
 	@Transactional
-	public TaskCommentResponse create(
+	public TaskCommentResult create(
 		final Long userId,
 		final Long projectId,
 		final Long taskId,
@@ -81,11 +81,11 @@ public class TaskCommentService {
 		final String normalized = TaskCommentContent.normalize(content);
 		final List<Long> mentionRequest = TaskCommentContent.mentionIds(mentionUserIds);
 		final String hash = RequestFingerprint.of(projectId, taskId, normalized, mentionRequest);
-		return idempotentRequests.execute(userId, TASK_COMMENT_CREATE, requestId, hash, TaskCommentResponse.class,
+		return idempotentRequests.execute(userId, TASK_COMMENT_CREATE, requestId, hash, TaskCommentResult.class,
 			() -> createOnce(userId, projectId, taskId, normalized, mentionRequest));
 	}
 
-	private TaskCommentResponse createOnce(final Long userId, final Long projectId, final Long taskId,
+	private TaskCommentResult createOnce(final Long userId, final Long projectId, final Long taskId,
 		final String normalized, final List<Long> mentionRequest) {
 		final WbsTask task = writableTask(userId, projectId, taskId);
 		final List<Long> mentions = requireMentionable(projectId, mentionRequest);
@@ -97,7 +97,7 @@ public class TaskCommentService {
 	}
 
 	@Transactional(readOnly = true)
-	public CursorPage<TaskCommentResponse> findPage(
+	public CursorPage<TaskCommentResult> findPage(
 		final Long userId,
 		final Long projectId,
 		final Long taskId,
@@ -110,7 +110,7 @@ public class TaskCommentService {
 	}
 
 	@Transactional
-	public TaskCommentResponse update(
+	public TaskCommentResult update(
 		final Long userId,
 		final Long projectId,
 		final Long taskId,
@@ -226,7 +226,7 @@ public class TaskCommentService {
 		}
 	}
 
-	private List<TaskCommentResponse> toResponses(final List<TaskComment> comments) {
+	private List<TaskCommentResult> toResponses(final List<TaskComment> comments) {
 		if (comments.isEmpty()) {
 			return List.of();
 		}
@@ -247,12 +247,12 @@ public class TaskCommentService {
 		return mentions;
 	}
 
-	private static TaskCommentResponse toResponse(
+	private static TaskCommentResult toResponse(
 		final TaskComment comment,
 		final List<Long> mentionUserIds,
 		final Map<Long, String> names
 	) {
-		return new TaskCommentResponse(
+		return new TaskCommentResult(
 			comment.getId(),
 			comment.getTaskId(),
 			comment.getAuthorUserId(),
