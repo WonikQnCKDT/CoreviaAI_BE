@@ -11,7 +11,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import org.wonik.aiserver.llm.AiGovernanceProperties;
 import org.wonik.aiserver.llm.AiLlmProperties;
-import org.wonik.aiserver.llm.WixAiLlmClient;
+import org.wonik.aiserver.llm.GovernedChatModel;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -61,11 +61,10 @@ class RiskResponseLlmIntegrationTest {
                         Duration.ofSeconds(4)
                 );
 
-        final WixAiLlmClient llmClient =
-                new WixAiLlmClient(
+        final GovernedChatModel llmClient =
+                GovernedChatModel.connected(
                         properties,
                         AiGovernanceProperties.internalOnly(),
-                        objectMapper,
                         Clock.systemUTC()
                 );
 

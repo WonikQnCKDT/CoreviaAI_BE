@@ -18,7 +18,8 @@ import org.wonik.aiserver.domain.wbs.api.AiWbsStage;
 import org.wonik.aiserver.domain.wbs.policy.WbsDraftResponseParser;
 import org.wonik.aiserver.domain.wbs.policy.WbsDraftResultNormalizer;
 import org.wonik.aiserver.domain.wbs.policy.WbsDraftResultValidator;
-import org.wonik.aiserver.llm.LlmClient;
+import org.springframework.ai.chat.model.ChatModel;
+import org.wonik.aiserver.llm.ChatModels;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
 
@@ -39,7 +40,7 @@ class LlmWbsDraftGeneratorTest {
 	@Test
 	@DisplayName("정상 답이면 공수가 반올림된 초안을 돌려준다")
 	void generatesDraft() {
-		LlmWbsDraftGenerator generator = generatorWith((system, user) -> VALID_ANSWER);
+		LlmWbsDraftGenerator generator = generatorWith(ChatModels.answering((system, user) -> VALID_ANSWER));
 
 		AiWbsDraftResult result = generator.generate(request("로그인 기능을 만든다"));
 
@@ -52,11 +53,11 @@ class LlmWbsDraftGeneratorTest {
 	@DisplayName("AI에게 시스템 지시와 프로젝트 정보가 담긴 질문을 보낸다")
 	void sendsPrompts() {
 		List<String> sent = new ArrayList<>();
-		LlmWbsDraftGenerator generator = generatorWith((system, user) -> {
+		LlmWbsDraftGenerator generator = generatorWith(ChatModels.answering((system, user) -> {
 			sent.add(system);
 			sent.add(user);
 			return VALID_ANSWER;
-		});
+		}));
 
 		generator.generate(request("로그인 기능을 만든다"));
 
@@ -68,9 +69,9 @@ class LlmWbsDraftGeneratorTest {
 	@DisplayName("AI 호출 오류(504 등)는 그대로 전달한다")
 	void propagatesLlmError() {
 		CustomException timeout = new CustomException(ErrorCode.AI_TIMEOUT);
-		LlmWbsDraftGenerator generator = generatorWith((system, user) -> {
+		LlmWbsDraftGenerator generator = generatorWith(ChatModels.answering((system, user) -> {
 			throw timeout;
-		});
+		}));
 
 		assertThatThrownBy(() -> generator.generate(request("로그인 기능을 만든다"))).isSameAs(timeout);
 	}
@@ -78,7 +79,7 @@ class LlmWbsDraftGeneratorTest {
 	@Test
 	@DisplayName("AI 답이 JSON이 아니면 502(AI_GENERATION_FAILED)")
 	void malformedAnswerFails() {
-		LlmWbsDraftGenerator generator = generatorWith((system, user) -> "죄송합니다. 만들 수 없습니다.");
+		LlmWbsDraftGenerator generator = generatorWith(ChatModels.answering((system, user) -> "죄송합니다. 만들 수 없습니다."));
 
 		assertThatThrownBy(() -> generator.generate(request("로그인 기능을 만든다")))
 			.isInstanceOfSatisfying(CustomException.class,
@@ -89,7 +90,7 @@ class LlmWbsDraftGeneratorTest {
 	@DisplayName("검사에 걸리면(없는 단계 번호) 502(AI_GENERATION_FAILED)")
 	void invalidResultFails() {
 		String unknownPhase = VALID_ANSWER.replace("\"phaseId\":1", "\"phaseId\":99");
-		LlmWbsDraftGenerator generator = generatorWith((system, user) -> unknownPhase);
+		LlmWbsDraftGenerator generator = generatorWith(ChatModels.answering((system, user) -> unknownPhase));
 
 		assertThatThrownBy(() -> generator.generate(request("로그인 기능을 만든다")))
 			.isInstanceOfSatisfying(CustomException.class,
@@ -100,20 +101,20 @@ class LlmWbsDraftGeneratorTest {
 	@DisplayName("목적과 요구사항이 모두 비어 있으면 AI를 부르지 않고 IllegalArgumentException")
 	void blankInputIsRejectedBeforeCallingLlm() {
 		List<String> calls = new ArrayList<>();
-		LlmWbsDraftGenerator generator = generatorWith((system, user) -> {
+		LlmWbsDraftGenerator generator = generatorWith(ChatModels.answering((system, user) -> {
 			calls.add("called");
 			return VALID_ANSWER;
-		});
+		}));
 
 		assertThatThrownBy(() -> generator.generate(request(" ")))
 			.isInstanceOf(IllegalArgumentException.class);
 		assertThat(calls).isEmpty();
 	}
 
-	private LlmWbsDraftGenerator generatorWith(final LlmClient llmClient) {
+	private LlmWbsDraftGenerator generatorWith(final ChatModel chatModel) {
 		return new LlmWbsDraftGenerator(
 			new WbsPromptBuilder(jsonMapper, clock),
-			llmClient,
+			chatModel,
 			new WbsDraftResponseParser(jsonMapper),
 			new WbsDraftResultNormalizer(),
 			new WbsDraftResultValidator());

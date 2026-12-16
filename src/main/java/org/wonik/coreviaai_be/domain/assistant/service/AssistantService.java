@@ -1,13 +1,14 @@
 package org.wonik.coreviaai_be.domain.assistant.service;
 
+import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.wonik.aiserver.llm.AiFeature;
-import org.wonik.aiserver.llm.LlmClient;
+import org.wonik.aiserver.llm.AiPrompt;
 import org.wonik.coreviaai_be.domain.assistant.policy.AssistantRouter;
 import org.wonik.coreviaai_be.domain.assistant.service.result.AssistantResult;
-import org.wonik.coreviaai_be.domain.kb.service.KbQaService;
-import org.wonik.coreviaai_be.domain.kb.service.result.KbQaResult;
+import org.wonik.coreviaai_be.domain.assistant.service.AssistantQaService;
+import org.wonik.coreviaai_be.domain.assistant.service.result.AssistantQaResult;
 import org.wonik.coreviaai_be.domain.note.entity.Note;
 import org.wonik.coreviaai_be.domain.note.service.NoteService;
 import org.wonik.coreviaai_be.domain.note.service.result.NoteView;
@@ -25,7 +26,7 @@ import lombok.RequiredArgsConstructor;
  * AI 도우미 라우팅. 요약 요청이고 현재 노트가 있으면 그 노트만 요약하고, 그 밖의 질문은 지식 허브 승인 문서로 답한다.
  * <p>
  * 열람 권한은 각 경로의 기존 규칙을 그대로 쓴다. 노트는 {@link NoteService#getNote}가 열람 가능한지 먼저 확인하고,
- * 지식 허브는 {@link KbQaService}가 질문자 기준으로 문서를 고른다. 권한이 없으면 AI를 부르지 않는다.
+ * 지식 허브는 {@link AssistantQaService}가 질문자 기준으로 문서를 고른다. 권한이 없으면 AI를 부르지 않는다.
  * 노트 내용은 개인 정보이므로 요약은 사내 모델로만 보낸다(AiFeature.NOTE_SUMMARY 고정).
  * 감사 로그에는 질문·노트 원문을 남기지 않고 길이와 결과만 남긴다(NFR-07).
  */
@@ -44,8 +45,8 @@ public class AssistantService {
 
 	private final AssistantRouter router;
 	private final NoteService noteService;
-	private final LlmClient llmClient;
-	private final KbQaService kbQaService;
+	private final ChatModel chatModel;
+	private final AssistantQaService kbQaService;
 	private final AuditLogger auditLogger;
 	private final TransactionTemplate transactionTemplate;
 
@@ -67,8 +68,8 @@ public class AssistantService {
 			recordAudit(actor, 0, "NO_CONTENT");
 			return AssistantResult.noSummaryContent();
 		}
-		final String answer = llmClient.chat(AiFeature.NOTE_SUMMARY, SUMMARY_SYSTEM_PROMPT,
-			userPrompt(note.getTitle(), truncate(body))).strip();
+		final String answer = AiPrompt.text(chatModel.call(AiPrompt.of(AiFeature.NOTE_SUMMARY, SUMMARY_SYSTEM_PROMPT,
+			userPrompt(note.getTitle(), truncate(body))))).strip();
 		if (answer.isEmpty()) {
 			recordAudit(actor, body.length(), ErrorCode.AI_GENERATION_FAILED.name());
 			throw new CustomException(ErrorCode.AI_GENERATION_FAILED);

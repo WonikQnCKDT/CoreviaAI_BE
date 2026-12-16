@@ -94,7 +94,7 @@ public class RiskScoreQueryService {
 		if (row.getRiskScore() == null) {
 			return null;
 		}
-		// V90 스키마의 점수/근거 동시 존재 조건을 이용한다. 읽기에서 누락값을 추정하지 않는다.
+		// V93 스키마의 점수/근거 동시 존재 조건을 이용한다. 읽기에서 누락값을 추정하지 않는다.
 		final var basis = objectMapper.readValue(row.getScoreBasis(), RiskScoreBasis.class);
 		if (basis == null) {
 			throw new IllegalStateException("Missing score basis for snapshot " + row.getId());

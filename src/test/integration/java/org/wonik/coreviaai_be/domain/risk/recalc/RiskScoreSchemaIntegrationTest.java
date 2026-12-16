@@ -31,7 +31,7 @@ class RiskScoreSchemaIntegrationTest {
                     VALUES (1, 1, DATE '2026-12-09', CURRENT_TIMESTAMP, 'PDF01-2',
                         DATE '2026-12-18', DATE '2026-12-21', 1, 7)
                     """);
-            new ResourceDatabasePopulator(new ClassPathResource("db/migration/V90__add_risk_snapshot_score.sql"))
+            new ResourceDatabasePopulator(new ClassPathResource("db/migration/V93__add_risk_snapshot_score.sql"))
                     .populate(c);
 
             try (ResultSet rs = st.executeQuery("SELECT risk_score, score_basis FROM risk_snapshot WHERE id = 1")) {

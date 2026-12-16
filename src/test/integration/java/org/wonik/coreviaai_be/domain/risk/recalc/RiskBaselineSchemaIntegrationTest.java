@@ -17,7 +17,7 @@ class RiskBaselineSchemaIntegrationTest {
              var st = c.createStatement()) {
             st.execute("CREATE TABLE projects (id BIGINT PRIMARY KEY)");
             st.execute("INSERT INTO projects (id) VALUES (1)");
-            new ResourceDatabasePopulator(new ClassPathResource("db/migration/V91__create_risk_baseline.sql"))
+            new ResourceDatabasePopulator(new ClassPathResource("db/migration/V94__create_risk_baseline.sql"))
                     .populate(c);
             String insert = "INSERT INTO risk_baseline (project_id, version, planned_end, task_count, "
                     + "assignee_count, milestone_count, approved_by, approved_at) VALUES ";
