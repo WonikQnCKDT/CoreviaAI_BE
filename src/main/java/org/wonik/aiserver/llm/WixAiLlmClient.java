@@ -1,18 +1,16 @@
 package org.wonik.aiserver.llm;
 
-import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.net.ConnectException;
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpConnectTimeoutException;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
@@ -20,6 +18,13 @@ import java.util.random.RandomGenerator;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.ai.chat.messages.SystemMessage;
+import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.openai.OpenAiChatModel;
+import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Component;
@@ -27,15 +32,15 @@ import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
 import org.wonik.global.common.time.Sleeper;
 
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
+import com.openai.errors.OpenAIInvalidDataException;
+import com.openai.errors.OpenAIIoException;
+import com.openai.errors.OpenAIServiceException;
 
 /**
- * OpenAI 호환 API(/chat/completions)로 Wix AI(BizRouter) LLM을 호출하는 클라이언트.
- * 시간 제한(연결·응답·전체)과 재시도(일시 오류만, 지수 백오프 + 지터)를 여기서만 처리해서
- * 기능 코드는 HTTP나 재시도를 몰라도 되게 한다.
- * 모델은 같은 주소·키로 고른다. 기본은 초안용 모델(sol)이고, 경량 모델 목록(app.ai.fast-model.features)에 있는 기능은 빠른 모델(Haiku)을 쓴다.
+ * 사내 웍스 AI를 Spring AI {@link OpenAiChatModel}로 호출한다.
+ * 챗봇의 스트리밍·도구 호출과 같은 구현체이고, 여기서는 동기 응답만 받는다.
+ * 시간 제한(연결·응답·전체)과 재시도(일시 오류만, 지수 백오프 + 지터)는 이 클래스가 맡는다.
+ * 모델은 같은 주소·키로 고른다. 기본은 초안용 모델이고, 경량 모델 목록에 있는 기능은 빠른 모델을 쓴다.
  */
 @Component
 @EnableConfigurationProperties({ AiLlmProperties.class, AiGovernanceProperties.class, AiFastModelProperties.class })
@@ -47,52 +52,42 @@ public class WixAiLlmClient implements LlmClient {
 	private static final Set<Integer> RETRYABLE_STATUS = Set.of(429, 502, 503, 504);
 
 	private final AiLlmProperties properties;
-	private final JsonMapper jsonMapper;
 	private final Clock clock;
-	private final HttpClient httpClient;
 	private final Sleeper sleeper;
 	private final RandomGenerator random;
 	private final PromptGovernance governance;
 	private final AiFastModelProperties fastModel;
+	private final ChatModel chatModel;
 
 	@Autowired
 	public WixAiLlmClient(final AiLlmProperties properties, final AiGovernanceProperties governanceProperties,
-		final AiFastModelProperties fastModel, final JsonMapper jsonMapper, final Clock clock) {
-		// 서버에서는 하나의 객체를 여러 요청이 함께 쓰므로, 스레드마다 안전한 무작위 값을 쓴다
-		this(properties, jsonMapper, clock, newHttpClient(properties), Sleeper.SYSTEM,
-			() -> ThreadLocalRandom.current().nextLong(), new PromptGovernance(governanceProperties), fastModel);
+		final AiFastModelProperties fastModel, final Clock clock) {
+		this(properties, clock, Sleeper.SYSTEM, () -> ThreadLocalRandom.current().nextLong(),
+			new PromptGovernance(governanceProperties), fastModel);
 	}
 
 	/** 경량 모델 지정 없이 만든다. 모든 기능이 기본 모델을 쓴다. */
 	public WixAiLlmClient(final AiLlmProperties properties, final AiGovernanceProperties governanceProperties,
-		final JsonMapper jsonMapper, final Clock clock) {
-		this(properties, governanceProperties, AiFastModelProperties.none(), jsonMapper, clock);
+		final Clock clock) {
+		this(properties, governanceProperties, AiFastModelProperties.none(), clock);
 	}
 
 	/** 테스트에서 가짜 쉬기·가짜 무작위를 끼우기 위한 생성자. 정책이 없으면 사내 모델만 쓴다. */
-	WixAiLlmClient(final AiLlmProperties properties, final JsonMapper jsonMapper, final Clock clock,
-		final HttpClient httpClient, final Sleeper sleeper, final RandomGenerator random) {
-		this(properties, jsonMapper, clock, httpClient, sleeper, random,
-			new PromptGovernance(AiGovernanceProperties.internalOnly()));
+	WixAiLlmClient(final AiLlmProperties properties, final Clock clock, final Sleeper sleeper,
+		final RandomGenerator random) {
+		this(properties, clock, sleeper, random, new PromptGovernance(AiGovernanceProperties.internalOnly()),
+			AiFastModelProperties.none());
 	}
 
-	WixAiLlmClient(final AiLlmProperties properties, final JsonMapper jsonMapper, final Clock clock,
-		final HttpClient httpClient, final Sleeper sleeper, final RandomGenerator random,
-		final PromptGovernance governance) {
-		this(properties, jsonMapper, clock, httpClient, sleeper, random, governance, AiFastModelProperties.none());
-	}
-
-	WixAiLlmClient(final AiLlmProperties properties, final JsonMapper jsonMapper, final Clock clock,
-		final HttpClient httpClient, final Sleeper sleeper, final RandomGenerator random,
-		final PromptGovernance governance, final AiFastModelProperties fastModel) {
+	WixAiLlmClient(final AiLlmProperties properties, final Clock clock, final Sleeper sleeper,
+		final RandomGenerator random, final PromptGovernance governance, final AiFastModelProperties fastModel) {
 		this.properties = properties;
-		this.jsonMapper = jsonMapper;
 		this.clock = clock;
-		this.httpClient = httpClient;
 		this.sleeper = sleeper;
 		this.random = random;
 		this.governance = governance;
 		this.fastModel = fastModel;
+		this.chatModel = openAiChatModel(properties);
 	}
 
 	@Override
@@ -124,15 +119,12 @@ public class WixAiLlmClient implements LlmClient {
 		if (systemPrompt == null || userPrompt == null || userPrompt.isBlank()) {
 			throw new IllegalArgumentException("지시문과 처리할 내용은 비어 있을 수 없다");
 		}
-		if (!properties.isConfigured()) {
+		if (chatModel == null) {
 			throw new CustomException(ErrorCode.AI_NOT_READY);
 		}
 
-		// 기본은 초안용 모델(sol), 경량 모델 목록에 있는 기능은 빠른 모델(Haiku)
 		final String model = fastModel.modelFor(feature, properties.model());
 		final PreparedPrompt prepared = governance.prepare(feature, model, systemPrompt, userPrompt);
-		final URI endpoint = endpoint();
-		final String body = requestBody(prepared.model(), prepared.systemPrompt(), prepared.userPrompt(), jsonSchema);
 		final Instant deadline = clock.instant().plus(properties.overallDeadline());
 		Throwable lastFailure = null;
 
@@ -142,143 +134,166 @@ public class WixAiLlmClient implements LlmClient {
 				throw new CustomException(ErrorCode.AI_TIMEOUT, lastFailure);
 			}
 
-			String failureReason;
 			try {
-				final Duration readLimit = remaining.compareTo(properties.readTimeout()) < 0
-					? remaining
-					: properties.readTimeout();
-				final HttpResponse<String> response = httpClient.send(
-					request(endpoint, body, readLimit), HttpResponse.BodyHandlers.ofString());
-				final int status = response.statusCode();
-				if (status >= 200 && status < 300) {
-					return extractContent(response.body(), prepared.model());
+				// 옵션을 비우면 라이브러리 기본값(60초)이 여기서 넣은 제한 시간을 덮어쓴다.
+				Duration attemptTimeout = remaining.compareTo(properties.readTimeout()) < 0
+					? remaining : properties.readTimeout();
+				if (attemptTimeout.toMillis() < 1) {
+					attemptTimeout = Duration.ofMillis(1);
 				}
-				if (!RETRYABLE_STATUS.contains(status)) {
-					// 요청 오류·인증 오류는 다시 보내도 결과가 같다. 응답 본문은 남기지 않는다.
-					log.warn("LLM 호출이 거절되었습니다. status={}, model={}", status, prepared.model());
+				return readContent(chatModel.call(prompt(prepared, jsonSchema, attemptTimeout)), prepared.model());
+			} catch (CustomException exception) {
+				throw exception;
+			} catch (RuntimeException exception) {
+				if (isInterrupted(exception)) {
+					Thread.currentThread().interrupt();
+					throw new CustomException(ErrorCode.AI_NOT_READY, exception);
+				}
+				if (isReadTimeout(exception)) {
+					throw new CustomException(ErrorCode.AI_TIMEOUT, exception);
+				}
+				if (isMalformed(exception)) {
+					throw new CustomException(ErrorCode.AI_GENERATION_FAILED, exception);
+				}
+				final OpenAIServiceException serviceException = findCause(exception, OpenAIServiceException.class);
+				if (serviceException != null && !RETRYABLE_STATUS.contains(serviceException.statusCode())) {
+					log.warn("LLM 호출이 거절되었습니다. status={}, model={}", serviceException.statusCode(), prepared.model());
 					throw new CustomException(ErrorCode.AI_NOT_READY);
 				}
-				failureReason = "status " + status;
-				lastFailure = new IllegalStateException("LLM 일시 오류 " + failureReason);
-			} catch (HttpConnectTimeoutException | ConnectException e) {
-				failureReason = e.getClass().getSimpleName();
-				lastFailure = e;
-			} catch (HttpTimeoutException e) {
-				// 모델이 답을 만드는 도중 시간이 다 된 것. 다시 보내도 또 오래 걸릴 가능성이 커서 재시도하지 않는다.
-				throw new CustomException(ErrorCode.AI_TIMEOUT, e);
-			} catch (IOException e) {
-				failureReason = e.getClass().getSimpleName();
-				lastFailure = e;
-			} catch (InterruptedException e) {
-				Thread.currentThread().interrupt();
-				throw new CustomException(ErrorCode.AI_NOT_READY, e);
+				if (serviceException == null && !isIoFailure(exception)) {
+					throw new CustomException(ErrorCode.AI_NOT_READY, exception);
+				}
+				final String failureReason = serviceException != null
+					? "status " + serviceException.statusCode()
+					: exception.getClass().getSimpleName();
+				lastFailure = exception;
+				if (attempt >= properties.maxRetries()) {
+					throw new CustomException(ErrorCode.AI_NOT_READY, lastFailure);
+				}
+				final Duration delay = backoffDelay(attempt);
+				if (delay.compareTo(Duration.between(clock.instant(), deadline)) >= 0) {
+					throw new CustomException(ErrorCode.AI_TIMEOUT, lastFailure);
+				}
+				log.warn("LLM 호출 실패, 재시도합니다. attempt={}/{}, reason={}",
+					attempt + 1, properties.maxRetries() + 1, failureReason);
+				sleep(delay);
 			}
-
-			if (attempt >= properties.maxRetries()) {
-				throw new CustomException(ErrorCode.AI_NOT_READY, lastFailure);
-			}
-			final Duration delay = backoffDelay(attempt);
-			if (delay.compareTo(Duration.between(clock.instant(), deadline)) >= 0) {
-				throw new CustomException(ErrorCode.AI_TIMEOUT, lastFailure);
-			}
-			log.warn("LLM 호출 실패, 재시도합니다. attempt={}/{}, reason={}",
-				attempt + 1, properties.maxRetries() + 1, failureReason);
-			sleep(delay);
 		}
 	}
 
-	private static HttpClient newHttpClient(final AiLlmProperties properties) {
-		return HttpClient.newBuilder()
-			.connectTimeout(properties.connectTimeout())
-			// 일부 서버가 HTTP/2 업그레이드 요청을 거부하므로 1.1로 고정한다
-			.version(HttpClient.Version.HTTP_1_1)
+	private static ChatModel openAiChatModel(final AiLlmProperties properties) {
+		if (!properties.isConfigured() || !isHttpUrl(properties.baseUrl())) {
+			return null;
+		}
+		final String apiKey = properties.apiKey() == null ? "" : properties.apiKey();
+		final OpenAiChatOptions options = OpenAiChatOptions.builder()
+			.baseUrl(normalizeBaseUrl(properties.baseUrl()))
+			.apiKey(apiKey)
+			.model(properties.model())
+			.timeout(properties.readTimeout())
+			.maxRetries(0)
 			.build();
+		return OpenAiChatModel.builder().options(options).build();
 	}
 
-	private URI endpoint() {
-		final String base = properties.baseUrl().trim();
-		final String normalized = base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
-		final URI uri;
-		try {
-			uri = URI.create(normalized + "/chat/completions");
-		} catch (IllegalArgumentException e) {
-			// 주소 설정이 잘못된 것이므로 준비되지 않은 상태로 본다
-			throw new CustomException(ErrorCode.AI_NOT_READY, e);
-		}
-		// http·https가 아니거나 호스트가 없으면 설정 오류다. 그대로 두면 HttpClient가 IllegalArgumentException을 던져 500이 된다
-		final String scheme = uri.getScheme();
-		if (uri.getHost() == null || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))) {
-			throw new CustomException(ErrorCode.AI_NOT_READY);
-		}
-		return uri;
-	}
-
-	private HttpRequest request(final URI endpoint, final String body, final Duration timeout) {
-		final HttpRequest.Builder builder = HttpRequest.newBuilder(endpoint)
-			.timeout(timeout)
-			.header("Content-Type", "application/json")
-			.POST(HttpRequest.BodyPublishers.ofString(body));
-		if (properties.apiKey() != null && !properties.apiKey().isBlank()) {
-			builder.header("Authorization", "Bearer " + properties.apiKey());
-		}
-		return builder.build();
-	}
-
-	private String requestBody(
-		final String model,
-		final String systemPrompt,
-		final String userPrompt,
-		final Map<String, Object> jsonSchema
-	) {
-		final Map<String, Object> payload = new LinkedHashMap<>();
-		payload.put("model", model);
-		payload.put("stream", false);
-		payload.put("messages", List.of(
-			Map.of("role", "system", "content", systemPrompt),
-			Map.of("role", "user", "content", userPrompt)));
+	private static Prompt prompt(final PreparedPrompt prepared, final Map<String, Object> jsonSchema,
+		final Duration timeout) {
+		final OpenAiChatOptions.Builder options = OpenAiChatOptions.builder()
+			.model(prepared.model())
+			.timeout(timeout);
 		if (jsonSchema != null) {
-			payload.put("format", jsonSchema);
 			final Map<String, Object> schemaBody = new LinkedHashMap<>();
 			schemaBody.put("name", "task_elaboration");
 			schemaBody.put("schema", jsonSchema);
 			final Map<String, Object> responseFormat = new LinkedHashMap<>();
 			responseFormat.put("type", "json_schema");
 			responseFormat.put("json_schema", schemaBody);
-			payload.put("response_format", responseFormat);
+			final Map<String, Object> extraBody = new LinkedHashMap<>();
+			extraBody.put("format", jsonSchema);
+			extraBody.put("response_format", responseFormat);
+			options.extraBody(extraBody);
 		}
-		return jsonMapper.writeValueAsString(payload);
+		return new Prompt(List.of(
+			new SystemMessage(prepared.systemPrompt()),
+			new UserMessage(prepared.userPrompt())), options.build());
 	}
 
-	/** 응답 JSON에서 choices[0].message.content만 꺼낸다. 모양이 다르면 생성 실패(502)로 본다. */
-	private String extractContent(final String responseBody, final String model) {
+	private static String readContent(final ChatResponse response, final String model) {
+		if (response == null || response.getResult() == null || response.getResult().getOutput() == null) {
+			throw new CustomException(ErrorCode.AI_GENERATION_FAILED);
+		}
+		final String text = response.getResult().getOutput().getText();
+		if (text == null || text.isBlank()) {
+			throw new CustomException(ErrorCode.AI_GENERATION_FAILED);
+		}
+		if (response.getMetadata() != null && response.getMetadata().getUsage() != null) {
+			log.info("LLM 사용량: model={}, promptTokens={}, completionTokens={}, totalTokens={}",
+				model,
+				response.getMetadata().getUsage().getPromptTokens(),
+				response.getMetadata().getUsage().getCompletionTokens(),
+				response.getMetadata().getUsage().getTotalTokens());
+		}
+		return text;
+	}
+
+	private static boolean isHttpUrl(final String baseUrl) {
 		try {
-			final JsonNode root = jsonMapper.readTree(responseBody);
-			final JsonNode content = root.path("choices").path(0).path("message").path("content");
-			if (content.isMissingNode() || content.isNull() || !content.isValueNode()) {
-				throw new CustomException(ErrorCode.AI_GENERATION_FAILED);
-			}
-			final String text = content.asString();
-			if (text == null || text.isBlank()) {
-				throw new CustomException(ErrorCode.AI_GENERATION_FAILED);
-			}
-			logUsage(model, root.path("usage"));
-			return text;
-		} catch (JacksonException e) {
-			throw new CustomException(ErrorCode.AI_GENERATION_FAILED, e);
+			final URI uri = URI.create(normalizeBaseUrl(baseUrl));
+			final String scheme = uri.getScheme();
+			return uri.getHost() != null
+				&& ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme));
+		} catch (IllegalArgumentException exception) {
+			return false;
 		}
 	}
 
-	/** 사용한 토큰 수만 남긴다. 질문·답 내용이나 키는 남기지 않는다. 서버가 값을 안 주면 ?로 표시한다. */
-	private void logUsage(final String model, final JsonNode usage) {
-		log.info("LLM 사용량: model={}, promptTokens={}, completionTokens={}, totalTokens={}",
-			model,
-			tokenCount(usage.path("prompt_tokens")),
-			tokenCount(usage.path("completion_tokens")),
-			tokenCount(usage.path("total_tokens")));
+	private static String normalizeBaseUrl(final String baseUrl) {
+		String normalized = baseUrl.trim();
+		while (normalized.endsWith("/")) {
+			normalized = normalized.substring(0, normalized.length() - 1);
+		}
+		return normalized;
 	}
 
-	private static String tokenCount(final JsonNode node) {
-		return node.isNumber() ? node.asString() : "?";
+	private static boolean isInterrupted(final Throwable exception) {
+		for (Throwable current = exception; current != null; current = current.getCause()) {
+			if (current instanceof InterruptedException) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean isReadTimeout(final Throwable exception) {
+		for (Throwable current = exception; current != null; current = current.getCause()) {
+			if (current instanceof HttpTimeoutException) {
+				return true;
+			}
+			if (current instanceof InterruptedIOException) {
+				final String message = current.getMessage();
+				return message == null || !message.toLowerCase(Locale.ROOT).contains("connect");
+			}
+		}
+		return false;
+	}
+
+	private static boolean isMalformed(final Throwable exception) {
+		return findCause(exception, OpenAIInvalidDataException.class) != null;
+	}
+
+	private static boolean isIoFailure(final Throwable exception) {
+		return findCause(exception, OpenAIIoException.class) != null
+			|| findCause(exception, ConnectException.class) != null
+			|| findCause(exception, HttpConnectTimeoutException.class) != null;
+	}
+
+	private static <T extends Throwable> T findCause(final Throwable exception, final Class<T> type) {
+		for (Throwable current = exception; current != null; current = current.getCause()) {
+			if (type.isInstance(current)) {
+				return type.cast(current);
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -295,9 +310,9 @@ public class WixAiLlmClient implements LlmClient {
 	private void sleep(final Duration delay) {
 		try {
 			sleeper.sleep(delay);
-		} catch (InterruptedException e) {
+		} catch (InterruptedException exception) {
 			Thread.currentThread().interrupt();
-			throw new CustomException(ErrorCode.AI_NOT_READY, e);
+			throw new CustomException(ErrorCode.AI_NOT_READY, exception);
 		}
 	}
 }

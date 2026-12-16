@@ -189,7 +189,7 @@ class WorklogSummaryEvalLiveTest {
 		final var properties = new AiLlmProperties(requiredEnvironment("AI_LLM_BASE_URL"),
 			requiredEnvironment("AI_LLM_MODEL"), System.getenv("AI_LLM_API_KEY"), Duration.ofSeconds(5),
 			Duration.ofSeconds(120), Duration.ofSeconds(180), 2, Duration.ofMillis(500), Duration.ofSeconds(4));
-		return new WixAiLlmClient(properties, AiGovernanceProperties.internalOnly(), mapper, clock);
+		return new WixAiLlmClient(properties, AiGovernanceProperties.internalOnly(), clock);
 	}
 
 	private static String requiredEnvironment(final String name) {
