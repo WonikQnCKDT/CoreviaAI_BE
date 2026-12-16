@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -21,6 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.ResultActions;
@@ -414,6 +416,185 @@ class ProjectFileApiIntegrationTest extends ProjectApiTestSupport {
 		// 빈 폴더도 지울 수 있다
 		deleteAs(dev, url, projectId, sibling).andExpect(status().isNoContent());
 		assertThat(folderIdOf(elsewhere)).isNull();
+	}
+
+	@Test
+	@DisplayName("다른 프로젝트 파일을 복사해 오면 201, 새 저장 키로 다시 암호화되고 원본은 그대로이며 감사한다. 재전송은 같은 응답, 다른 본문은 409")
+	void copiesFromOtherProject() throws Exception {
+		final long targetId = fileProject("FILE-21");
+		final long sourceId = fileProject("FILE-22");
+		final Cookie dev = loginAs(developer);
+		final long sourceFile = readResponse(upload(loginAs(creator), sourceId, "원본 설계서.pdf", "application/pdf", CONTENT))
+			.get("id").asLong();
+		final long folderId = createFolder(dev, targetId, "받은 파일", null);
+		final String requestId = newRequestId();
+		final Map<String, Object> body = copyBody(requestId, "PROJECT", sourceId, sourceFile, folderId);
+
+		final JsonNode copied = copiedResponse(copyAs(dev, targetId, body));
+		final long copyId = copied.get("id").asLong();
+		assertThat(copyId).isNotEqualTo(sourceFile);
+		assertThat(copied.get("originalName").asString()).isEqualTo("원본 설계서.pdf");
+		assertThat(copied.get("contentType").asString()).isEqualTo("application/pdf");
+		assertThat(copied.get("sizeBytes").asLong()).isEqualTo(CONTENT.length);
+		assertThat(copied.get("uploaderId").asLong()).isEqualTo(developer.getId());
+		assertThat(copied.get("folderId").asLong()).isEqualTo(folderId);
+		assertThat(copied.get("favorite").asBoolean()).isFalse();
+
+		final String sourceKey = storageKeyOf(sourceFile);
+		final String copyKey = storageKeyOf(copyId);
+		assertThat(copyKey).isNotEqualTo(sourceKey);
+		final byte[] sourceCipher = Files.readAllBytes(Path.of(fileStorageProperties.root()).resolve(sourceKey));
+		final byte[] copyCipher = Files.readAllBytes(Path.of(fileStorageProperties.root()).resolve(copyKey));
+		assertThat(copyCipher).isNotEqualTo(sourceCipher);
+		assertThat(new String(copyCipher, StandardCharsets.ISO_8859_1)).doesNotContain("PLAINTEXT-MARKER");
+		assertThat(downloadBytes(dev, targetId, copyId)).isEqualTo(CONTENT);
+
+		final List<AuditLog> logs = auditLogs(AuditAction.FILE_COPIED);
+		assertThat(logs).hasSize(1);
+		assertThat(logs.get(0).getTargetType()).isEqualTo(AuditTargetType.PROJECT_FILE);
+		assertThat(logs.get(0).getTargetId()).isEqualTo(copyId);
+		assertThat(logs.get(0).getDetails()).contains("PROJECT").contains(String.valueOf(sourceFile))
+			.doesNotContain("원본 설계서");
+
+		// 같은 requestId·같은 본문 재전송은 최초 응답, 새 파일 없음
+		assertThat(copiedResponse(copyAs(dev, targetId, body)).get("id").asLong()).isEqualTo(copyId);
+		assertThat(fileCount(targetId)).isOne();
+		expectError(copyAs(dev, targetId, copyBody(requestId, "PROJECT", sourceId, sourceFile, null)),
+			ErrorCode.REQUEST_ID_CONFLICT);
+
+		// 원본은 그대로이고, 원본을 지워도 복사본은 남는다
+		assertThat(fileCount(sourceId)).isOne();
+		deleteAs(loginAs(creator), PROJECTS + "/{id}/files/{fileId}", sourceId, sourceFile).andExpect(status().isOk());
+		assertThat(downloadBytes(dev, targetId, copyId)).isEqualTo(CONTENT);
+		// 원본이 지워진 뒤에는 재전송도 원본 판정에서 404다
+		expectError(copyAs(dev, targetId, body), ErrorCode.PROJECT_FILE_NOT_FOUND);
+
+		// 같은 프로젝트를 원본으로 보내도 사본이 생긴다
+		copiedResponse(copyAs(dev, targetId, copyBody(newRequestId(), "PROJECT", targetId, copyId, null)));
+		assertThat(fileCount(targetId)).isEqualTo(2);
+	}
+
+	@Test
+	@DisplayName("내 파일을 프로젝트로 복사하면 201이고, 남의 개인 파일은 없는 파일과 같은 404다")
+	void copiesFromOwnPersonalFile() throws Exception {
+		final long targetId = fileProject("FILE-23");
+		final Cookie dev = loginAs(developer);
+		final long personalFile = personalUpload(dev, "내 메모.txt");
+		final long othersPersonal = personalUpload(loginAs(outsider), "남의 메모.txt");
+
+		final JsonNode copied = copiedResponse(copyAs(dev, targetId, copyBody(newRequestId(), "PERSONAL", null, personalFile, null)));
+		assertThat(copied.get("originalName").asString()).isEqualTo("내 메모.txt");
+		assertThat(copied.get("folderId").isNull()).isTrue();
+		assertThat(downloadBytes(dev, targetId, copied.get("id").asLong())).isEqualTo(CONTENT);
+		assertThat(auditLogs(AuditAction.FILE_COPIED).get(0).getDetails()).contains("PERSONAL");
+
+		expectError(copyAs(dev, targetId, copyBody(newRequestId(), "PERSONAL", null, othersPersonal, null)),
+			ErrorCode.PERSONAL_FILE_NOT_FOUND);
+		expectError(copyAs(dev, targetId, copyBody(newRequestId(), "PERSONAL", null, Long.MAX_VALUE, null)),
+			ErrorCode.PERSONAL_FILE_NOT_FOUND);
+		assertThat(fileCount(targetId)).isOne();
+	}
+
+	@Test
+	@DisplayName("복사 판정 순서: 대상 멤버 403 → FILE_UPLOAD 403 → 본문 400 → 대상 폴더 404 → 원본(공개·멤버·기능·파일) → 크기 413. 실패하면 만들지 않는다")
+	void copyRejectsInOrder() throws Exception {
+		final long targetId = fileProject("FILE-24");
+		final long otherId = fileProject("FILE-25");
+		final Cookie dev = loginAs(developer);
+		final long sourceFile = uploadId(dev, otherId, "원본.txt");
+		final long otherFolder = createFolder(dev, otherId, "다른 폴더", null);
+		final Map<String, Object> valid = copyBody(newRequestId(), "PROJECT", otherId, sourceFile, null);
+
+		// 대상: 비멤버는 본문이 틀려도 403이 먼저다
+		expectError(copyAs(loginAs(outsider), targetId, body("requestId", newRequestId())), ErrorCode.PROJECT_FILE_FORBIDDEN);
+		// 본문 형식
+		expectError(copyAs(dev, targetId, body("requestId", newRequestId())), ErrorCode.INVALID_FILE_COPY_REQUEST);
+		expectError(copyAs(dev, targetId, copyBody(null, "PROJECT", otherId, sourceFile, null)),
+			ErrorCode.INVALID_FILE_COPY_REQUEST);
+		expectError(copyAs(dev, targetId, copyBody(newRequestId(), "DRIVE", otherId, sourceFile, null)),
+			ErrorCode.INVALID_FILE_COPY_REQUEST);
+		expectError(copyAs(dev, targetId, copyBody(newRequestId(), "PROJECT", null, sourceFile, null)),
+			ErrorCode.INVALID_FILE_COPY_REQUEST);
+		expectError(copyAs(dev, targetId, copyBody(newRequestId(), "PROJECT", otherId, 0L, null)),
+			ErrorCode.INVALID_FILE_COPY_REQUEST);
+		expectError(copyAs(dev, targetId, copyBody(newRequestId(), "PERSONAL", otherId, sourceFile, null)),
+			ErrorCode.INVALID_FILE_COPY_REQUEST);
+		mockMvc.perform(post(PROJECTS + "/{id}/files/copies", targetId).cookie(dev)
+			.contentType(MediaType.APPLICATION_JSON).content("{\"requestId\":\"not-a-uuid\"}"))
+			.andExpect(status().isBadRequest());
+		// 대상 폴더는 이 프로젝트 것이어야 한다
+		expectError(copyAs(dev, targetId, copyBody(newRequestId(), "PROJECT", otherId, sourceFile, otherFolder)),
+			ErrorCode.FILE_FOLDER_NOT_FOUND);
+		// 원본: 없는 프로젝트·비멤버 프로젝트·기능 꺼짐·다른 프로젝트 파일
+		expectError(copyAs(dev, targetId, copyBody(newRequestId(), "PROJECT", 999_999L, sourceFile, null)),
+			ErrorCode.PROJECT_NOT_FOUND);
+		final Map<String, Object> notMemberBody = validCreateBody("FILE-26");
+		notMemberBody.put("features", List.of("WBS", "FILE"));
+		notMemberBody.put("members", List.of(member(businessOwner.getId(), "BUSINESS_OWNER")));
+		notMemberBody.put("gateApproverActor", null);
+		final long notMemberId = createProject(notMemberBody);
+		final long notMemberFile = uploadId(loginAs(creator), notMemberId, "비공개.txt");
+		expectError(copyAs(dev, targetId, copyBody(newRequestId(), "PROJECT", notMemberId, notMemberFile, null)),
+			ErrorCode.PROJECT_FILE_FORBIDDEN);
+		final Map<String, Object> noFileBody = validCreateBody("FILE-27");
+		noFileBody.put("features", List.of("WBS"));
+		noFileBody.put("gateApproverActor", null);
+		expectError(copyAs(dev, targetId, copyBody(newRequestId(), "PROJECT", createProject(noFileBody), sourceFile, null)),
+			ErrorCode.FEATURE_DISABLED);
+		expectError(copyAs(dev, targetId, copyBody(newRequestId(), "PROJECT", targetId, sourceFile, null)),
+			ErrorCode.PROJECT_FILE_NOT_FOUND);
+		// 크기 한도를 넘는 원본
+		jdbcTemplate.update("update files set size_bytes = ? where id = ?", fileStorageProperties.maxSizeBytes() + 1, sourceFile);
+		expectError(copyAs(dev, targetId, valid), ErrorCode.PROJECT_FILE_TOO_LARGE);
+		jdbcTemplate.update("update files set size_bytes = ? where id = ?", fileStorageProperties.maxSizeBytes(), sourceFile);
+		// FILE_UPLOAD를 낮추면 본문이 맞아도 403
+		readResponse(patchJson(loginAs(creator),
+			body("changes", List.of(body("actor", "DEVELOPER", "action", "FILE_UPLOAD", "scope", "NONE"))),
+			PROJECTS + "/{id}/action-permissions", targetId));
+		expectError(copyAs(dev, targetId, valid), ErrorCode.PROJECT_ACTION_FORBIDDEN);
+
+		assertThat(fileCount(targetId)).isZero();
+		assertThat(auditLogs(AuditAction.FILE_COPIED)).isEmpty();
+		mockMvc.perform(post(PROJECTS + "/{id}/files/copies", targetId).contentType(MediaType.APPLICATION_JSON)
+			.content("{}")).andExpect(status().isUnauthorized());
+	}
+
+	private static Map<String, Object> copyBody(final String requestId, final String space, final Long projectId,
+		final Long fileId, final Long folderId) {
+		return body("requestId", requestId, "source", body("space", space, "projectId", projectId, "fileId", fileId),
+			"folderId", folderId);
+	}
+
+	private ResultActions copyAs(final Cookie cookie, final long projectId, final Map<String, Object> body)
+		throws Exception {
+		return postJson(PROJECTS + "/" + projectId + "/files/copies", cookie, body);
+	}
+
+	private JsonNode copiedResponse(final ResultActions actions) throws Exception {
+		final MvcResult result = actions.andExpect(status().isCreated()).andReturn();
+		return jsonMapper.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8)).get("response");
+	}
+
+	private long personalUpload(final Cookie cookie, final String name) throws Exception {
+		final MvcResult result = mockMvc.perform(multipart("/api/me/files")
+				.file(new MockMultipartFile("file", name, "text/plain", CONTENT)).cookie(cookie))
+			.andExpect(status().isCreated()).andReturn();
+		return jsonMapper.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8))
+			.get("response").get("id").asLong();
+	}
+
+	private byte[] downloadBytes(final Cookie cookie, final long projectId, final long fileId) throws Exception {
+		return mockMvc.perform(get(PROJECTS + "/{id}/files/{fileId}/download", projectId, fileId).cookie(cookie))
+			.andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+	}
+
+	private String storageKeyOf(final long fileId) {
+		return jdbcTemplate.queryForObject("select file_path from files where id = ?", String.class, fileId);
+	}
+
+	private int fileCount(final long projectId) {
+		return jdbcTemplate.queryForObject("select count(*) from files where project_id = ? and deleted_at is null",
+			Integer.class, projectId);
 	}
 
 	private long createFolder(final Cookie cookie, final long projectId, final String name, final Long parentId)

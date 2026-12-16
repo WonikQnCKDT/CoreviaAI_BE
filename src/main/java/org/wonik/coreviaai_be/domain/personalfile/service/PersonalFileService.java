@@ -3,6 +3,7 @@ package org.wonik.coreviaai_be.domain.personalfile.service;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Clock;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 
@@ -10,6 +11,11 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import org.wonik.coreviaai_be.common.file.CopySourceFile;
+import org.wonik.coreviaai_be.common.file.FileCopyCommand;
+import org.wonik.coreviaai_be.common.file.FileCopyRequest;
+import org.wonik.coreviaai_be.common.file.FileSpace;
+import org.wonik.coreviaai_be.common.file.ProjectFileSourceReader;
 import org.wonik.coreviaai_be.domain.personalfile.dto.response.PersonalFileFolderResponse;
 import org.wonik.coreviaai_be.domain.personalfile.dto.response.PersonalFileResponse;
 import org.wonik.coreviaai_be.domain.personalfile.entity.UserFile;
@@ -31,6 +37,8 @@ import org.wonik.global.storage.FileListSpecification;
 import org.wonik.global.storage.FileNameRules;
 import org.wonik.global.storage.FileStorage;
 import org.wonik.global.storage.FileStorageProperties;
+import org.wonik.global.idempotency.IdempotentRequestExecutor;
+import org.wonik.global.idempotency.RequestFingerprint;
 
 import lombok.RequiredArgsConstructor;
 
@@ -54,6 +62,10 @@ public class PersonalFileService {
 	private final FileStorageProperties properties;
 	private final AuditLogger auditLogger;
 	private final Clock clock;
+	private final ProjectFileSourceReader projectFileSource;
+	private final IdempotentRequestExecutor idempotentRequests;
+
+	private static final String PERSONAL_FILE_COPY = "PERSONAL_FILE_COPY";
 
 	@Transactional
 	public PersonalFileResponse upload(final AuditActor actor, final MultipartFile file, final Long folderId) {
@@ -154,6 +166,50 @@ public class PersonalFileService {
 		}
 		file.moveTo(folderId);
 		return PersonalFileResponse.from(file, favoriteRepository.existsByUserIdAndFileId(ownerId, fileId));
+	}
+
+	/**
+	 * 프로젝트 파일을 내 파일로 복사(SCRUM-207). 판정 순서: 본문(400, 원본은 PROJECT만) → 본인 폴더(404) → 원본(다운로드와
+	 * 같은 판정, 시스템 관리자 404) → 크기(413). 재전송에도 매번 먼저 확인한다. 같은 requestId·같은 본문 재전송은 최초 응답, 다른 본문은 409.
+	 */
+	@Transactional
+	public PersonalFileResponse copyIdempotent(final AuditActor actor, final FileCopyRequest request) {
+		final Long ownerId = actor.userId();
+		final FileCopyCommand command = FileCopyCommand.from(request, EnumSet.of(FileSpace.PROJECT));
+		// 잠금은 멱등 실행기가 사용자 행을 잠근 뒤 action 안에서 건다(프로젝트 복사와 같은 잠금 순서).
+		if (command.folderId() != null && !folderRepository.existsByIdAndOwnerUserId(command.folderId(), ownerId)) {
+			throw new CustomException(ErrorCode.PERSONAL_FILE_FOLDER_NOT_FOUND);
+		}
+		final CopySourceFile source = projectFileSource.readProjectFile(ownerId, command.sourceProjectId(),
+			command.sourceFileId());
+		if (source.sizeBytes() > properties.maxSizeBytes()) {
+			throw new CustomException(ErrorCode.PERSONAL_FILE_TOO_LARGE);
+		}
+		final String hash = RequestFingerprint.of(command.space().name(), command.sourceProjectId(),
+			command.sourceFileId(), command.folderId());
+		return idempotentRequests.execute(ownerId, PERSONAL_FILE_COPY, command.requestId(), hash,
+			PersonalFileResponse.class, IdempotentRequestExecutor.NO_REPLAY_GUARD,
+			() -> copy(actor, command, source));
+	}
+
+	private PersonalFileResponse copy(final AuditActor actor, final FileCopyCommand command, final CopySourceFile source) {
+		final Long ownerId = actor.userId();
+		if (command.folderId() != null) {
+			requireOwnFolder(command.folderId(), ownerId);
+		}
+		final String storageKey = fileStorage.copy(source.storageKey());
+		final UserFile saved;
+		try {
+			saved = fileRepository.save(UserFile.of(ownerId, command.folderId(), source.originalName(),
+				source.contentType(), source.sizeBytes(), storageKey));
+		} catch (final RuntimeException e) {
+			fileStorage.delete(storageKey);
+			throw e;
+		}
+		auditLogger.record(actor, AuditAction.FILE_COPIED, AuditTargetType.PERSONAL_FILE, saved.getId(),
+			AuditChanges.create().value("sourceProjectId", command.sourceProjectId())
+				.value("sourceFileId", command.sourceFileId()));
+		return PersonalFileResponse.from(saved, false);
 	}
 
 	/** 폴더 이름 바꾸기(SCRUM-207). 남의·없는 폴더 404, 이름 규칙 위반 400. 감사 로그 없음. */

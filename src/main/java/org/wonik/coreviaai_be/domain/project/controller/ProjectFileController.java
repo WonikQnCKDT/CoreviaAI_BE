@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import org.wonik.coreviaai_be.common.file.FileCopyRequest;
 import org.wonik.coreviaai_be.domain.project.dto.request.CreateFileFolderRequest;
 import org.wonik.coreviaai_be.domain.project.dto.request.MoveProjectFileRequest;
 import org.wonik.coreviaai_be.domain.project.dto.request.RenameFileFolderRequest;
@@ -59,6 +60,17 @@ public class ProjectFileController {
 		@RequestPart("file") final MultipartFile file
 	) {
 		return ApiResponse.success(ProjectFileResponse.from(fileService.uploadIdempotent(actor, requestId, projectId, file)));
+	}
+
+	/** 다른 프로젝트 파일·내 파일을 이 프로젝트로 복사(SCRUM-207). 201, requestId로 멱등. */
+	@PostMapping("/copies")
+	@ResponseStatus(HttpStatus.CREATED)
+	public ApiResponse<ProjectFileResponse> copy(
+		final AuditActor actor,
+		@PathVariable @Positive final Long projectId,
+		@RequestBody final FileCopyRequest request
+	) {
+		return ApiResponse.success(ProjectFileResponse.from(fileService.copyIdempotent(actor, projectId, request), false));
 	}
 
 	/** 검색 q·정렬 sort(latest|oldest)·종류 type·즐겨찾기 favorite(true|false) 조건 목록(SCRUM-207). 조건은 AND다. */

@@ -15,6 +15,8 @@ public interface UserFileFolderRepository extends JpaRepository<UserFileFolder, 
 
 	List<UserFileFolder> findAllByOwnerUserIdOrderByIdAsc(Long ownerUserId);
 
+	boolean existsByIdAndOwnerUserId(Long id, Long ownerUserId);
+
 	/** 본인 폴더 행을 잠그고 찾는다(프로젝트 폴더와 같은 이유). 남의 폴더는 빈 결과다. */
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select f from UserFileFolder f where f.id = :id and f.ownerUserId = :ownerUserId")

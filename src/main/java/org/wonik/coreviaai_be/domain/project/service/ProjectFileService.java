@@ -4,25 +4,28 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.time.Clock;
 
+import java.util.EnumSet;
 import java.util.Set;
 
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import org.wonik.coreviaai_be.common.file.CopySourceFile;
+import org.wonik.coreviaai_be.common.file.FileCopyCommand;
+import org.wonik.coreviaai_be.common.file.FileCopyRequest;
+import org.wonik.coreviaai_be.common.file.FileSpace;
+import org.wonik.coreviaai_be.common.file.PersonalFileSourceReader;
 import org.wonik.coreviaai_be.domain.project.dto.request.CreateFileFolderRequest;
 import org.wonik.coreviaai_be.domain.project.entity.FileFavorite;
 import org.wonik.coreviaai_be.domain.project.entity.FileFolder;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectFile;
-import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectAction;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectActionGate;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
-import org.wonik.coreviaai_be.domain.project.repository.ProjectFeatureAssignmentRepository;
 import org.wonik.coreviaai_be.domain.project.repository.FileFavoriteRepository;
 import org.wonik.coreviaai_be.domain.project.repository.FileFolderRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectFileRepository;
-import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberRepository;
 import org.wonik.global.audit.AuditActor;
 import org.wonik.global.audit.AuditChanges;
 import org.wonik.global.audit.AuditAction;
@@ -67,9 +70,10 @@ public class ProjectFileService {
 
 	private static final String PROJECT_FILE_UPLOAD = "PROJECT_FILE_UPLOAD";
 	private static final String PROJECT_FILE_FOLDER_CREATE = "PROJECT_FILE_FOLDER_CREATE";
+	private static final String PROJECT_FILE_COPY = "PROJECT_FILE_COPY";
 	private final ProjectActionGate projectActionGate;
-	private final ProjectMemberRepository memberRepository;
-	private final ProjectFeatureAssignmentRepository featureRepository;
+	private final ProjectFileAccess fileAccess;
+	private final PersonalFileSourceReader personalFileSource;
 	private final ProjectFileRepository fileRepository;
 	private final FileFolderRepository folderRepository;
 	private final FileFavoriteRepository favoriteRepository;
@@ -271,6 +275,57 @@ public class ProjectFileService {
 		activityRecorder.record(projectId);
 	}
 
+	/**
+	 * 다른 프로젝트 파일·내 파일을 이 프로젝트로 복사(SCRUM-207). 판정 순서: 대상 접근 → FILE_UPLOAD → 본문(400)
+	 * → 대상 폴더(404) → 원본(다운로드와 같은 판정 / 본인 개인 파일) → 크기(413). 이 확인은 재전송에도 매번 먼저 한다.
+	 * 같은 requestId·같은 본문 재전송은 최초 응답을 돌려주고 파일을 다시 만들지 않는다. 다른 본문은 409.
+	 */
+	@Transactional
+	public ProjectFileResult copyIdempotent(final AuditActor actor, final Long projectId, final FileCopyRequest request) {
+		requireFolderManager(actor, projectId);
+		final FileCopyCommand command = FileCopyCommand.from(request, EnumSet.allOf(FileSpace.class));
+		// 여기서는 잠그지 않고 있는지만 본다. 잠금은 멱등 실행기가 사용자 행을 잠근 뒤(action 안)에 걸어
+		// 폴더 만들기(사용자 → 폴더 순서)와 잠금 순서를 맞춘다.
+		if (command.folderId() != null && !folderRepository.existsByIdAndProjectId(command.folderId(), projectId)) {
+			throw new CustomException(ErrorCode.FILE_FOLDER_NOT_FOUND);
+		}
+		final CopySourceFile source = command.space() == FileSpace.PROJECT
+			? fileAccess.readProjectFile(actor.userId(), command.sourceProjectId(), command.sourceFileId())
+			: personalFileSource.readOwnFile(actor.userId(), command.sourceFileId());
+		if (source.sizeBytes() > properties.maxSizeBytes()) {
+			throw new CustomException(ErrorCode.PROJECT_FILE_TOO_LARGE);
+		}
+		final String hash = RequestFingerprint.of(projectId, command.space().name(), command.sourceProjectId(),
+			command.sourceFileId(), command.folderId());
+		return idempotentRequests.execute(actor.userId(), PROJECT_FILE_COPY, command.requestId(), hash,
+			ProjectFileResult.class, IdempotentRequestExecutor.NO_REPLAY_GUARD,
+			() -> copy(actor, projectId, command, source));
+	}
+
+	private ProjectFileResult copy(final AuditActor actor, final Long projectId, final FileCopyCommand command,
+		final CopySourceFile source) {
+		if (command.folderId() != null) {
+			lockFolder(projectId, command.folderId());
+		}
+		final String storageKey = fileStorage.copy(source.storageKey());
+		final ProjectFile saved;
+		try {
+			final ProjectFile file = ProjectFile.of(projectId, actor.userId(), source.originalName(),
+				source.contentType(), source.sizeBytes(), storageKey);
+			file.moveTo(command.folderId());
+			saved = fileRepository.save(file);
+		} catch (final RuntimeException e) {
+			fileStorage.delete(storageKey);
+			throw e;
+		}
+		auditLogger.record(actor, AuditAction.FILE_COPIED, AuditTargetType.PROJECT_FILE, saved.getId(),
+			AuditChanges.create().value("projectId", projectId).value("sourceSpace", command.space().name())
+				.value("sourceProjectId", command.sourceProjectId()).value("sourceFileId", command.sourceFileId())
+				.value("folderId", command.folderId()));
+		activityRecorder.record(projectId);
+		return ProjectFileResult.from(saved);
+	}
+
 	private FileFolder lockFolder(final Long projectId, final Long folderId) {
 		return folderRepository.findForUpdate(folderId, projectId)
 			.orElseThrow(() -> new CustomException(ErrorCode.FILE_FOLDER_NOT_FOUND));
@@ -295,18 +350,11 @@ public class ProjectFileService {
 	}
 
 	private void requireAccess(final Long userId, final Long projectId) {
-		accessPolicy.getVisibleProject(userId, projectId);
-		if (!memberRepository.existsByProjectIdAndUserId(projectId, userId)) {
-			throw new CustomException(ErrorCode.PROJECT_FILE_FORBIDDEN);
-		}
-		if (!featureRepository.existsByProjectIdAndFeature(projectId, ProjectFeature.FILE)) {
-			throw new CustomException(ErrorCode.FEATURE_DISABLED);
-		}
+		fileAccess.requireAccess(userId, projectId);
 	}
 
 	private ProjectFile findFile(final Long projectId, final Long fileId) {
-		return fileRepository.findByIdAndProjectIdAndDeletedAtIsNull(fileId, projectId)
-			.orElseThrow(() -> new CustomException(ErrorCode.PROJECT_FILE_NOT_FOUND));
+		return fileAccess.findFile(projectId, fileId);
 	}
 
 	/** 표시용 파일명. 규칙은 {@link FileNameRules#displayName}. */
