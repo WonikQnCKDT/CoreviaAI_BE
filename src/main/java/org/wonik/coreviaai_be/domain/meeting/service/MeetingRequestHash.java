@@ -1,50 +1,34 @@
 package org.wonik.coreviaai_be.domain.meeting.service;
 
-import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
+import java.util.ArrayList;
+import java.util.List;
 
 import org.wonik.coreviaai_be.domain.meeting.service.command.SaveMeetingCommand;
+import org.wonik.global.idempotency.RequestFingerprint;
 
-/** 길이 접두사와 null 마커로 서로 다른 입력이 같은 바이트열이 되지 않게 한다. */
+/** 회의록 저장 요청 지문. 문자열은 앞뒤 공백을 빼고, 목록은 개수를 앞에 넣어 항목 경계가 섞이지 않게 한다. */
 public final class MeetingRequestHash {
 	private MeetingRequestHash() {
 	}
 
 	public static String of(final SaveMeetingCommand command) {
-		try {
-			final MessageDigest digest = MessageDigest.getInstance("SHA-256");
-			add(digest, command.title().strip());
-			add(digest, command.heldAt().toString());
-			add(digest, command.content());
-			add(digest, Integer.toString(command.attendees().size()));
-			command.attendees().forEach(a -> {
-				add(digest, a.userId() == null ? null : a.userId().toString());
-				add(digest, a.externalName() == null ? null : a.externalName().strip());
-			});
-			add(digest, Integer.toString(command.decisions().size()));
-			command.decisions().forEach(value -> add(digest, value.strip()));
-			add(digest, Integer.toString(command.actionItems().size()));
-			command.actionItems().forEach(item -> {
-				add(digest, item.content().strip());
-				add(digest, item.assigneeUserId() == null ? null : item.assigneeUserId().toString());
-				add(digest, item.dueDate() == null ? null : item.dueDate().toString());
-			});
-			return HexFormat.of().formatHex(digest.digest());
-		} catch (final NoSuchAlgorithmException impossible) {
-			throw new IllegalStateException("Java runtime must support SHA-256", impossible);
-		}
-	}
-
-	private static void add(final MessageDigest digest, final String value) {
-		if (value == null) {
-			digest.update(ByteBuffer.allocate(Integer.BYTES).putInt(-1).array());
-			return;
-		}
-		final byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
-		digest.update(ByteBuffer.allocate(Integer.BYTES).putInt(bytes.length).array());
-		digest.update(bytes);
+		final List<Object> fields = new ArrayList<>();
+		fields.add(command.title().strip());
+		fields.add(command.heldAt().toString());
+		fields.add(command.content());
+		fields.add(command.attendees().size());
+		command.attendees().forEach(a -> {
+			fields.add(a.userId() == null ? null : a.userId().toString());
+			fields.add(a.externalName() == null ? null : a.externalName().strip());
+		});
+		fields.add(command.decisions().size());
+		command.decisions().forEach(value -> fields.add(value.strip()));
+		fields.add(command.actionItems().size());
+		command.actionItems().forEach(item -> {
+			fields.add(item.content().strip());
+			fields.add(item.assigneeUserId() == null ? null : item.assigneeUserId().toString());
+			fields.add(item.dueDate() == null ? null : item.dueDate().toString());
+		});
+		return RequestFingerprint.of(fields.toArray());
 	}
 }

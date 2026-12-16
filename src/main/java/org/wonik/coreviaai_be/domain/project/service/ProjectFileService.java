@@ -10,8 +10,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.wonik.coreviaai_be.domain.project.dto.request.CreateFileFolderRequest;
-import org.wonik.coreviaai_be.domain.project.dto.response.FileFolderResponse;
-import org.wonik.coreviaai_be.domain.project.dto.response.ProjectFileResponse;
 import org.wonik.coreviaai_be.domain.project.entity.FileFolder;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectFile;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
@@ -148,13 +146,13 @@ public class ProjectFileService {
 	}
 
 	@Transactional(readOnly = true)
-	public CursorPage<ProjectFileResponse> findPage(final Long viewerId, final Long projectId, final CursorPageRequest page) {
+	public CursorPage<ProjectFileResult> findPage(final Long viewerId, final Long projectId, final CursorPageRequest page) {
 		requireAccess(viewerId, projectId);
 		return CursorPage.of(
 			fileRepository.findPageByProjectId(projectId, page.cursorId(), page.fetchPageable()),
 			page.size(),
 			ProjectFile::getId
-		).map(ProjectFileResponse::from);
+		).map(ProjectFileResult::from);
 	}
 
 	@Transactional
@@ -198,13 +196,13 @@ public class ProjectFileService {
 	}
 
 	@Transactional(readOnly = true)
-	public java.util.List<FileFolderResponse> findFolders(final Long viewerId, final Long projectId) {
+	public java.util.List<FileFolderResult> findFolders(final Long viewerId, final Long projectId) {
 		requireAccess(viewerId, projectId);
-		return folderRepository.findAllByProjectIdOrderByIdAsc(projectId).stream().map(FileFolderResponse::from).toList();
+		return folderRepository.findAllByProjectIdOrderByIdAsc(projectId).stream().map(FileFolderResult::from).toList();
 	}
 
 	@Transactional
-	public ProjectFileResponse move(final AuditActor actor, final Long projectId, final Long fileId, final Long folderId) {
+	public ProjectFileResult move(final AuditActor actor, final Long projectId, final Long fileId, final Long folderId) {
 		requireAccess(actor.userId(), projectId);
 		projectActionGate.require(actor.userId(), projectId, ProjectAction.FILE_UPLOAD);
 		final ProjectFile file = findFile(projectId, fileId);
@@ -214,7 +212,7 @@ public class ProjectFileService {
 		}
 		file.moveTo(folderId);
 		activityRecorder.record(projectId);
-		return ProjectFileResponse.from(file);
+		return ProjectFileResult.from(file);
 	}
 
 	private static String folderName(final String raw) {
