@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -12,10 +13,12 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import org.wonik.coreviaai_be.domain.project.dto.request.CreateFileFolderRequest;
@@ -129,5 +132,27 @@ public class ProjectFileController {
 	) {
 		fileService.delete(actor, projectId, fileId);
 		return ApiResponse.success(null);
+	}
+
+	/** 즐겨찾기 켜기(SCRUM-207). 사람별·멱등, 204. */
+	@PutMapping("/{fileId}/favorite")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void addFavorite(
+		final AuditActor actor,
+		@PathVariable @Positive final Long projectId,
+		@PathVariable @Positive final Long fileId
+	) {
+		fileService.addFavorite(actor.userId(), projectId, fileId);
+	}
+
+	/** 즐겨찾기 끄기. 없던 즐겨찾기여도 204. */
+	@DeleteMapping("/{fileId}/favorite")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void removeFavorite(
+		final AuditActor actor,
+		@PathVariable @Positive final Long projectId,
+		@PathVariable @Positive final Long fileId
+	) {
+		fileService.removeFavorite(actor.userId(), projectId, fileId);
 	}
 }
