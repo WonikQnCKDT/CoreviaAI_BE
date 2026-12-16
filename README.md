@@ -7,7 +7,7 @@
 
 ## 1. 프로젝트 개요
 
-- 개발 규칙: [공통 코드·다국어·테마 적용과 PR 완료 기준](docs/development/code-i18n-theme-rules.md) · [Confluence 규칙](https://jnu-team-aaptc1y6.atlassian.net/wiki/spaces/CoreviaAI/pages/21397670). Codex·Claude·Cursor 지침과 PR 체크리스트에 같은 기준을 적용한다(SCRUM-171 / NFR-20).
+- 개발 규칙: [공통 코드·다국어·테마 적용과 PR 완료 기준](https://jnu-team-aaptc1y6.atlassian.net/wiki/spaces/CoreviaAI/pages/21397670). Codex·Claude·Cursor 지침과 PR 체크리스트에 같은 기준을 적용한다(SCRUM-171 / NFR-20).
 
 - 목적: CoreviaAI(원익큐앤씨 전사 AI 협업관리 웹앱)의 백엔드 API. 요구사항 기준은 Confluence [요구사항명세 최종안 : 전사관리](https://jnu-team-aaptc1y6.atlassian.net/wiki/spaces/CoreviaAI/pages/8126909)다.
 - 구현된 기능
@@ -457,7 +457,7 @@ org.wonik
 - V17은 `personal_events`를 추가한다. develop의 기존 V15·V16을 보존한다. 이미 이전 번호로 적용한 DB에는 자동 repair를 실행하지 말고 이력을 점검한다.
 - `GET /api/me/calendar?from&to&page&size`는 개인 일정과 현재 담당 업무를 통합 조회한다. 업무 기간은 한국 날짜의 시작부터 종료일 다음 날 00:00까지이며 재배정·기간·상태 변경을 WBS 원본에서 즉시 읽는다.
 - 마일스톤·회의 일정 통합과 프로젝트별 색상은 후속 범위다.
-- API 명세: [06-2. 개인 일정·업무일지](https://jnu-team-aaptc1y6.atlassian.net/wiki/spaces/CoreviaAI/pages/23396356), [PR #32 인수 조건 평가](docs/reviews/SCRUM-120-pr32.md).
+- API 명세: [06-2. 개인 일정·업무일지](https://jnu-team-aaptc1y6.atlassian.net/wiki/spaces/CoreviaAI/pages/23396356).
 
 ### 업무일지 API (FR-PSN-03, SCRUM-121)
 
@@ -467,7 +467,7 @@ org.wonik
 - `PUT /api/me/worklogs/{logDate}/tasks/{taskId}`는 본인 담당 업무의 연결 본문·진척률·당일 소요 시간·완료를 한 트랜잭션으로 반영한다. 완료는 100%를 요구하고 하위업무 변경 시 상위 진척률을 가중 집계한다.
 - `GET /api/me/worklogs/{logDate}/tasks`는 본인 연결 기록, `GET /api/projects/{projectId}/worklogs?from&to`는 PM에게 해당 프로젝트의 연결 기록만 반환한다. 개인 날짜별 본문은 PM에게 노출하지 않는다.
 - V18은 `worklogs`, V19는 `worklog_tasks`, V20은 사용자 표시 언어를 추가한다.
-- [연동 결정](docs/adr/SCRUM-109-121-personal-task-integration.md), [개인 본문 저장 시퀀스](docs/sequence/06-4-worklog-upsert.md), [연결 업무 저장 시퀀스](docs/sequence/06-5-worklog-task-save.md).
+- 연동 결정은 [ADR 폴더](https://jnu-team-aaptc1y6.atlassian.net/wiki/spaces/CoreviaAI/folder/30343178), 개인 본문 저장은 [06-4](docs/sequence/06-4-worklog-upsert.drawio), 연결 업무 저장은 [06-5](docs/sequence/06-5-worklog-task-save.drawio)를 본다.
 
 ### 목록 페이지네이션 (커서)
 
@@ -487,7 +487,7 @@ org.wonik
 
 ## 7. Database와 Migration
 
-- 저장소: PostgreSQL (`users`, `local_credentials`, `login_history`, `departments`, `audit_logs`, `projects`, `project_departments`, `project_actors`, `project_features`, `project_members`, `project_phases`, `project_member_histories`, `wbs_tasks`, `wbs_dependencies`, `milestones`, `milestone_tasks`, `task_histories`, `board_columns`, `ai_drafts`, `risk_analysis_runs`, `risk_detections`, `user_files`, `user_file_folders`, `code_groups`, `codes`, `i18n_labels`, `error_logs`), Redis (세션, AI 초안 토큰). 테이블 정의는 Confluence [BE_ERD](https://jnu-team-aaptc1y6.atlassian.net/wiki/spaces/CoreviaAI/folder/12878096) 도메인 페이지 참고. ERD 원본은 `docs/erd/`(draw.io: `01-user-auth`, `02-admin`, `04-wbs`, `05-task-board`, `06-4-personal-files`), 시퀀스 원본은 `docs/sequence/`.
+- 저장소: PostgreSQL (`users`, `local_credentials`, `login_history`, `departments`, `audit_logs`, `projects`, `project_departments`, `project_actors`, `project_features`, `project_members`, `project_phases`, `project_member_histories`, `wbs_tasks`, `wbs_dependencies`, `milestones`, `milestone_tasks`, `task_histories`, `board_columns`, `ai_drafts`, `risk_analysis_runs`, `risk_detections`, `user_files`, `user_file_folders`, `code_groups`, `codes`, `i18n_labels`, `error_logs`), Redis (세션, AI 초안 토큰). 테이블 정의는 Confluence [BE_ERD](https://jnu-team-aaptc1y6.atlassian.net/wiki/spaces/CoreviaAI/folder/12878096) 도메인 페이지 참고. ERD 원본은 `docs/erd/`의 drawio·png, 시퀀스 원본은 `docs/sequence/`의 drawio·png다. 설명 문서는 Confluence에 있다.
 - 시각은 모두 UTC instant(`timestamptz`)로 저장한다. KST 표시는 응답·화면 경계에서 변환한다.
 - 동시성: 로그인 시 `users` → `local_credentials` 순서로 `SELECT … FOR UPDATE`해 같은 계정의 동시 로그인과 실패 횟수 갱신을 순서대로 처리한다. 비밀번호 변경·초기화는 `local_credentials`만 잠근다. 두 테이블 모두 `version`으로 낙관적 잠금도 건다.
 - 동시성(관리자 기능): `users`·`departments`는 `version` 낙관적 잠금으로 동시 수정을 막고 충돌 시 409 `CONCURRENT_MODIFICATION`. 마지막 관리자 보호는 활성 관리자 행을 `FOR UPDATE`로 잠근 뒤 확인한다. 아이디·부서 이름 중복은 사전 검사 + DB 유니크 제약으로 막는다(최상위 부서 이름은 NULL 특성상 사전 검사만).
@@ -610,16 +610,16 @@ org.wonik
 
 ## 14. 개인 TODO (SCRUM-111)
 
-- 기준: FR-PSN-01·권한 매트릭스 3.3. 최초 구현은 원격 `develop`의 `6d39260`, 이후 `14b1322` 병합 검증은 [기록](docs/reviews/SCRUM-111-develop-merge-review.md)을 따른다.
+- 기준: FR-PSN-01·권한 매트릭스 3.3. 최초 구현은 원격 `develop`의 `6d39260`, 이후 `14b1322` 병합 검증 기록은 Confluence에 있다.
 - 개인 TODO 등록·상세·제목/마감/완료 변경·소프트 삭제와 배정 WBS 실시간 통합 조회를 구현했다. 사용자 결정에 따라 승인 요청 원천은 후속 연결, 삭제는 소프트 삭제, 마감 임박 기본값은3일이다. 이 BE 변경이 승인 원천 기능·FE 화면까지 구현한 것은 아니다.
-- API 계약(PR 전): [06. 개인 업무](docs/api/06-personal-todos-draft.md) · [Confluence API](https://jnu-team-aaptc1y6.atlassian.net/wiki/spaces/CoreviaAI/pages/21561547). ERD 보완: [개인 TODO](docs/erd/06-personal-todos-draft.md), 시퀀스: [생성·조회·소프트 삭제](docs/sequence/06-personal-todos-draft.md), [최신 보안·검수·검증 한계](docs/reviews/SCRUM-111-soft-delete-review.md). 이전 초안 검수 기록은 당시 결과를 보존한다.
+- API 계약: [Confluence 06. 개인 업무](https://jnu-team-aaptc1y6.atlassian.net/wiki/spaces/CoreviaAI/pages/21561547). ERD 원본은 `docs/erd/06-personal-todos-scrum.drawio`, 생성 시퀀스 원본은 `docs/sequence/06-1-personal-todo-create.drawio`다. 검수 기록은 Confluence에 있다.
 - 경로: `GET/POST /api/me/todos`, `GET/PATCH/DELETE /api/me/todos/{todoId}`. 소유자는 로그인 주체에서만 정한다. 기본 목록은 미삭제·미완료 개인 TODO·현재 담당 업무, 완료 개인은 `done=true`. `dueSoonDays` 기본3·명시1~365, `size` 기본20·최대100, 불투명 cursor를 사용한다.
 - 날짜: `Asia/Seoul`의 오늘을 기준으로 오늘→임박→지연→이후→마감없음 정렬, 지연은 `overdue`로 표시한다. 커서를 이어가는 동안 정렬 날짜를 고정하고 권한·행 상태는 매번 새로 확인한다.
 - 등록은 클라이언트 UUID `requestId`가 필수다. 본인 범위 같은 키·같은 입력의 재전송은 처음 응답, 다른 입력은409. 현재 할 일 내용을 바꿔도 최초 요청 해시를 보존한다.
 - DELETE는 본인 항목에 `deleted_at`을 기록하고 최소 정보의 `PERSONAL_TODO_DELETED` 감사 로그를 같은 트랜잭션에 남긴다. 최초·재요청 모두204, 감사는 최초1건이다. 타인·없는 항목과 삭제 후 GET/PATCH는404다. 삭제행의 생성 키는 보존하며 같은 생성 요청 재전송은409 `TODO_DELETED`로 부활·복제를 막는다.
 - 삭제행·멱등키의 보존 기간·물리 purge·복구는 운영 결정 미정이며 자동 작업을 도입하지 않았다. 승인 원천은 사용자 승인 후속 범위다. FE는 배정 후1분 이내 표시를 위해1분 이내 재조회해야 한다.
 - Migration V13은 `personal_todos`만 추가한다. **운영 V8~V12 예약 작업을 통합·승인하고 순서대로 적용한 뒤 V13을 migrate해야 한다. V13 단독 선적용 금지.** 기본 Flyway outOfOrder=false에서 뒤늦은 V8~V12는 적용에 실패하므로 번호 변경·outOfOrder 임의 활성화로 우회하지 않는다.
-- V14는 V13을 수정하지 않고 nullable `deleted_at`·조회 인덱스를 추가한다. V8~V12 → V13 → V14 → 새 API 순서로 배포한다. 구 API는 삭제행을 필터하지 않으므로 삭제 활성화 후 구/신 API 혼용·구 리더로 rollback하지 않는다. [소프트 삭제 보안·검수 기록](docs/reviews/SCRUM-111-soft-delete-review.md) 참고.
+- V14는 V13을 수정하지 않고 nullable `deleted_at`·조회 인덱스를 추가한다. V8~V12 → V13 → V14 → 새 API 순서로 배포한다. 구 API는 삭제행을 필터하지 않으므로 삭제 활성화 후 구/신 API 혼용·구 리더로 rollback하지 않는다. 소프트 삭제 보안·검수 기록은 Confluence에 있다.
 - 기존 표준 테스트 명령은 그대로다. 현재 오프라인 환경에는 JaCoCo agent0.8.15가 없어 표준 test/check·커버리지 증거를 확보하지 못했다. 별도 작업 공간 init으로 instrumentation만 끈 대체 테스트·빌드 증거와 기존 formatter/lint/lock/security-scan 미구축 한계는 검수 문서에 기록한다.
 
 ## 15. 회의록 (SCRUM-122)
