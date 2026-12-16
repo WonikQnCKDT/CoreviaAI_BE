@@ -36,6 +36,9 @@ import jakarta.persistence.LockModeType;
 import jakarta.persistence.LockTimeoutException;
 import jakarta.persistence.PessimisticLockException;
 import lombok.RequiredArgsConstructor;
+import org.wonik.global.idempotency.IdempotentRequestExecutor;
+import org.wonik.global.idempotency.RequestFingerprint;
+import java.util.UUID;
 
 /**
  * 프로젝트 게시판(FR-DOC-04). 조회는 공개 범위와 BOARD 기능, 쓰기는 BOARD_POST 행위 권한을 따른다.
@@ -56,6 +59,9 @@ public class BoardPostService {
 	private final ProjectActivityRecorder activityRecorder;
 	private final EntityManager entityManager;
 	private final Clock clock;
+	private final IdempotentRequestExecutor idempotentRequests;
+
+	private static final String BOARD_POST_CREATE = "BOARD_POST_CREATE";
 
 	public CursorPage<BoardPostResult> findPage(
 		final Long viewerId,
@@ -83,6 +89,15 @@ public class BoardPostService {
 		requireReadable(viewerId, projectId);
 		final BoardPost post = getActive(projectId, postId);
 		return BoardPostResult.of(post, fileIdsOf(post.getId()));
+	}
+
+	/** 같은 requestId 재전송에는 최초 등록 결과를 돌려주고 게시글을 다시 만들지 않는다. 같은 requestId에 다른 입력이면 409. */
+	@Transactional
+	public BoardPostResult createIdempotent(final Long authorUserId, final UUID requestId, final Long projectId,
+		final SaveBoardPostCommand command) {
+		final String hash = RequestFingerprint.of(projectId, command);
+		return idempotentRequests.execute(authorUserId, BOARD_POST_CREATE, requestId, hash, BoardPostResult.class,
+			() -> create(authorUserId, projectId, command));
 	}
 
 	@Transactional

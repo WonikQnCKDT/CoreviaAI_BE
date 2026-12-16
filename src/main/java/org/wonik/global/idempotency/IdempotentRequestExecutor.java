@@ -15,6 +15,8 @@ import org.wonik.global.user.entity.User;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.LockTimeoutException;
+import jakarta.persistence.PessimisticLockException;
 import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.ObjectMapper;
 
@@ -42,9 +44,7 @@ public class IdempotentRequestExecutor {
 	@Transactional(propagation = Propagation.MANDATORY)
 	public <T> T execute(final Long userId, final String requestScope, final UUID requestId,
 		final String requestHash, final Class<T> resultType, final Supplier<T> action) {
-		if (entityManager.find(User.class, userId, LockModeType.PESSIMISTIC_WRITE) == null) {
-			throw new CustomException(ErrorCode.USER_NOT_FOUND);
-		}
+		lockUser(userId);
 		final Instant now = clock.instant();
 		final String requestIdText = requestId.toString();
 		final IdempotencyRecord existing = repository
@@ -65,5 +65,16 @@ public class IdempotentRequestExecutor {
 		repository.saveAndFlush(IdempotencyRecord.create(userId, requestScope, requestIdText, requestHash,
 			objectMapper.writeValueAsString(result), now, now.plus(RETENTION)));
 		return result;
+	}
+
+	/** 같은 사용자의 생성 요청을 직렬화한다. 잠금 대기 실패는 내부 원인을 숨기고 동시 변경 오류로 바꾼다. */
+	private void lockUser(final Long userId) {
+		try {
+			if (entityManager.find(User.class, userId, LockModeType.PESSIMISTIC_WRITE) == null) {
+				throw new CustomException(ErrorCode.USER_NOT_FOUND);
+			}
+		} catch (final LockTimeoutException | PessimisticLockException ex) {
+			throw new CustomException(ErrorCode.CONCURRENT_MODIFICATION, ex);
+		}
 	}
 }

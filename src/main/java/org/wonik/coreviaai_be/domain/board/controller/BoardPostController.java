@@ -63,7 +63,7 @@ public class BoardPostController {
 		@Valid @RequestBody final SaveBoardPostRequest request
 	) {
 		return ApiResponse.success(BoardPostResponse.from(
-			boardPostService.create(viewer.userId(), projectId, request.toCommand())));
+			boardPostService.createIdempotent(viewer.userId(), request.requestId(), projectId, request.toCommand())));
 	}
 
 	@PatchMapping("/{postId}")

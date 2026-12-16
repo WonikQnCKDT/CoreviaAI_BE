@@ -33,6 +33,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
+import java.util.UUID;
 
 /**
  * 프로젝트 파일(FR-DOC-09). 올리기·목록·받기는 프로젝트 멤버, 삭제는 올린 사람 또는 PM.
@@ -48,9 +49,10 @@ public class ProjectFileController {
 	public ApiResponse<ProjectFileResponse> upload(
 		final AuditActor actor,
 		@PathVariable @Positive final Long projectId,
+		@RequestParam("requestId") final UUID requestId,
 		@RequestPart("file") final MultipartFile file
 	) {
-		return ApiResponse.success(fileService.upload(actor, projectId, file));
+		return ApiResponse.success(ProjectFileResponse.from(fileService.uploadIdempotent(actor, requestId, projectId, file)));
 	}
 
 	@GetMapping
@@ -94,7 +96,7 @@ public class ProjectFileController {
 		@PathVariable @Positive final Long projectId,
 		@Valid @RequestBody final CreateFileFolderRequest request
 	) {
-		return ApiResponse.success(fileService.createFolder(actor, projectId, request));
+		return ApiResponse.success(FileFolderResponse.from(fileService.createFolderIdempotent(actor, request.requestId(), projectId, request)));
 	}
 
 	@PatchMapping("/{fileId}/folder")

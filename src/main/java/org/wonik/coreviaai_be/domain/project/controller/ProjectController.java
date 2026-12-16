@@ -155,7 +155,7 @@ public class ProjectController {
 		final AuditActor actor,
 		@Valid @RequestBody final CreateProjectRequest request
 	) {
-		final Long projectId = projectCreationService.create(actor, request.toCommand());
+		final Long projectId = projectCreationService.createIdempotent(actor, request.requestId(), request.toCommand());
 		return ApiResponse.success(ProjectDetailResponse.from(projectQueryService.getDetail(actor.userId(), projectId), operationalRiskSettings.inactiveProjectDays()));
 	}
 

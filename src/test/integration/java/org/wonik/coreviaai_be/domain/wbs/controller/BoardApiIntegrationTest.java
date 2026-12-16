@@ -575,8 +575,8 @@ class BoardApiIntegrationTest extends ProjectApiTestSupport {
 	@DisplayName("마일스톤: 연결 작업을 보드에서 완료로 옮기면 지연 경고가 해제되고, 다시 검토로 옮기면 경고가 돌아온다")
 	void milestoneDelayFollowsBoard() throws Exception {
 		final long taskId = createTask("오픈 준비", null, null, "2026-12-10");
-		final long milestoneId = readResponse(postJson(url(MILESTONES), pm, body("name", "오픈", "targetDate",
-			"2026-12-10", "taskIds", List.of(taskId)))).get("id").asLong();
+		final long milestoneId = readResponse(postJson(url(MILESTONES), pm, body("requestId", java.util.UUID.randomUUID().toString(), "name", "오픈",
+			"targetDate", "2026-12-10", "taskIds", List.of(taskId)))).get("id").asLong();
 		clock.setInstant(LocalDateTime.of(2026, 12, 10, 9, 0).atZone(BusinessCalendar.ZONE).toInstant());
 		pm = loginAs(creator);
 		assertThat(milestone(milestoneId).get("delayed").asBoolean()).isTrue();
