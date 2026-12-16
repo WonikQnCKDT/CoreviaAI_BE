@@ -163,6 +163,7 @@ public enum ErrorCode {
 	PROJECT_PHASE_REQUIRED_BY_FEATURE(409, "산출물·게이트 기능에는 프로젝트 단계가 하나 이상 필요합니다"),
 	MEETING_ITEMS_PROTECTED(409, "연결된 회의록 항목은 이 기능에서 수정하거나 삭제할 수 없습니다"),
 	MEETING_REQUEST_CONFLICT(409, "같은 요청 ID로 다른 회의록을 등록할 수 없습니다"),
+	REQUEST_ID_CONFLICT(409, "같은 요청 ID로 다른 요청을 보낼 수 없습니다"),
 	ACTION_ITEM_NOT_CONVERTIBLE(409, "이미 업무로 전환했거나 업무로 전환할 수 없는 액션아이템입니다"),
 	INVALID_ISSUE(400, "이슈 유형, 심각도, 제목을 확인해 주세요"),
 	ISSUE_DEFECT_DETAIL_REQUIRED(400, "결함은 재현 절차와 환경을 입력해야 합니다"),

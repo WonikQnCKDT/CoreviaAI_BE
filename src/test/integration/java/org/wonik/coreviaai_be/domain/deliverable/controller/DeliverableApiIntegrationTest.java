@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -91,7 +92,7 @@ class DeliverableApiIntegrationTest extends ProjectApiTestSupport {
 		assertThat(approvalOf(owner)).isNull();
 
 		created(postJson(url(projectId) + "/" + deliverableId + "/versions", pm,
-			body("comment", "두번째 버전", "requestApproval", false)));
+			body("requestId", UUID.randomUUID(), "comment", "두번째 버전", "requestApproval", false)));
 		final JsonNode detail = readResponse(getAs(pm, url(projectId) + "/{deliverableId}", deliverableId));
 		assertThat(detail.get("versions").size()).isEqualTo(2);
 		assertThat(detail.get("versions").get(0).get("versionNo").asInt()).isEqualTo(1);
@@ -152,7 +153,7 @@ class DeliverableApiIntegrationTest extends ProjectApiTestSupport {
 		expectError(postJson(url(projectId) + "/" + deliverableId + "/approval-requests", pm, Map.of()),
 			ErrorCode.DELIVERABLE_APPROVAL_PENDING);
 		expectError(postJson(url(projectId) + "/" + deliverableId + "/versions", pm,
-			body("comment", "대기 중", "requestApproval", true)), ErrorCode.DELIVERABLE_APPROVAL_PENDING);
+			body("requestId", UUID.randomUUID(), "comment", "대기 중", "requestApproval", true)), ErrorCode.DELIVERABLE_APPROVAL_PENDING);
 		assertThat(approvalOf(owner)).isNotNull();
 
 		expectError(postJson(cancelUrl(projectId, requestId), developerCookie, Map.of()),

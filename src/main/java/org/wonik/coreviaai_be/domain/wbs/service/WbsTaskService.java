@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,6 +16,7 @@ import org.wonik.coreviaai_be.domain.notification.service.command.PublishNotific
 import org.wonik.coreviaai_be.domain.project.repository.ProjectPhaseRepository;
 import org.wonik.coreviaai_be.domain.project.service.ProjectActivityRecorder;
 import org.wonik.coreviaai_be.domain.risk.recalc.RiskRecalcQueue;
+import org.wonik.coreviaai_be.domain.wbs.entity.TaskAttributes;
 import org.wonik.coreviaai_be.domain.wbs.entity.TaskDetails;
 import org.wonik.coreviaai_be.domain.wbs.entity.TaskSnapshot;
 import org.wonik.coreviaai_be.domain.wbs.entity.WbsTask;
@@ -27,6 +30,7 @@ import org.wonik.coreviaai_be.domain.wbs.repository.MilestoneTaskRepository;
 import org.wonik.coreviaai_be.domain.wbs.repository.WbsDependencyRepository;
 import org.wonik.coreviaai_be.domain.wbs.repository.WbsTaskRepository;
 import org.wonik.coreviaai_be.domain.worklog.repository.WorklogTaskRepository;
+import org.wonik.coreviaai_be.domain.wbs.dto.response.WbsTaskChangeResponse;
 import org.wonik.coreviaai_be.domain.wbs.service.command.CreateWbsTaskCommand;
 import org.wonik.coreviaai_be.domain.wbs.service.command.MoveWbsTaskCommand;
 import org.wonik.coreviaai_be.domain.wbs.service.command.UpdateWbsTaskCommand;
@@ -39,6 +43,8 @@ import org.wonik.global.audit.AuditLogger;
 import org.wonik.global.audit.AuditTargetType;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
+import org.wonik.global.idempotency.IdempotentRequestExecutor;
+import org.wonik.global.idempotency.RequestFingerprint;
 
 import lombok.RequiredArgsConstructor;
 
@@ -79,6 +85,10 @@ public class WbsTaskService {
 	private final AuditLogger auditLogger;
 	private final NotificationService notificationService;
 	private final ProjectActivityRecorder activityRecorder;
+	private final IdempotentRequestExecutor idempotentRequests;
+
+	private static final String WBS_TASK_CREATE = "WBS_TASK_CREATE";
+	private static final String PROJECT_CALENDAR_TASK_CREATE = "PROJECT_CALENDAR_TASK_CREATE";
 
 	@Transactional(readOnly = true)
 	public List<WbsTreeNode> findTree(final Long userId, final Long projectId) {
@@ -92,11 +102,41 @@ public class WbsTaskService {
 		return create(actor, projectId, command, false);
 	}
 
-	/** 프로젝트 캘린더에 등록하는 업무. WBS 비활성 프로젝트에서는 단계 없이 생성한다. */
+	/**
+	 * 같은 requestId 재전송에는 최초 등록 응답을 돌려주고 업무를 다시 만들지 않는다. 같은 requestId에 다른 입력이면 409.
+	 */
 	@Transactional
-	public WbsTaskChange createFromCalendar(final AuditActor actor, final Long projectId,
+	public WbsTaskChangeResponse createIdempotent(final AuditActor actor, final Long projectId, final UUID requestId,
 		final CreateWbsTaskCommand command) {
-		return create(actor, projectId, command, true);
+		return createIdempotent(actor, projectId, requestId, command, false);
+	}
+
+	/** 프로젝트 캘린더에 등록하는 업무(재전송 안전). WBS 비활성 프로젝트에서는 단계 없이 생성한다. */
+	@Transactional
+	public WbsTaskChangeResponse createFromCalendarIdempotent(final AuditActor actor, final Long projectId,
+		final UUID requestId, final CreateWbsTaskCommand command) {
+		return createIdempotent(actor, projectId, requestId, command, true);
+	}
+
+	private WbsTaskChangeResponse createIdempotent(final AuditActor actor, final Long projectId, final UUID requestId,
+		final CreateWbsTaskCommand command, final boolean fromCalendar) {
+		final String hash = requestHash(projectId, command, fromCalendar);
+		return idempotentRequests.execute(actor.userId(), fromCalendar ? PROJECT_CALENDAR_TASK_CREATE : WBS_TASK_CREATE,
+			requestId, hash, WbsTaskChangeResponse.class,
+			() -> WbsTaskChangeResponse.from(create(actor, projectId, command, fromCalendar)));
+	}
+
+	private static String requestHash(final Long projectId, final CreateWbsTaskCommand command,
+		final boolean fromCalendar) {
+		final TaskDetails details = command.details();
+		final TaskAttributes attributes = command.attributes();
+		final String assignees = details.assigneeUserIds().stream().sorted().map(String::valueOf)
+			.collect(Collectors.joining(","));
+		final String effort = details.estimatedEffort() == null ? null
+			: details.estimatedEffort().stripTrailingZeros().toPlainString();
+		return RequestFingerprint.of(projectId, fromCalendar, command.phaseId(), command.parentTaskId(),
+			details.name(), details.description(), assignees, details.startDate(), details.endDate(), effort,
+			attributes.taskType(), attributes.priority(), attributes.completionCriteria());
 	}
 
 	private WbsTaskChange create(final AuditActor actor, final Long projectId, final CreateWbsTaskCommand command,

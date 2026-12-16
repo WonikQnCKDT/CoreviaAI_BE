@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -62,7 +63,7 @@ class ProjectDeletionApiIntegrationTest extends ProjectApiTestSupport {
 
 	@Test
 	void project_with_open_task_cannot_be_deleted_until_the_task_is_done() throws Exception {
-		readResponse(postJson(PROJECTS + "/" + projectId + "/wbs/tasks", pmCookie, body(
+		readResponse(postJson(PROJECTS + "/" + projectId + "/wbs/tasks", pmCookie, body("requestId", UUID.randomUUID().toString(),
 			"name", "열린 업무",
 			"startDate", "2026-12-01",
 			"endDate", "2026-12-10")));

@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,6 +36,8 @@ import org.wonik.global.common.pagination.CursorPageRequest;
 import org.wonik.global.user.entity.User;
 import org.wonik.global.user.entity.UserStatus;
 import org.wonik.global.user.repository.UserRepository;
+import org.wonik.global.idempotency.IdempotentRequestExecutor;
+import org.wonik.global.idempotency.RequestFingerprint;
 
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
@@ -58,18 +61,34 @@ public class TaskCommentService {
 	private final NotificationService notificationService;
 	private final Clock clock;
 	private final EntityManager entityManager;
+	private final IdempotentRequestExecutor idempotentRequests;
 
+	private static final String TASK_COMMENT_CREATE = "TASK_COMMENT_CREATE";
+
+	/**
+	 * 같은 requestId 재전송에는 최초 등록 결과를 돌려주고 코멘트·멘션 알림을 다시 만들지 않는다.
+	 * 같은 requestId에 다른 업무·내용이면 409.
+	 */
 	@Transactional
 	public TaskCommentResponse create(
 		final Long userId,
 		final Long projectId,
 		final Long taskId,
+		final UUID requestId,
 		final String content,
 		final List<Long> mentionUserIds
 	) {
-		final WbsTask task = writableTask(userId, projectId, taskId);
 		final String normalized = TaskCommentContent.normalize(content);
-		final List<Long> mentions = requireMentionable(projectId, TaskCommentContent.mentionIds(mentionUserIds));
+		final List<Long> mentionRequest = TaskCommentContent.mentionIds(mentionUserIds);
+		final String hash = RequestFingerprint.of(projectId, taskId, normalized, mentionRequest);
+		return idempotentRequests.execute(userId, TASK_COMMENT_CREATE, requestId, hash, TaskCommentResponse.class,
+			() -> createOnce(userId, projectId, taskId, normalized, mentionRequest));
+	}
+
+	private TaskCommentResponse createOnce(final Long userId, final Long projectId, final Long taskId,
+		final String normalized, final List<Long> mentionRequest) {
+		final WbsTask task = writableTask(userId, projectId, taskId);
+		final List<Long> mentions = requireMentionable(projectId, mentionRequest);
 		final TaskComment comment = commentRepository.save(TaskComment.create(taskId, userId, normalized));
 		entityManager.flush();
 		replaceMentions(comment.getId(), List.of(), mentions);

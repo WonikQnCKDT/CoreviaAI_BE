@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.wonik.coreviaai_be.domain.wbs.dto.request.CreateTaskCommentRequest;
 import org.wonik.coreviaai_be.domain.wbs.dto.request.SaveTaskCommentRequest;
 import org.wonik.coreviaai_be.domain.wbs.dto.response.TaskCommentResponse;
 import org.wonik.coreviaai_be.domain.wbs.service.TaskCommentService;
@@ -40,10 +41,10 @@ public class TaskCommentController {
 		@AuthenticationPrincipal final LoginUser loginUser,
 		@PathVariable @Positive final Long projectId,
 		@PathVariable @Positive final Long taskId,
-		@Valid @RequestBody final SaveTaskCommentRequest request
+		@Valid @RequestBody final CreateTaskCommentRequest request
 	) {
 		return ApiResponse.success(commentService.create(
-			loginUser.userId(), projectId, taskId, request.content(), request.mentionUserIds()));
+			loginUser.userId(), projectId, taskId, request.requestId(), request.content(), request.mentionUserIds()));
 	}
 
 	@GetMapping

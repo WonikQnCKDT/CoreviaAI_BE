@@ -79,8 +79,9 @@ public class DeliverableController {
 		@PathVariable @Positive final Long deliverableId,
 		@Valid @RequestBody final AddDeliverableVersionRequest request
 	) {
-		return ApiResponse.success(DeliverableDetailResponse.from(deliverableService.addVersion(
-			actor, projectId, deliverableId, request.comment(), request.fileId(), request.approvalRequested())));
+		return ApiResponse.success(deliverableService.addVersion(
+			actor, projectId, request.requestId(), deliverableId, request.comment(), request.fileId(),
+			request.approvalRequested()));
 	}
 
 	@PostMapping("/{deliverableId}/approval-requests")
