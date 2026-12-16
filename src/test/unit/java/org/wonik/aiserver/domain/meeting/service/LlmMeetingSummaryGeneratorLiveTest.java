@@ -124,7 +124,7 @@ class LlmMeetingSummaryGeneratorLiveTest {
 
 		AiLlmProperties properties = new AiLlmProperties(baseUrl, model, apiKey, Duration.ofSeconds(5),
 			Duration.ofSeconds(120), Duration.ofSeconds(180), 2, Duration.ofMillis(500), Duration.ofSeconds(4));
-		return new WixAiLlmClient(properties, AiGovernanceProperties.internalOnly(), jsonMapper, clock);
+		return new WixAiLlmClient(properties, AiGovernanceProperties.internalOnly(), clock);
 	}
 
 	private static AiMeetingSummaryRequest sampleRequest() {

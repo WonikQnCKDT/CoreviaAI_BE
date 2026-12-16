@@ -7,7 +7,6 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
-import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -36,7 +35,9 @@ import tools.jackson.databind.json.JsonMapper;
 class WixAiLlmClientTest {
 
 	private static final String OK_BODY =
-		"{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"초안 JSON\"}}]}";
+		"{\"id\":\"chatcmpl-test\",\"object\":\"chat.completion\",\"created\":1,\"model\":\"model-a\","
+			+ "\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"초안 JSON\"},"
+			+ "\"finish_reason\":\"stop\"}]}";
 	private static final String API_KEY = "test-key-123";
 
 	private final JsonMapper jsonMapper = JsonMapper.builder().build();
@@ -296,12 +297,8 @@ class WixAiLlmClientTest {
 	}
 
 	private WixAiLlmClient client(final AiLlmProperties properties) {
-		final HttpClient httpClient = HttpClient.newBuilder()
-			.connectTimeout(properties.connectTimeout())
-			.version(HttpClient.Version.HTTP_1_1)
-			.build();
 		// 무작위 값은 항상 0으로 고정해 쉬는 시간을 예측 가능하게 한다(상한의 절반)
-		return new WixAiLlmClient(properties, jsonMapper, clock, httpClient, sleeper, () -> 0L);
+		return new WixAiLlmClient(properties, clock, sleeper, () -> 0L);
 	}
 
 	private WixAiLlmClient defaultClient(final int maxRetries) {
@@ -384,22 +381,14 @@ class WixAiLlmClientTest {
 
 	private WixAiLlmClient fastModelClient(final AiFastModelProperties fastModel) {
 		final AiLlmProperties properties = props(server.baseUrl(), API_KEY, 0, Duration.ofSeconds(2), Duration.ofSeconds(10));
-		final HttpClient httpClient = HttpClient.newBuilder()
-			.connectTimeout(properties.connectTimeout())
-			.version(HttpClient.Version.HTTP_1_1)
-			.build();
-		return new WixAiLlmClient(properties, jsonMapper, clock, httpClient, sleeper, () -> 0L,
+		return new WixAiLlmClient(properties, clock, sleeper, () -> 0L,
 			new PromptGovernance(AiGovernanceProperties.internalOnly()), fastModel);
 	}
 
 	private WixAiLlmClient governedClient(final AiGovernanceProperties governance) {
 		final AiLlmProperties properties = props(server.baseUrl(), API_KEY, 0, Duration.ofSeconds(2), Duration.ofSeconds(10));
-		final HttpClient httpClient = HttpClient.newBuilder()
-			.connectTimeout(properties.connectTimeout())
-			.version(HttpClient.Version.HTTP_1_1)
-			.build();
-		return new WixAiLlmClient(properties, jsonMapper, clock, httpClient, sleeper, () -> 0L,
-			new PromptGovernance(governance));
+		return new WixAiLlmClient(properties, clock, sleeper, () -> 0L, new PromptGovernance(governance),
+			AiFastModelProperties.none());
 	}
 
 	private static int freePort() throws IOException {
