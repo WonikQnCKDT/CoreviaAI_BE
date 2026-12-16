@@ -100,6 +100,10 @@ public enum AuditAction {
 	FILE_DOWNLOADED,
 	/** 프로젝트 파일 삭제(FR-DOC-09, 데이터 삭제 감사). */
 	FILE_DELETED,
+	/** 파일 폴더 삭제(SCRUM-207, 데이터 삭제 감사). 안의 파일은 폴더 없음으로 옮기고 옮긴 파일 수를 남긴다. */
+	FILE_FOLDER_DELETED,
+	/** 파일 복사(SCRUM-207). 원본 내용을 읽는 행위라 다운로드에 준해 원본 공간·ID를 남긴다. 파일명은 남기지 않는다. */
+	FILE_COPIED,
 	/** 개인 노트 공유 추가(FR-PSN-05). 대상 종류와 대상 ID를 남긴다. */
 	NOTE_SHARE_ADDED,
 	/** 개인 노트 공유 해제(FR-PSN-05). */

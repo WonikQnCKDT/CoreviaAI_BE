@@ -3,15 +3,25 @@ package org.wonik.coreviaai_be.domain.personalfile.service;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Clock;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import org.wonik.coreviaai_be.common.file.CopySourceFile;
+import org.wonik.coreviaai_be.common.file.FileCopyCommand;
+import org.wonik.coreviaai_be.common.file.FileCopyRequest;
+import org.wonik.coreviaai_be.common.file.FileSpace;
+import org.wonik.coreviaai_be.common.file.ProjectFileSourceReader;
 import org.wonik.coreviaai_be.domain.personalfile.dto.response.PersonalFileFolderResponse;
 import org.wonik.coreviaai_be.domain.personalfile.dto.response.PersonalFileResponse;
 import org.wonik.coreviaai_be.domain.personalfile.entity.UserFile;
+import org.wonik.coreviaai_be.domain.personalfile.entity.UserFileFavorite;
 import org.wonik.coreviaai_be.domain.personalfile.entity.UserFileFolder;
+import org.wonik.coreviaai_be.domain.personalfile.repository.UserFileFavoriteRepository;
 import org.wonik.coreviaai_be.domain.personalfile.repository.UserFileFolderRepository;
 import org.wonik.coreviaai_be.domain.personalfile.repository.UserFileRepository;
 import org.wonik.global.audit.AuditAction;
@@ -22,10 +32,13 @@ import org.wonik.global.audit.AuditTargetType;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
 import org.wonik.global.common.pagination.CursorPage;
-import org.wonik.global.common.pagination.CursorPageRequest;
+import org.wonik.global.storage.FileListQuery;
+import org.wonik.global.storage.FileListSpecification;
 import org.wonik.global.storage.FileNameRules;
 import org.wonik.global.storage.FileStorage;
 import org.wonik.global.storage.FileStorageProperties;
+import org.wonik.global.idempotency.IdempotentRequestExecutor;
+import org.wonik.global.idempotency.RequestFingerprint;
 
 import lombok.RequiredArgsConstructor;
 
@@ -44,10 +57,15 @@ public class PersonalFileService {
 
 	private final UserFileRepository fileRepository;
 	private final UserFileFolderRepository folderRepository;
+	private final UserFileFavoriteRepository favoriteRepository;
 	private final FileStorage fileStorage;
 	private final FileStorageProperties properties;
 	private final AuditLogger auditLogger;
 	private final Clock clock;
+	private final ProjectFileSourceReader projectFileSource;
+	private final IdempotentRequestExecutor idempotentRequests;
+
+	private static final String PERSONAL_FILE_COPY = "PERSONAL_FILE_COPY";
 
 	@Transactional
 	public PersonalFileResponse upload(final AuditActor actor, final MultipartFile file, final Long folderId) {
@@ -84,16 +102,26 @@ public class PersonalFileService {
 		}
 		auditLogger.record(actor, AuditAction.FILE_UPLOADED, AuditTargetType.PERSONAL_FILE, saved.getId(),
 			AuditChanges.create().value("sizeBytes", saved.getSizeBytes()));
-		return PersonalFileResponse.from(saved);
+		return PersonalFileResponse.from(saved, false);
 	}
 
+	/**
+	 * 검색·정렬·종류·즐겨찾기 조건 목록(SCRUM-207, 프로젝트 파일 목록과 같은 규칙). 커서는 소유자와 조건에 묶인다.
+	 * 쪽 조회 1회 + 즐겨찾기 표시 조회 1회로 끝낸다(count 쿼리 없음).
+	 */
 	@Transactional(readOnly = true)
-	public CursorPage<PersonalFileResponse> findPage(final Long ownerId, final CursorPageRequest page) {
-		return CursorPage.of(
-			fileRepository.findPageByOwnerUserId(ownerId, page.cursorId(), page.fetchPageable()),
-			page.size(),
-			UserFile::getId
-		).map(PersonalFileResponse::from);
+	public CursorPage<PersonalFileResponse> findPage(final Long ownerId, final FileListQuery query, final String cursor,
+		final int size) {
+		final String scope = "owner:" + ownerId;
+		final Long cursorId = query.decodeCursor(scope, cursor);
+		final Specification<UserFile> spec = UserFileRepository.ownedBy(ownerId)
+			.and(FileListSpecification.of(query, UserFileFavorite.class, ownerId, cursorId));
+		final CursorPage<UserFile> page = query.toPage(scope,
+			fileRepository.findBy(spec, fluent -> fluent.sortBy(query.sort()).limit(size + 1).all()),
+			size, UserFile::getId);
+		final Set<Long> favoriteIds = page.items().isEmpty() ? Set.of()
+			: Set.copyOf(favoriteRepository.findFileIds(ownerId, page.items().stream().map(UserFile::getId).toList()));
+		return page.map(file -> PersonalFileResponse.from(file, favoriteIds.contains(file.getId())));
 	}
 
 	@Transactional
@@ -137,7 +165,88 @@ public class PersonalFileService {
 			requireOwnFolder(folderId, ownerId);
 		}
 		file.moveTo(folderId);
-		return PersonalFileResponse.from(file);
+		return PersonalFileResponse.from(file, favoriteRepository.existsByUserIdAndFileId(ownerId, fileId));
+	}
+
+	/**
+	 * 프로젝트 파일을 내 파일로 복사(SCRUM-207). 판정 순서: 본문(400, 원본은 PROJECT만) → 본인 폴더(404) → 원본(다운로드와
+	 * 같은 판정, 시스템 관리자 404) → 크기(413). 재전송에도 매번 먼저 확인한다. 같은 requestId·같은 본문 재전송은 최초 응답, 다른 본문은 409.
+	 */
+	@Transactional
+	public PersonalFileResponse copyIdempotent(final AuditActor actor, final FileCopyRequest request) {
+		final Long ownerId = actor.userId();
+		final FileCopyCommand command = FileCopyCommand.from(request, EnumSet.of(FileSpace.PROJECT));
+		// 잠금은 멱등 실행기가 사용자 행을 잠근 뒤 action 안에서 건다(프로젝트 복사와 같은 잠금 순서).
+		if (command.folderId() != null && !folderRepository.existsByIdAndOwnerUserId(command.folderId(), ownerId)) {
+			throw new CustomException(ErrorCode.PERSONAL_FILE_FOLDER_NOT_FOUND);
+		}
+		final CopySourceFile source = projectFileSource.readProjectFile(ownerId, command.sourceProjectId(),
+			command.sourceFileId());
+		if (source.sizeBytes() > properties.maxSizeBytes()) {
+			throw new CustomException(ErrorCode.PERSONAL_FILE_TOO_LARGE);
+		}
+		final String hash = RequestFingerprint.of(command.space().name(), command.sourceProjectId(),
+			command.sourceFileId(), command.folderId());
+		return idempotentRequests.execute(ownerId, PERSONAL_FILE_COPY, command.requestId(), hash,
+			PersonalFileResponse.class, IdempotentRequestExecutor.NO_REPLAY_GUARD,
+			() -> copy(actor, command, source));
+	}
+
+	private PersonalFileResponse copy(final AuditActor actor, final FileCopyCommand command, final CopySourceFile source) {
+		final Long ownerId = actor.userId();
+		if (command.folderId() != null) {
+			requireOwnFolder(command.folderId(), ownerId);
+		}
+		final String storageKey = fileStorage.copy(source.storageKey());
+		final UserFile saved;
+		try {
+			saved = fileRepository.save(UserFile.of(ownerId, command.folderId(), source.originalName(),
+				source.contentType(), source.sizeBytes(), storageKey));
+		} catch (final RuntimeException e) {
+			fileStorage.delete(storageKey);
+			throw e;
+		}
+		auditLogger.record(actor, AuditAction.FILE_COPIED, AuditTargetType.PERSONAL_FILE, saved.getId(),
+			AuditChanges.create().value("sourceProjectId", command.sourceProjectId())
+				.value("sourceFileId", command.sourceFileId()));
+		return PersonalFileResponse.from(saved, false);
+	}
+
+	/** 폴더 이름 바꾸기(SCRUM-207). 남의·없는 폴더 404, 이름 규칙 위반 400. 감사 로그 없음. */
+	@Transactional
+	public PersonalFileFolderResponse renameFolder(final Long ownerId, final Long folderId, final String rawName) {
+		final UserFileFolder folder = requireOwnFolder(folderId, ownerId);
+		folder.rename(FileNameRules.folderName(rawName));
+		return PersonalFileFolderResponse.from(folder);
+	}
+
+	/**
+	 * 폴더 삭제(SCRUM-207, 프로젝트 폴더와 같은 순서). 안의 파일(소프트 삭제 포함)은 폴더 없음으로, 하위 폴더는 상위로 옮긴다.
+	 * 감사 로그 FILE_FOLDER_DELETED에는 옮긴 파일 수만 남기고 폴더 이름은 남기지 않는다.
+	 */
+	@Transactional
+	public void deleteFolder(final AuditActor actor, final Long folderId) {
+		final UserFileFolder folder = requireOwnFolder(folderId, actor.userId());
+		final Long parentId = folder.getParentId();
+		final int movedFileCount = fileRepository.clearFolder(folderId, clock.instant());
+		folderRepository.reparentChildren(folderId, parentId);
+		folderRepository.deleteRow(folderId);
+		auditLogger.record(actor, AuditAction.FILE_FOLDER_DELETED, AuditTargetType.PERSONAL_FILE_FOLDER, folderId,
+			AuditChanges.create().value("movedFileCount", movedFileCount));
+	}
+
+	/** 즐겨찾기 켜기(SCRUM-207). 본인 파일만, 멱등. 남의·없는·삭제된 파일은 404. 감사 로그 없음. */
+	@Transactional
+	public void addFavorite(final Long ownerId, final Long fileId) {
+		findOwnFile(fileId, ownerId);
+		favoriteRepository.insertIfAbsent(ownerId, fileId, clock.instant());
+	}
+
+	/** 즐겨찾기 끄기. 없던 즐겨찾기여도 성공한다(멱등). */
+	@Transactional
+	public void removeFavorite(final Long ownerId, final Long fileId) {
+		findOwnFile(fileId, ownerId);
+		favoriteRepository.deleteByUserIdAndFileId(ownerId, fileId);
 	}
 
 	private UserFile findOwnFile(final Long fileId, final Long ownerId) {
@@ -145,10 +254,13 @@ public class PersonalFileService {
 			.orElseThrow(() -> new CustomException(ErrorCode.PERSONAL_FILE_NOT_FOUND));
 	}
 
-	private void requireOwnFolder(final Long folderId, final Long ownerId) {
-		if (!folderRepository.existsByIdAndOwnerUserId(folderId, ownerId)) {
-			throw new CustomException(ErrorCode.PERSONAL_FILE_FOLDER_NOT_FOUND);
-		}
+	/**
+	 * 본인 폴더 행을 잠그고 확인한다. 폴더 삭제와 그 폴더로 넣는 요청(올리기·옮기기·하위 폴더)을 순서대로 처리해
+	 * 삭제와 겹친 요청은 삭제 뒤 404가 된다.
+	 */
+	private UserFileFolder requireOwnFolder(final Long folderId, final Long ownerId) {
+		return folderRepository.findForUpdate(folderId, ownerId)
+			.orElseThrow(() -> new CustomException(ErrorCode.PERSONAL_FILE_FOLDER_NOT_FOUND));
 	}
 
 	/** 다운로드 결과. content는 호출자가 닫는다. */
