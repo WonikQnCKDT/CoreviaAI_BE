@@ -19,7 +19,10 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.prompt.Prompt;
 import org.wonik.aiserver.llm.ChatModels;
+import org.wonik.aiserver.llm.GovernedChatModel;
 import org.wonik.coreviaai_be.domain.project.controller.ProjectApiTestSupport;
 import org.wonik.global.audit.AuditAction;
 import org.wonik.global.audit.AuditLog;
@@ -227,8 +230,16 @@ class MissingTaskElaborationIntegrationTest extends ProjectApiTestSupport {
 
 		@Bean(name = "governedChatModel")
 		@Primary
-		ChatModel governedChatModel() {
-			return prompt -> ChatModels.reply(DRAFT_JSON);
+		GovernedChatModel governedChatModel() {
+			final ChatModel delegate = prompt -> ChatModels.reply(DRAFT_JSON);
+			// 빈 이름이 컴포넌트와 같아서 이 정의가 실제 모델을 대체한다.
+			// 반환 타입이 ChatModel이면 챗봇이 주입하는 GovernedChatModel이 사라진다.
+			return new GovernedChatModel(delegate, null, null, null, null, null, null) {
+				@Override
+				public ChatResponse call(final Prompt prompt) {
+					return ChatModels.reply(DRAFT_JSON);
+				}
+			};
 		}
 	}
 }
