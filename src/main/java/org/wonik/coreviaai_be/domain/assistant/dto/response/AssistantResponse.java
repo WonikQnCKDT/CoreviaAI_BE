@@ -3,7 +3,7 @@ package org.wonik.coreviaai_be.domain.assistant.dto.response;
 import java.util.List;
 
 import org.wonik.coreviaai_be.domain.assistant.service.result.AssistantResult;
-import org.wonik.coreviaai_be.domain.kb.service.result.KbEvidence;
+import org.wonik.coreviaai_be.domain.knowledge.service.result.KnowledgeEvidence;
 
 /**
  * AI 도우미 응답. mode로 어떤 경로로 답했는지 화면에 알린다.
@@ -27,7 +27,7 @@ public record AssistantResponse(
 	/** 근거 지식 허브 문서. 본문은 내려주지 않는다. */
 	public record Source(Long registrationId, int versionNo, String title) {
 
-		static Source from(final KbEvidence evidence) {
+		static Source from(final KnowledgeEvidence evidence) {
 			return new Source(evidence.registrationId(), evidence.versionNo(), evidence.title());
 		}
 	}

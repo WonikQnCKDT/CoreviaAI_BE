@@ -16,6 +16,7 @@ import org.wonik.coreviaai_be.domain.note.entity.NoteLink;
 import org.wonik.coreviaai_be.domain.note.entity.type.NoteShareType;
 import org.wonik.coreviaai_be.domain.note.entity.type.NoteLinkTargetType;
 import org.wonik.coreviaai_be.domain.note.entity.type.NoteTag;
+import org.wonik.coreviaai_be.domain.note.indexing.NoteIndexPublisher;
 import org.wonik.coreviaai_be.domain.note.repository.NoteFolderRepository;
 import org.wonik.coreviaai_be.domain.note.repository.NoteLinkRepository;
 import org.wonik.coreviaai_be.domain.note.repository.NoteRepository;
@@ -86,6 +87,7 @@ public class NoteService {
 	private final Clock clock;
 	private final ProjectActivityRecorder activityRecorder;
 	private final AuditLogger auditLogger;
+	private final NoteIndexPublisher noteIndexPublisher;
 
 	/** 프로젝트 폴더는 해당 프로젝트가 노트 기능을 켜고 현재 사용자가 볼 수 있을 때만 반환한다. */
 	@Transactional
@@ -141,6 +143,7 @@ public class NoteService {
 		final NoteFolder folder = folderRepository.findByIdAndProjectId(folderId, projectId)
 			.orElseThrow(() -> new CustomException(ErrorCode.NOTE_FOLDER_NOT_FOUND));
 		final Note note = noteRepository.save(Note.of(userId, folder.getId(), normalizeTitle(title), content));
+		noteIndexPublisher.enqueueUpsert(note.getId());
 		activityRecorder.record(projectId);
 		return note;
 	}
@@ -279,7 +282,9 @@ public class NoteService {
 			: requireFolder(userId, folderId).getId();
 		final Note note = Note.of(userId, targetFolderId, normalizeTitle(title), content, tags);
 		note.setCalendarDate(calendarDate);
-		return noteRepository.save(note);
+		final Note saved = noteRepository.save(note);
+		noteIndexPublisher.enqueueUpsert(saved.getId());
+		return saved;
 	}
 
 	@Transactional
@@ -338,6 +343,7 @@ public class NoteService {
 		}
 		final Long projectId = projectIdFor(note);
 		if (projectId != null) activityRecorder.record(projectId);
+		noteIndexPublisher.enqueueUpsert(note.getId());
 		return note;
 	}
 
@@ -349,6 +355,7 @@ public class NoteService {
 		knowledgeHubRegistrationService.unregisterNote(noteId);
 		noteLinkRepository.deleteAll(noteLinkRepository.findAllByNoteIdOrderByIdAsc(noteId));
 		noteShareRepository.deleteAll(noteShareRepository.findAllByNoteIdOrderByIdAsc(noteId));
+		noteIndexPublisher.enqueueDelete(noteId);
 		noteRepository.delete(note);
 		if (projectId != null) activityRecorder.record(projectId);
 	}

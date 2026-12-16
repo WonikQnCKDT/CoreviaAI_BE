@@ -22,8 +22,8 @@ import org.wonik.aiserver.domain.worklog.policy.WorklogSummaryResponseParser;
 import org.wonik.aiserver.domain.worklog.policy.WorklogSummaryResultValidator;
 import org.wonik.aiserver.llm.AiGovernanceProperties;
 import org.wonik.aiserver.llm.AiLlmProperties;
-import org.wonik.aiserver.llm.LlmClient;
-import org.wonik.aiserver.llm.WixAiLlmClient;
+import org.springframework.ai.chat.model.ChatModel;
+import org.wonik.aiserver.llm.GovernedChatModel;
 import org.wonik.global.common.exception.CustomException;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -95,7 +95,7 @@ class LlmWorklogSummaryGeneratorLiveTest {
 					"완료: 승인 화면 연동 마무리\n진행: 통합테스트 8/10 통과\n이슈: 운영 반영은 승인 대기")));
 	}
 
-	private LlmClient realClient() {
+	private ChatModel realClient() {
 		String baseUrl = System.getenv("AI_LLM_BASE_URL");
 		String model = System.getenv("AI_LLM_MODEL");
 		String apiKey = System.getenv("AI_LLM_API_KEY");
@@ -104,6 +104,6 @@ class LlmWorklogSummaryGeneratorLiveTest {
 
 		AiLlmProperties properties = new AiLlmProperties(baseUrl, model, apiKey, Duration.ofSeconds(5),
 			Duration.ofSeconds(120), Duration.ofSeconds(180), 2, Duration.ofMillis(500), Duration.ofSeconds(4));
-		return new WixAiLlmClient(properties, AiGovernanceProperties.internalOnly(), jsonMapper, clock);
+		return GovernedChatModel.connected(properties, AiGovernanceProperties.internalOnly(), clock);
 	}
 }
