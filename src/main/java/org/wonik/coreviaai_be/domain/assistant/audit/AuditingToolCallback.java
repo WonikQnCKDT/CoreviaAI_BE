@@ -1,16 +1,14 @@
 package org.wonik.coreviaai_be.domain.assistant.audit;
 
+import java.util.function.Supplier;
+
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.wonik.coreviaai_be.domain.assistant.collector.ToolExecutionContext;
-import org.wonik.coreviaai_be.domain.assistant.tool.AgentTool;
 import org.wonik.global.audit.AuditAction;
 import org.wonik.global.audit.AuditActor;
 import org.wonik.global.audit.AuditChanges;
 import org.wonik.global.audit.AuditLogger;
 import org.wonik.global.audit.AuditTargetType;
-
-import tools.jackson.databind.JsonNode;
 
 /**
  * 도구 실행 뒤 감사 로그를 남긴다. 인자·결과 원문은 남기지 않고 이름과 길이, 성공 여부만 남긴다.
@@ -29,21 +27,21 @@ public class AuditingToolCallback {
 
 	public String execute(
 		final AuditActor actor,
-		final AgentTool tool,
-		final ToolExecutionContext context,
-		final JsonNode arguments
+		final String toolName,
+		final int argumentLength,
+		final Supplier<String> call
 	) {
 		String outcome = "SUCCESS";
 		int resultLength = 0;
 		try {
-			final String result = tool.execute(context, arguments);
+			final String result = call.get();
 			resultLength = result == null ? 0 : result.length();
 			return result;
 		} catch (RuntimeException exception) {
 			outcome = "FAILED";
 			throw exception;
 		} finally {
-			record(actor, tool.definition().name(), arguments == null ? 0 : arguments.toString().length(), resultLength, outcome);
+			record(actor, toolName, argumentLength, resultLength, outcome);
 		}
 	}
 

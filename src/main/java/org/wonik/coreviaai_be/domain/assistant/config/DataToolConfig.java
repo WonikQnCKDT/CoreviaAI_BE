@@ -4,7 +4,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.wonik.aiserver.llm.tool.ToolResultLimiter;
 
-/** 도구 결과 크기 제한을 Agent 루프에 연결한다. 도구 목록은 {@code DataToolRegistry}가 모은다. */
+/** 도구 결과 크기 제한. {@code @Tool} 콜백이 모델에 돌려주기 전에 적용한다. */
 @Configuration
 public class DataToolConfig {
 

@@ -23,11 +23,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.wonik.aiserver.llm.tool.LlmChatMessage;
-import org.wonik.aiserver.llm.tool.LlmCompletion;
-import org.wonik.aiserver.llm.tool.LlmCompletionRequest;
-import org.wonik.aiserver.llm.tool.LlmToolChoice;
-import org.wonik.aiserver.llm.tool.LlmToolDefinition;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
 import org.wonik.global.common.time.Sleeper;
@@ -385,55 +380,6 @@ class WixAiLlmClientTest {
 		client.chat(AiFeature.WBS_DRAFT, "역할", "요구사항");
 
 		assertThat(jsonMapper.readTree(server.requestBodies().get(0)).path("model").asString()).isEqualTo("model-a");
-	}
-
-	@Test
-	@DisplayName("스트리밍 요청은 tools와 tool_choice를 보내고, 글자 조각과 도구 호출을 모은다")
-	void streamsTextAndToolCall() {
-		server.reply(503, "busy");
-		server.reply(200, """
-			data: {"choices":[{"delta":{"content":"찾"}}]}
-
-			data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"search_notes","arguments":""}}]}}]}
-
-			data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\\"query\\":\\"일정\\"}"}}]}}]}
-
-			data: {"choices":[{"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5}}
-
-			data: [DONE]
-			""");
-		final StringBuilder deltas = new StringBuilder();
-		final LlmToolDefinition tool = new LlmToolDefinition(
-			"search_notes",
-			"현재 사용자가 소유한 개인 노트에서 검색합니다.",
-			java.util.Map.of(
-				"type", "object",
-				"properties", java.util.Map.of("query", java.util.Map.of("type", "string", "description", "노트에서 검색할 내용")),
-				"required", java.util.List.of("query"),
-				"additionalProperties", false));
-
-		final LlmCompletion completion = defaultClient(1).complete(new LlmCompletionRequest(
-			AiFeature.CHAT_ASSISTANT,
-			java.util.List.of(LlmChatMessage.system("필요한 경우 제공된 도구를 사용해 질문에 답하세요."), LlmChatMessage.user("내 노트에서 프로젝트 일정 찾아줘")),
-			java.util.List.of(tool),
-			LlmToolChoice.AUTO,
-			null,
-			deltas::append));
-
-		assertThat(server.calls()).isEqualTo(2);
-		final JsonNode sent = jsonMapper.readTree(server.requestBodies().get(1));
-		assertThat(sent.path("stream").asBoolean()).isTrue();
-		assertThat(sent.path("tool_choice").asString()).isEqualTo("auto");
-		assertThat(sent.path("tools").path(0).path("type").asString()).isEqualTo("function");
-		assertThat(sent.path("tools").path(0).path("function").path("name").asString()).isEqualTo("search_notes");
-		assertThat(sent.path("tools").path(0).path("function").path("parameters").path("required").path(0).asString()).isEqualTo("query");
-		assertThat(sent.path("messages").path(1).path("content").asString()).isEqualTo("내 노트에서 프로젝트 일정 찾아줘");
-		assertThat(deltas.toString()).isEqualTo("찾");
-		assertThat(completion.content()).isEqualTo("찾");
-		assertThat(completion.toolCalls()).hasSize(1);
-		assertThat(completion.toolCalls().get(0).name()).isEqualTo("search_notes");
-		assertThat(completion.toolCalls().get(0).arguments()).isEqualTo("{\"query\":\"일정\"}");
-		assertThat(completion.finishReason()).isEqualTo("tool_calls");
 	}
 
 	private WixAiLlmClient fastModelClient(final AiFastModelProperties fastModel) {

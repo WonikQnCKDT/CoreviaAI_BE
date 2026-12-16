@@ -10,6 +10,10 @@ public final class ToolContextKeys {
 	public static final String SESSION_ID = "sessionId";
 	public static final String NOTE_ID = "noteId";
 	public static final String PROJECT_ID = "projectId";
+	public static final String COLLECTOR = "collector";
+	public static final String ACTOR = "actor";
+	public static final String SEEN_CALLS = "seenCalls";
+	public static final String PROGRESS = "progress";
 
 	private ToolContextKeys() {
 	}

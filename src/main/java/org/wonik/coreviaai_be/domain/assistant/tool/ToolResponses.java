@@ -4,7 +4,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 도구가 모델에게 돌려주는 JSON. 오류 코드만 담고 예외 메시지나 원문은 넣지 않는다. */
@@ -33,16 +32,15 @@ public final class ToolResponses {
 		return JSON.writeValueAsString(Map.of("error", code));
 	}
 
-	public static String text(final JsonNode arguments, final String field) {
-		final JsonNode node = arguments == null ? null : arguments.get(field);
-		if (node == null || !node.isTextual()) {
+	public static String text(final String value) {
+		if (value == null) {
 			return null;
 		}
-		final String value = node.asString().strip();
-		if (value.isEmpty() || value.length() > MAX_QUERY_LENGTH) {
+		final String stripped = value.strip();
+		if (stripped.isEmpty() || stripped.length() > MAX_QUERY_LENGTH) {
 			return null;
 		}
-		return value;
+		return stripped;
 	}
 
 	public static String excerpt(final String content) {
