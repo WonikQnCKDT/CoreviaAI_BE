@@ -213,8 +213,7 @@ public class ProjectFileService {
 		final String name = FileNameRules.folderName(request.name());
 		final Long parentId = request.parentId();
 		if (parentId != null) {
-			folderRepository.findByIdAndProjectId(parentId, projectId)
-				.orElseThrow(() -> new CustomException(ErrorCode.FILE_FOLDER_NOT_FOUND));
+			lockFolder(projectId, parentId);
 		}
 		final FileFolder saved = folderRepository.save(FileFolder.of(projectId, parentId, name));
 		activityRecorder.record(projectId);
@@ -233,13 +232,48 @@ public class ProjectFileService {
 		projectActionGate.require(actor.userId(), projectId, ProjectAction.FILE_UPLOAD);
 		final ProjectFile file = findFile(projectId, fileId);
 		if (folderId != null) {
-			folderRepository.findByIdAndProjectId(folderId, projectId)
-				.orElseThrow(() -> new CustomException(ErrorCode.FILE_FOLDER_NOT_FOUND));
+			// 폴더 삭제와 같은 행을 잠가, 삭제와 겹친 옮기기는 삭제 뒤 404가 된다.
+			lockFolder(projectId, folderId);
 		}
 		file.moveTo(folderId);
 		activityRecorder.record(projectId);
 		return new ProjectFileItem(ProjectFileResult.from(file),
 			favoriteRepository.existsByUserIdAndFileId(actor.userId(), fileId));
+	}
+
+	/** 폴더 이름 바꾸기(SCRUM-207). 판정 순서: 접근 → FILE_UPLOAD → 폴더 → 이름 규칙. 감사 로그 없음. */
+	@Transactional
+	public FileFolderResult renameFolder(final AuditActor actor, final Long projectId, final Long folderId,
+		final String rawName) {
+		requireFolderManager(actor, projectId);
+		final FileFolder folder = lockFolder(projectId, folderId);
+		folder.rename(FileNameRules.folderName(rawName));
+		activityRecorder.record(projectId);
+		return FileFolderResult.from(folder);
+	}
+
+	/**
+	 * 폴더 삭제(SCRUM-207). 폴더 행을 잠근 뒤 안의 파일(소프트 삭제 포함)은 폴더 없음으로, 하위 폴더는 지운 폴더의
+	 * 상위로 옮기고 폴더 행을 지운다. 파일은 지우지 않는다. 감사 로그 FILE_FOLDER_DELETED.
+	 */
+	@Transactional
+	public void deleteFolder(final AuditActor actor, final Long projectId, final Long folderId) {
+		requireFolderManager(actor, projectId);
+		final FileFolder folder = lockFolder(projectId, folderId);
+		final String name = folder.getName();
+		final Long parentId = folder.getParentId();
+		final int movedFileCount = fileRepository.clearFolder(folderId, clock.instant());
+		folderRepository.reparentChildren(folderId, parentId);
+		folderRepository.deleteRow(folderId);
+		auditLogger.record(actor, AuditAction.FILE_FOLDER_DELETED, AuditTargetType.FILE_FOLDER, folderId,
+			AuditChanges.create().value("projectId", projectId).value("name", name)
+				.value("movedFileCount", movedFileCount));
+		activityRecorder.record(projectId);
+	}
+
+	private FileFolder lockFolder(final Long projectId, final Long folderId) {
+		return folderRepository.findForUpdate(folderId, projectId)
+			.orElseThrow(() -> new CustomException(ErrorCode.FILE_FOLDER_NOT_FOUND));
 	}
 
 	/**

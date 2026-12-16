@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import org.wonik.coreviaai_be.domain.project.dto.request.CreateFileFolderRequest;
 import org.wonik.coreviaai_be.domain.project.dto.request.MoveProjectFileRequest;
+import org.wonik.coreviaai_be.domain.project.dto.request.RenameFileFolderRequest;
 import org.wonik.coreviaai_be.domain.project.dto.response.FileFolderResponse;
 import org.wonik.coreviaai_be.domain.project.dto.response.ProjectFileResponse;
 import org.wonik.coreviaai_be.domain.project.service.ProjectFileService;
@@ -111,6 +112,29 @@ public class ProjectFileController {
 		@Valid @RequestBody final CreateFileFolderRequest request
 	) {
 		return ApiResponse.success(FileFolderResponse.from(fileService.createFolderIdempotent(actor, request.requestId(), projectId, request)));
+	}
+
+	/** 폴더 이름 바꾸기(SCRUM-207). 같은 이름 재전송도 같은 결과(멱등). */
+	@PatchMapping("/folders/{folderId}")
+	public ApiResponse<FileFolderResponse> renameFolder(
+		final AuditActor actor,
+		@PathVariable @Positive final Long projectId,
+		@PathVariable @Positive final Long folderId,
+		@RequestBody final RenameFileFolderRequest request
+	) {
+		return ApiResponse.success(FileFolderResponse.from(
+			fileService.renameFolder(actor, projectId, folderId, request.name())));
+	}
+
+	/** 폴더 삭제(SCRUM-207). 안의 파일은 폴더 없음으로 옮긴다. 204. */
+	@DeleteMapping("/folders/{folderId}")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void deleteFolder(
+		final AuditActor actor,
+		@PathVariable @Positive final Long projectId,
+		@PathVariable @Positive final Long folderId
+	) {
+		fileService.deleteFolder(actor, projectId, folderId);
 	}
 
 	@PatchMapping("/{fileId}/folder")

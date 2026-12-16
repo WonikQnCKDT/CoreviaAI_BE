@@ -290,6 +290,65 @@ class PersonalFileApiIntegrationTest extends ProjectApiTestSupport {
 			Integer.class, fileId)).isZero();
 	}
 
+	@Test
+	@DisplayName("개인 폴더 이름 바꾸기: 200·공백 제거·재전송 같은 결과, 이름 규칙 400, 남의·없는 폴더 404")
+	void renamesOwnFolder() throws Exception {
+		final Cookie dev = loginAs(developer);
+		final long folderId = created(postJson(FOLDERS, dev, body("name", "메모"))).get("id").asLong();
+		final long othersFolder = created(postJson(FOLDERS, loginAs(outsider), body("name", "남의 폴더"))).get("id").asLong();
+		final String url = FOLDERS + "/{id}";
+
+		final JsonNode renamed = readResponse(patchJson(dev, body("name", "  메모 v2 "), url, folderId));
+		assertThat(renamed.get("name").asString()).isEqualTo("메모 v2");
+		assertThat(renamed.get("id").asLong()).isEqualTo(folderId);
+		readResponse(patchJson(dev, body("name", "메모 v2"), url, folderId));
+
+		expectError(patchJson(dev, body("name", "a".repeat(101)), url, folderId), ErrorCode.INVALID_FILE_FOLDER);
+		expectError(patchJson(dev, body("name", "a\\b"), url, folderId), ErrorCode.INVALID_FILE_FOLDER);
+		expectError(patchJson(dev, body("name", "x"), url, othersFolder), ErrorCode.PERSONAL_FILE_FOLDER_NOT_FOUND);
+		expectError(patchJson(dev, body("name", "a/b"), url, othersFolder), ErrorCode.PERSONAL_FILE_FOLDER_NOT_FOUND);
+		expectError(patchJson(dev, body("name", "x"), url, Long.MAX_VALUE), ErrorCode.PERSONAL_FILE_FOLDER_NOT_FOUND);
+		assertThat(jdbcTemplate.queryForObject("select name from user_file_folders where id = ?", String.class,
+			othersFolder)).isEqualTo("남의 폴더");
+	}
+
+	@Test
+	@DisplayName("개인 폴더 삭제: 204, 안의 파일(지운 파일 포함)은 폴더 없음, 하위 폴더는 상위로, 이름 없이 감사. 남의 폴더·재삭제 404")
+	void deletesOwnFolder() throws Exception {
+		final Cookie dev = loginAs(developer);
+		final Cookie other = loginAs(outsider);
+		final long top = created(postJson(FOLDERS, dev, body("name", "상위"))).get("id").asLong();
+		final long target = created(postJson(FOLDERS, dev, body("name", "비밀 폴더", "parentId", top))).get("id").asLong();
+		final long child = created(postJson(FOLDERS, dev, body("name", "하위", "parentId", target))).get("id").asLong();
+		final long kept = created(upload(dev, "a.txt", "text/plain", CONTENT, target)).get("id").asLong();
+		final long removed = created(upload(dev, "b.txt", "text/plain", CONTENT, target)).get("id").asLong();
+		deleteAs(dev, FILES + "/{id}", removed).andExpect(status().isOk());
+		final long othersFolder = created(postJson(FOLDERS, other, body("name", "남의 폴더"))).get("id").asLong();
+		final String url = FOLDERS + "/{id}";
+
+		expectError(deleteAs(other, url, target), ErrorCode.PERSONAL_FILE_FOLDER_NOT_FOUND);
+		expectError(deleteAs(dev, url, othersFolder), ErrorCode.PERSONAL_FILE_FOLDER_NOT_FOUND);
+		deleteAs(dev, url, target).andExpect(status().isNoContent());
+
+		assertThat(jdbcTemplate.queryForObject(
+			"select count(*) from user_files where id in (?, ?) and folder_id is null", Integer.class, kept, removed))
+			.isEqualTo(2);
+		assertThat(jdbcTemplate.queryForObject("select parent_id from user_file_folders where id = ?", Long.class, child))
+			.isEqualTo(top);
+		assertThat(readResponse(getAs(dev, FOLDERS)).size()).isEqualTo(2);
+		final List<AuditLog> logs = auditLogs(AuditAction.FILE_FOLDER_DELETED);
+		assertThat(logs).hasSize(1);
+		assertThat(logs.get(0).getTargetType()).isEqualTo(AuditTargetType.PERSONAL_FILE_FOLDER);
+		assertThat(logs.get(0).getTargetId()).isEqualTo(target);
+		assertThat(logs.get(0).getDetails()).contains("movedFileCount").doesNotContain("비밀 폴더");
+
+		expectError(deleteAs(dev, url, target), ErrorCode.PERSONAL_FILE_FOLDER_NOT_FOUND);
+		expectError(patchJson(dev, body("folderId", target), FILES + "/{id}/folder", kept),
+			ErrorCode.PERSONAL_FILE_FOLDER_NOT_FOUND);
+		expectError(upload(dev, "c.txt", "text/plain", CONTENT, target), ErrorCode.PERSONAL_FILE_FOLDER_NOT_FOUND);
+		deleteAs(null, url, top).andExpect(status().isUnauthorized());
+	}
+
 	private ResultActions putAs(final Cookie cookie, final String url, final Object... uriVariables) throws Exception {
 		final var request = put(url, uriVariables);
 		return mockMvc.perform(cookie == null ? request : request.cookie(cookie));
