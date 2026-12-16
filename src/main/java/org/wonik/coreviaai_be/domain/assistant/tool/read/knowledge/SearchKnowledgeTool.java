@@ -15,16 +15,16 @@ import org.wonik.coreviaai_be.domain.aiagent.service.result.AgentSourceType;
 import org.wonik.coreviaai_be.domain.assistant.collector.AssistantToolContext;
 import org.wonik.coreviaai_be.domain.assistant.collector.ToolCallCollector;
 import org.wonik.coreviaai_be.domain.assistant.tool.ToolResponses;
-import org.wonik.coreviaai_be.domain.kb.service.KbEvidenceFinder;
-import org.wonik.coreviaai_be.domain.kb.service.result.KbEvidence;
+import org.wonik.coreviaai_be.domain.knowledge.service.KnowledgeEvidenceFinder;
+import org.wonik.coreviaai_be.domain.knowledge.service.result.KnowledgeEvidence;
 
 /** 질문자가 볼 수 있는 지식 허브 승인 문서만 찾는다. 권한 확인은 기존 지식 허브 조회가 한다. */
 @Component
 public class SearchKnowledgeTool {
 
-	private final KbEvidenceFinder evidenceFinder;
+	private final KnowledgeEvidenceFinder evidenceFinder;
 
-	public SearchKnowledgeTool(final KbEvidenceFinder evidenceFinder) {
+	public SearchKnowledgeTool(final KnowledgeEvidenceFinder evidenceFinder) {
 		this.evidenceFinder = evidenceFinder;
 	}
 
@@ -44,7 +44,7 @@ public class SearchKnowledgeTool {
 		final ToolCallCollector collector = AssistantToolContext.collector(toolContext);
 		collector.markSearched();
 		final List<Map<String, Object>> items = new ArrayList<>();
-		for (final KbEvidence evidence : evidenceFinder.find(userId, text)) {
+		for (final KnowledgeEvidence evidence : evidenceFinder.find(userId, text)) {
 			collector.addSource(new AgentSource(
 				AgentSourceType.KB,
 				evidence.registrationId(),

@@ -24,9 +24,9 @@ import org.wonik.aiserver.llm.AiFeature;
 import org.wonik.aiserver.llm.LlmClient;
 import org.wonik.coreviaai_be.domain.assistant.policy.AssistantRouter;
 import org.wonik.coreviaai_be.domain.assistant.service.result.AssistantResult;
-import org.wonik.coreviaai_be.domain.kb.service.KbQaService;
-import org.wonik.coreviaai_be.domain.kb.service.result.KbEvidence;
-import org.wonik.coreviaai_be.domain.kb.service.result.KbQaResult;
+import org.wonik.coreviaai_be.domain.assistant.service.AssistantQaService;
+import org.wonik.coreviaai_be.domain.knowledge.service.result.KnowledgeEvidence;
+import org.wonik.coreviaai_be.domain.assistant.service.result.AssistantQaResult;
 import org.wonik.coreviaai_be.domain.note.entity.Note;
 import org.wonik.coreviaai_be.domain.note.service.NoteService;
 import org.wonik.coreviaai_be.domain.note.service.result.NoteView;
@@ -39,12 +39,12 @@ class AssistantServiceTest {
 
 	private static final AuditActor ACTOR = new AuditActor(12L, null);
 	private static final Long NOTE_ID = 77L;
-	private static final KbEvidence RELEASE = new KbEvidence(12L, 3, "릴리스 규칙", "정기 배포는 목요일이다.", 2);
+	private static final KnowledgeEvidence RELEASE = new KnowledgeEvidence(12L, 3, "릴리스 규칙", "정기 배포는 목요일이다.", 2);
 
 	private final AssistantRouter router = new AssistantRouter();
 	private final NoteService noteService = mock(NoteService.class);
 	private final LlmClient llmClient = mock(LlmClient.class);
-	private final KbQaService kbQaService = mock(KbQaService.class);
+	private final AssistantQaService kbQaService = mock(AssistantQaService.class);
 	private final AuditLogger auditLogger = mock(AuditLogger.class);
 	private final TransactionTemplate transactionTemplate = mock(TransactionTemplate.class);
 	private final AssistantService service = new AssistantService(router, noteService, llmClient, kbQaService,
@@ -86,7 +86,7 @@ class AssistantServiceTest {
 
 	@Test
 	void 노트가_없으면_요약_요청도_지식_허브로_보낸다() {
-		when(kbQaService.ask(ACTOR, "요약해줘")).thenReturn(KbQaResult.noEvidence());
+		when(kbQaService.ask(ACTOR, "요약해줘")).thenReturn(AssistantQaResult.noEvidence());
 
 		final AssistantResult result = service.ask(ACTOR, "요약해줘", null);
 
@@ -97,7 +97,7 @@ class AssistantServiceTest {
 
 	@Test
 	void 요약이_아닌_질문은_현재_노트가_있어도_지식_허브에서_찾는다() {
-		when(kbQaService.ask(ACTOR, "배포 일정은 언제야?")).thenReturn(KbQaResult.answered("목요일입니다.", List.of(RELEASE)));
+		when(kbQaService.ask(ACTOR, "배포 일정은 언제야?")).thenReturn(AssistantQaResult.answered("목요일입니다.", List.of(RELEASE)));
 
 		final AssistantResult result = service.ask(ACTOR, "배포 일정은 언제야?", NOTE_ID);
 
@@ -108,7 +108,7 @@ class AssistantServiceTest {
 
 	@Test
 	void 지식_허브에_근거가_없으면_추측_답변_없이_NO_EVIDENCE다() {
-		when(kbQaService.ask(ACTOR, "정보보안 지침")).thenReturn(KbQaResult.noEvidence());
+		when(kbQaService.ask(ACTOR, "정보보안 지침")).thenReturn(AssistantQaResult.noEvidence());
 
 		final AssistantResult result = service.ask(ACTOR, "정보보안 지침", null);
 
