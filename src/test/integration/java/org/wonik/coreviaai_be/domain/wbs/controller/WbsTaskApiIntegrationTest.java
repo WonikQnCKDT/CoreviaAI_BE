@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.UUID;
 import java.util.List;
 import java.util.Map;
 
@@ -107,8 +108,8 @@ class WbsTaskApiIntegrationTest extends ProjectApiTestSupport {
 	@DisplayName("최상위 작업은 프로젝트 단계를 지정하고 하위작업은 상위 단계 상속, 다른 프로젝트 단계는 거부한다")
 	void assignProjectPhase() throws Exception {
 		final long phaseId = phasesOf(pm, projectId).get(1).get("id").asLong();
-		final Map<String, Object> request = taskBody(null, "단계 지정 작업", null,
-			"2026-12-01", "2026-12-10", 2.0);
+		final Map<String, Object> request = withRequestId(taskBody(null, "단계 지정 작업", null,
+			"2026-12-01", "2026-12-10", 2.0));
 		request.put("phaseId", phaseId);
 		final JsonNode created = readResponse(postJson(url(TASKS), pm, request));
 		final long parentId = created.get("taskId").asLong();
@@ -121,8 +122,8 @@ class WbsTaskApiIntegrationTest extends ProjectApiTestSupport {
 
 		final long otherProjectId = createProject(validCreateBody("PHASE-OTHER"));
 		final long otherPhaseId = phasesOf(pm, otherProjectId).get(0).get("id").asLong();
-		final Map<String, Object> crossProject = taskBody(null, "잘못된 단계", null,
-			"2026-12-01", "2026-12-02", null);
+		final Map<String, Object> crossProject = withRequestId(taskBody(null, "잘못된 단계", null,
+			"2026-12-01", "2026-12-02", null));
 		crossProject.put("phaseId", otherPhaseId);
 		expectError(postJson(url(TASKS), pm, crossProject), ErrorCode.INVALID_WBS_PHASE);
 	}
@@ -134,8 +135,8 @@ class WbsTaskApiIntegrationTest extends ProjectApiTestSupport {
 
 		final long design = createTask(pm, null, "설계", developer.getId(), "2026-12-01", "2026-12-10");
 		final long build = createTask(pm, null, "개발", null, "2026-12-11", "2027-01-31");
-		final JsonNode change = readResponse(postJson(url(TASKS), pm, taskBody(design, "API 설계", qa.getId(),
-			"2026-12-02", "2026-12-05", 2.5)));
+		final JsonNode change = readResponse(postJson(url(TASKS), pm, withRequestId(taskBody(design, "API 설계", qa.getId(),
+			"2026-12-02", "2026-12-05", 2.5))));
 		final long apiDesign = change.get("taskId").asLong();
 		createTask(pm, design, "DB 설계", null, "2026-12-06", "2026-12-12");
 
@@ -186,7 +187,7 @@ class WbsTaskApiIntegrationTest extends ProjectApiTestSupport {
 		expectError(getAs(pm, TASKS, 999_999L), ErrorCode.PROJECT_NOT_FOUND);
 		// 볼 수 없는 프로젝트에는 쓰기도 404(권한 403보다 먼저)
 		expectError(postJson("/api/projects/" + membersOnlyId + "/wbs/tasks", loginAs(outsider),
-			taskBody(null, "작업", null, "2026-12-01", "2026-12-02", null)), ErrorCode.PROJECT_NOT_FOUND);
+			withRequestId(taskBody(null, "작업", null, "2026-12-01", "2026-12-02", null))), ErrorCode.PROJECT_NOT_FOUND);
 
 		final Map<String, Object> noWbs = validCreateBody("NOWBS-2026");
 		noWbs.put("features", List.of("BOARD"));
@@ -194,7 +195,7 @@ class WbsTaskApiIntegrationTest extends ProjectApiTestSupport {
 		final long noWbsId = createProject(noWbs);
 		expectError(getAs(pm, TASKS, noWbsId), ErrorCode.FEATURE_DISABLED);
 		expectError(postJson("/api/projects/" + noWbsId + "/wbs/tasks", pm,
-			taskBody(null, "작업", null, "2026-12-01", "2026-12-02", null)), ErrorCode.FEATURE_DISABLED);
+			withRequestId(taskBody(null, "작업", null, "2026-12-01", "2026-12-02", null))), ErrorCode.FEATURE_DISABLED);
 
 		saveUser("admin01", USER_PASSWORD, SystemRole.SYSTEM_ADMIN, null);
 		expectError(getAs(loginOk("admin01", USER_PASSWORD), TASKS, projectId), ErrorCode.NOT_FOUND);
@@ -214,11 +215,11 @@ class WbsTaskApiIntegrationTest extends ProjectApiTestSupport {
 		createTask(dev, devTask, "담당자 없는 하위작업", null, "2026-12-02", "2026-12-03");
 		createTask(qaCookie, qaTask, "QA 하위작업", qa.getId(), "2026-12-02", "2026-12-03");
 		// 최상위 작업 등록, 남의 작업 아래, 다른 사람에게 배정은 거부
-		expectError(postJson(url(TASKS), dev, taskBody(null, "작업", null, "2026-12-01", "2026-12-02", null)),
+		expectError(postJson(url(TASKS), dev, withRequestId(taskBody(null, "작업", null, "2026-12-01", "2026-12-02", null))),
 			ErrorCode.PROJECT_PM_ONLY);
-		expectError(postJson(url(TASKS), dev, taskBody(pmTask, "하위", null, "2026-12-01", "2026-12-02", null)),
+		expectError(postJson(url(TASKS), dev, withRequestId(taskBody(pmTask, "하위", null, "2026-12-01", "2026-12-02", null))),
 			ErrorCode.WBS_TASK_ASSIGNEE_ONLY);
-		expectError(postJson(url(TASKS), dev, taskBody(devTask, "하위", qa.getId(), "2026-12-01", "2026-12-02", null)),
+		expectError(postJson(url(TASKS), dev, withRequestId(taskBody(devTask, "하위", qa.getId(), "2026-12-01", "2026-12-02", null))),
 			ErrorCode.PROJECT_PM_ONLY);
 
 		// 개발자: 본인 작업 수정 허용, 남의 작업·담당자 변경·이동·삭제 거부
@@ -237,7 +238,7 @@ class WbsTaskApiIntegrationTest extends ProjectApiTestSupport {
 		// 현업 담당자·경영진·멤버가 아닌 열람자: 조회만
 		for (final User viewer : List.of(businessOwner, itExecutive, outsider)) {
 			final Cookie cookie = loginAs(viewer);
-			expectError(postJson(url(TASKS), cookie, taskBody(devTask, "하위", null, "2026-12-01", "2026-12-02", null)),
+			expectError(postJson(url(TASKS), cookie, withRequestId(taskBody(devTask, "하위", null, "2026-12-01", "2026-12-02", null))),
 				ErrorCode.PROJECT_ACTION_FORBIDDEN);
 			expectError(patchJson(cookie, updateBody(pmNode, "변경", creator.getId(), "2026-12-01", "2026-12-10"),
 				TASK, projectId, pmTask), ErrorCode.PROJECT_ACTION_FORBIDDEN);
@@ -253,7 +254,7 @@ class WbsTaskApiIntegrationTest extends ProjectApiTestSupport {
 		final long build = createTask(pm, null, "개발", null, "2026-12-11", "2026-12-20");
 		final long sub = createTask(pm, design, "하위", null, "2026-12-02", "2026-12-03");
 
-		expectError(postJson(url(TASKS), pm, taskBody(sub, "3단계", null, "2026-12-02", "2026-12-03", null)),
+		expectError(postJson(url(TASKS), pm, withRequestId(taskBody(sub, "3단계", null, "2026-12-02", "2026-12-03", null))),
 			ErrorCode.INVALID_WBS_HIERARCHY);
 		expectError(putJson(pm, moveBody(sub, 0, node(build)), POSITION, projectId, build), ErrorCode.INVALID_WBS_HIERARCHY);
 		expectError(putJson(pm, moveBody(build, 0, node(design)), POSITION, projectId, design),
@@ -361,38 +362,38 @@ class WbsTaskApiIntegrationTest extends ProjectApiTestSupport {
 	@Test
 	@DisplayName("값 검증: 기간 역전·프로젝트 기간 밖, 비멤버·비활성 담당자, 이름·공수 형식 오류는 400, 다른 프로젝트 작업은 404")
 	void validation() throws Exception {
-		expectError(postJson(url(TASKS), pm, taskBody(null, "작업", null, "2026-12-10", "2026-12-09", null)),
+		expectError(postJson(url(TASKS), pm, withRequestId(taskBody(null, "작업", null, "2026-12-10", "2026-12-09", null))),
 			ErrorCode.INVALID_WBS_SCHEDULE);
-		expectError(postJson(url(TASKS), pm, taskBody(null, "작업", null, "2026-11-30", "2026-12-09", null)),
+		expectError(postJson(url(TASKS), pm, withRequestId(taskBody(null, "작업", null, "2026-11-30", "2026-12-09", null))),
 			ErrorCode.INVALID_WBS_SCHEDULE);
-		expectError(postJson(url(TASKS), pm, taskBody(null, "작업", null, "2027-03-01", "2027-04-01", null)),
+		expectError(postJson(url(TASKS), pm, withRequestId(taskBody(null, "작업", null, "2027-03-01", "2027-04-01", null))),
 			ErrorCode.INVALID_WBS_SCHEDULE);
-		expectError(postJson(url(TASKS), pm, taskBody(null, "작업", outsider.getId(), "2026-12-01", "2026-12-02", null)),
+		expectError(postJson(url(TASKS), pm, withRequestId(taskBody(null, "작업", outsider.getId(), "2026-12-01", "2026-12-02", null))),
 			ErrorCode.INVALID_TASK_ASSIGNEE);
 		deactivate(qa);
-		expectError(postJson(url(TASKS), pm, taskBody(null, "작업", qa.getId(), "2026-12-01", "2026-12-02", null)),
+		expectError(postJson(url(TASKS), pm, withRequestId(taskBody(null, "작업", qa.getId(), "2026-12-01", "2026-12-02", null))),
 			ErrorCode.INVALID_TASK_ASSIGNEE);
 
-		postJson(url(TASKS), pm, taskBody(null, " ", null, "2026-12-01", "2026-12-02", null))
+		postJson(url(TASKS), pm, withRequestId(taskBody(null, " ", null, "2026-12-01", "2026-12-02", null)))
 			.andExpect(status().isBadRequest());
-		postJson(url(TASKS), pm, taskBody(null, "가".repeat(201), null, "2026-12-01", "2026-12-02", null))
+		postJson(url(TASKS), pm, withRequestId(taskBody(null, "가".repeat(201), null, "2026-12-01", "2026-12-02", null)))
 			.andExpect(status().isBadRequest());
-		postJson(url(TASKS), pm, taskBody(null, "작업", null, "2026-12-01", "2026-12-02", 0.0))
+		postJson(url(TASKS), pm, withRequestId(taskBody(null, "작업", null, "2026-12-01", "2026-12-02", 0.0)))
 			.andExpect(status().isBadRequest());
-		postJson(url(TASKS), pm, taskBody(null, "작업", null, "2026-12-01", "2026-12-02", 3.55))
+		postJson(url(TASKS), pm, withRequestId(taskBody(null, "작업", null, "2026-12-01", "2026-12-02", 3.55)))
 			.andExpect(status().isBadRequest());
-		postJson(url(TASKS), pm, taskBody(null, "작업", null, "2026-12-01", null, null))
+		postJson(url(TASKS), pm, withRequestId(taskBody(null, "작업", null, "2026-12-01", null, null)))
 			.andExpect(status().isBadRequest());
 		// 경계 통과: 이름 200자, 공수 0.1·99999.9, 프로젝트 첫날~마지막날
 		createTask(pm, null, "가".repeat(200), null, "2026-12-01", "2027-03-31");
-		readResponse(postJson(url(TASKS), pm, taskBody(null, "작업", null, "2026-12-01", "2026-12-01", 0.1)));
-		readResponse(postJson(url(TASKS), pm, taskBody(null, "작업", null, "2026-12-01", "2026-12-01", 99999.9)));
+		readResponse(postJson(url(TASKS), pm, withRequestId(taskBody(null, "작업", null, "2026-12-01", "2026-12-01", 0.1))));
+		readResponse(postJson(url(TASKS), pm, withRequestId(taskBody(null, "작업", null, "2026-12-01", "2026-12-01", 99999.9))));
 
 		final long otherProject = createProject(validCreateBody("OTHER-2026"));
 		final long otherTask = createTaskIn(otherProject, null, "다른 프로젝트 작업");
 		expectError(patchJson(pm, updateBody(node(otherProject, otherTask), "변경", null, "2026-12-01", "2026-12-02"),
 			TASK, projectId, otherTask), ErrorCode.WBS_TASK_NOT_FOUND);
-		expectError(postJson(url(TASKS), pm, taskBody(otherTask, "하위", null, "2026-12-01", "2026-12-02", null)),
+		expectError(postJson(url(TASKS), pm, withRequestId(taskBody(otherTask, "하위", null, "2026-12-01", "2026-12-02", null))),
 			ErrorCode.WBS_TASK_NOT_FOUND);
 		expectError(deleteAs(pm, TASK, projectId, otherTask), ErrorCode.WBS_TASK_NOT_FOUND);
 	}
@@ -412,7 +413,7 @@ class WbsTaskApiIntegrationTest extends ProjectApiTestSupport {
 
 		final long last = createTask(pm, null, "마지막", null, "2026-12-01", "2026-12-02");
 		assertThat(taskRepository.findById(last).orElseThrow().getSortOrder()).isEqualTo(WbsTaskService.MAX_ITEMS_PER_PROJECT);
-		expectError(postJson(url(TASKS), pm, taskBody(null, "초과", null, "2026-12-01", "2026-12-02", null)),
+		expectError(postJson(url(TASKS), pm, withRequestId(taskBody(null, "초과", null, "2026-12-01", "2026-12-02", null))),
 			ErrorCode.WBS_TASK_LIMIT_EXCEEDED);
 	}
 
@@ -473,13 +474,13 @@ class WbsTaskApiIntegrationTest extends ProjectApiTestSupport {
 		final String start,
 		final String end
 	) throws Exception {
-		return readResponse(postJson(url(TASKS), cookie, taskBody(parentTaskId, name, assigneeUserId, start, end, null)))
+		return readResponse(postJson(url(TASKS), cookie, withRequestId(taskBody(parentTaskId, name, assigneeUserId, start, end, null))))
 			.get("taskId").asLong();
 	}
 
 	private long createTaskIn(final long otherProjectId, final Long parentTaskId, final String name) throws Exception {
 		return readResponse(postJson("/api/projects/" + otherProjectId + "/wbs/tasks", pm,
-			taskBody(parentTaskId, name, null, "2026-12-01", "2026-12-02", null))).get("taskId").asLong();
+			withRequestId(taskBody(parentTaskId, name, null, "2026-12-01", "2026-12-02", null)))).get("taskId").asLong();
 	}
 
 	/** 트리에서 항목 하나(작업·하위작업)를 찾는다. */
@@ -534,5 +535,22 @@ class WbsTaskApiIntegrationTest extends ProjectApiTestSupport {
 
 	private static List<Integer> sortOrders(final JsonNode nodes) {
 		return nodes.valueStream().map(node -> node.get("sortOrder").asInt()).toList();
+	}
+
+	@Test
+	@DisplayName("같은 requestId 재전송은 최초 등록 응답을 돌려주고 업무를 다시 만들지 않으며, 다른 입력은 409")
+	void retryWithSameRequestIdReplaysCreationWithoutDuplicatingTask() throws Exception {
+		final String requestId = UUID.randomUUID().toString();
+		final Map<String, Object> request = taskBody(null, "재전송 작업", developer.getId(), "2026-12-01", "2026-12-05", null);
+		request.put("requestId", requestId);
+		final JsonNode first = readResponse(postJson(url(TASKS), pm, request));
+		final JsonNode replay = readResponse(postJson(url(TASKS), pm, request));
+		assertThat(replay).isEqualTo(first);
+		assertThat(tree(pm).valueStream().filter(node -> "재전송 작업".equals(node.get("name").asString())).count())
+			.isEqualTo(1);
+
+		final Map<String, Object> other = taskBody(null, "다른 작업", developer.getId(), "2026-12-01", "2026-12-05", null);
+		other.put("requestId", requestId);
+		expectError(postJson(url(TASKS), pm, other), ErrorCode.REQUEST_ID_CONFLICT);
 	}
 }

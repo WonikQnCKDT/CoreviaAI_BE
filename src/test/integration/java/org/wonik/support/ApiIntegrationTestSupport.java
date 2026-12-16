@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -190,6 +191,14 @@ public abstract class ApiIntegrationTestSupport {
 
 	protected ResultActions deleteAs(final Cookie cookie, final String url, final Object... uriVariables) throws Exception {
 		return mockMvc.perform(withCookie(delete(url, uriVariables), cookie));
+	}
+
+	/** 생성 요청 본문에 새 requestId를 붙인다. 재전송 테스트는 requestId를 직접 지정한다. */
+	protected static Map<String, Object> withRequestId(final Map<String, Object> body) {
+		final Map<String, Object> withId = new LinkedHashMap<>();
+		withId.put("requestId", UUID.randomUUID());
+		withId.putAll(body);
+		return withId;
 	}
 
 	/** null 값을 넣을 수 있는 요청 본문(Map.of는 null을 허용하지 않는다). 키·값을 번갈아 넘긴다. */

@@ -1,5 +1,6 @@
 package org.wonik.coreviaai_be.domain.worklog.controller;
 
+import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import org.junit.jupiter.api.*;
@@ -25,7 +26,7 @@ class WorklogTaskApiIntegrationTest extends ProjectApiTestSupport {
     }
     private long addTask(Long parent, String name) throws Exception {
         return readResponse(postJson("/api/projects/" + project + "/wbs/tasks", loginAs(creator),
-            body("parentTaskId", parent, "name", name, "assigneeUserId", developer.getId(),
+            body("requestId", UUID.randomUUID(), "parentTaskId", parent, "name", name, "assigneeUserId", developer.getId(),
                 "startDate", "2026-12-01", "endDate", "2026-12-03", "estimatedEffort", 1.0)))
             .get("taskId").asLong();
     }

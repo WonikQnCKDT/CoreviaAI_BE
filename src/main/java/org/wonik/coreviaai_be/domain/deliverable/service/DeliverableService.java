@@ -6,6 +6,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
@@ -17,6 +18,7 @@ import org.wonik.coreviaai_be.domain.deliverable.entity.DeliverableVersion;
 import org.wonik.coreviaai_be.domain.deliverable.entity.type.DeliverableApprovalAction;
 import org.wonik.coreviaai_be.domain.deliverable.entity.type.DeliverableApprovalStatus;
 import org.wonik.coreviaai_be.domain.deliverable.entity.type.DeliverableDecision;
+import org.wonik.coreviaai_be.domain.deliverable.dto.response.DeliverableDetailResponse;
 import org.wonik.coreviaai_be.domain.deliverable.policy.DeliverableApprovalPolicy;
 import org.wonik.coreviaai_be.domain.deliverable.repository.DeliverableApprovalHistoryRepository;
 import org.wonik.coreviaai_be.domain.deliverable.repository.DeliverableApprovalRequestRepository;
@@ -52,6 +54,8 @@ import org.wonik.global.common.exception.ErrorCode;
 import org.wonik.global.common.pagination.CursorCodec;
 import org.wonik.global.common.pagination.CursorPage;
 import org.wonik.global.common.pagination.CursorPageRequest;
+import org.wonik.global.idempotency.IdempotentRequestExecutor;
+import org.wonik.global.idempotency.RequestFingerprint;
 
 import lombok.RequiredArgsConstructor;
 
@@ -66,6 +70,7 @@ public class DeliverableService {
 	private static final int TITLE_MAX = 200;
 	private static final int DESCRIPTION_MAX = 4000;
 	private static final int COMMENT_MAX = 2000;
+	private static final String DELIVERABLE_VERSION_CREATE = "DELIVERABLE_VERSION_CREATE";
 
 	private final DeliverableRepository deliverableRepository;
 	private final DeliverableVersionRepository versionRepository;
@@ -81,6 +86,7 @@ public class DeliverableService {
 	private final NotificationService notificationService;
 	private final AuditLogger auditLogger;
 	private final Clock clock;
+	private final IdempotentRequestExecutor idempotentRequests;
 
 	@Transactional
 	public DeliverableDetail create(
@@ -109,8 +115,29 @@ public class DeliverableService {
 		return detailOf(saved);
 	}
 
+	/**
+	 * 같은 requestId 재전송에는 최초 추가 결과를 돌려주고 버전·승인 요청을 다시 만들지 않는다.
+	 * 같은 requestId에 다른 산출물·내용이면 409.
+	 */
 	@Transactional
-	public DeliverableDetail addVersion(
+	public DeliverableDetailResponse addVersion(
+		final AuditActor actor,
+		final Long projectId,
+		final UUID requestId,
+		final Long deliverableId,
+		final String comment,
+		final Long fileId,
+		final boolean requestApproval
+	) {
+		final String hash = RequestFingerprint.of(projectId, deliverableId, optional(comment, COMMENT_MAX), fileId,
+			requestApproval);
+		return idempotentRequests.execute(actor.userId(), DELIVERABLE_VERSION_CREATE, requestId, hash,
+			DeliverableDetailResponse.class,
+			() -> DeliverableDetailResponse.from(addVersionOnce(actor, projectId, deliverableId, comment, fileId,
+				requestApproval)));
+	}
+
+	private DeliverableDetail addVersionOnce(
 		final AuditActor actor,
 		final Long projectId,
 		final Long deliverableId,

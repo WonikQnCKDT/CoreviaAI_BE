@@ -1,6 +1,7 @@
 package org.wonik.coreviaai_be.domain.schedule.service;
 
 import java.time.Instant;
+import java.util.UUID;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -14,6 +15,8 @@ import org.wonik.coreviaai_be.domain.schedule.service.result.SchedulePageResult;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
 import org.wonik.global.common.time.QueryRangePolicy;
+import org.wonik.global.idempotency.IdempotentRequestExecutor;
+import org.wonik.global.idempotency.RequestFingerprint;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 
@@ -22,8 +25,11 @@ import lombok.RequiredArgsConstructor;
 @Transactional(readOnly = true)
 public class PersonalScheduleService {
 
+	private static final String PERSONAL_EVENT_CREATE = "PERSONAL_EVENT_CREATE";
+
 	private final PersonalEventRepository repository;
 	private final EntityManager entityManager;
+	private final IdempotentRequestExecutor idempotentRequests;
 
 	public SchedulePageResult findOverlapping(final Long userId, final Instant from, final Instant to,
 		final int page, final int size) {
@@ -32,14 +38,19 @@ public class PersonalScheduleService {
 		return new SchedulePageResult(events.stream().map(ScheduleResult::from).toList(), events.hasNext());
 	}
 
+	/** 같은 requestId 재전송에는 최초 등록 결과를 돌려주고 일정을 다시 만들지 않는다. */
 	@Transactional
-	public ScheduleResult create(final Long userId, final ScheduleCommand command) {
+	public ScheduleResult create(final Long userId, final UUID requestId, final ScheduleCommand command) {
 		SchedulePolicy.validatePeriod(command.startAt(), command.endAt());
-		final PersonalEvent event = repository.saveAndFlush(PersonalEvent.create(userId, command.title(),
-			command.startAt(), command.endAt(), command.allDay(), command.memo()));
-		// 응답 시각을 DB 정밀도(TIMESTAMP(6))에 맞춘다.
-		entityManager.refresh(event);
-		return ScheduleResult.from(event);
+		final String hash = RequestFingerprint.of(command.title(), command.startAt(), command.endAt(),
+			command.allDay(), command.memo());
+		return idempotentRequests.execute(userId, PERSONAL_EVENT_CREATE, requestId, hash, ScheduleResult.class, () -> {
+			final PersonalEvent event = repository.saveAndFlush(PersonalEvent.create(userId, command.title(),
+				command.startAt(), command.endAt(), command.allDay(), command.memo()));
+			// 응답 시각을 DB 정밀도(TIMESTAMP(6))에 맞춘다.
+			entityManager.refresh(event);
+			return ScheduleResult.from(event);
+		});
 	}
 
 	@Transactional

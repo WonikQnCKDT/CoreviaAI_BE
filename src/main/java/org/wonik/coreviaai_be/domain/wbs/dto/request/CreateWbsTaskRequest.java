@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 import org.wonik.coreviaai_be.domain.wbs.entity.TaskAttributes;
 import org.wonik.coreviaai_be.domain.wbs.entity.TaskDetails;
@@ -25,8 +26,12 @@ import jakarta.validation.constraints.Size;
  * 작업·하위작업 등록. parentTaskId를 비우면 최상위 작업, 넣으면 그 작업의 하위작업이 된다.
  * 예상 공수는 인일, 소수 첫째 자리까지(NUMERIC(6,1)).
  * 업무 상세 필드(FR-TSK-01) taskType·priority·completionCriteria는 선택이며, 비우면 TASK·MEDIUM·없음으로 등록한다.
+ * requestId는 같은 등록의 재전송을 식별하는 클라이언트 생성 UUID이며 필수다.
  */
 public record CreateWbsTaskRequest(
+	@NotNull(message = "요청 ID를 확인해 주세요")
+	UUID requestId,
+
 	@Positive(message = "단계 ID를 확인해 주세요")
 	Long phaseId,
 
