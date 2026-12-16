@@ -18,8 +18,8 @@ import org.wonik.coreviaai_be.domain.knowledge.indexing.KnowledgeChunkSyncResult
 import org.wonik.coreviaai_be.domain.knowledge.entity.KnowledgeHubRegistration;
 import org.wonik.coreviaai_be.domain.knowledge.entity.type.KnowledgeRegistrationStatus;
 import org.wonik.coreviaai_be.domain.knowledge.repository.KnowledgeHubRegistrationRepository;
-import org.wonik.coreviaai_be.domain.note.entity.NoteVersion;
-import org.wonik.coreviaai_be.domain.note.repository.NoteVersionRepository;
+import org.wonik.coreviaai_be.domain.feature.note.entity.NoteVersion;
+import org.wonik.coreviaai_be.domain.feature.note.repository.NoteVersionRepository;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

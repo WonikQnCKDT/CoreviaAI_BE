@@ -1,0 +1,157 @@
+package org.wonik.coreviaai_be.domain.personal.personalfile.service;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.time.Clock;
+import java.util.List;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+import org.wonik.coreviaai_be.domain.personal.personalfile.dto.response.PersonalFileFolderResponse;
+import org.wonik.coreviaai_be.domain.personal.personalfile.dto.response.PersonalFileResponse;
+import org.wonik.coreviaai_be.domain.personal.personalfile.entity.UserFile;
+import org.wonik.coreviaai_be.domain.personal.personalfile.entity.UserFileFolder;
+import org.wonik.coreviaai_be.domain.personal.personalfile.repository.UserFileFolderRepository;
+import org.wonik.coreviaai_be.domain.personal.personalfile.repository.UserFileRepository;
+import org.wonik.global.audit.AuditAction;
+import org.wonik.global.audit.AuditActor;
+import org.wonik.global.audit.AuditChanges;
+import org.wonik.global.audit.AuditLogger;
+import org.wonik.global.audit.AuditTargetType;
+import org.wonik.global.common.exception.CustomException;
+import org.wonik.global.common.exception.ErrorCode;
+import org.wonik.global.common.pagination.CursorPage;
+import org.wonik.global.common.pagination.CursorPageRequest;
+import org.wonik.global.storage.FileNameRules;
+import org.wonik.global.storage.FileStorage;
+import org.wonik.global.storage.FileStorageProperties;
+
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 개인 파일 업로드·목록·다운로드·삭제·폴더(SCRUM-206, Confluence 06-4).
+ * <ul>
+ *   <li>소유자는 로그인 주체(AuditActor.userId)에서만 정한다. 시스템 관리자를 포함한 모든 로그인 사용자가 본인 파일만 쓴다.</li>
+ *   <li>모든 조회에 소유자 조건을 걸어, 남의 파일·폴더와 없는 파일·폴더를 같은 404로 답한다(존재 비노출).</li>
+ *   <li>저장·크기 제한·파일명 규칙은 프로젝트 파일(ProjectFileService)과 같다. 사람당 전체 용량 제한은 두지 않는다.</li>
+ * </ul>
+ * 업로드·다운로드·삭제는 감사 로그를 남긴다(NFR-07). 파일명은 감사 로그에 남기지 않는다.
+ */
+@Service
+@RequiredArgsConstructor
+public class PersonalFileService {
+
+	private final UserFileRepository fileRepository;
+	private final UserFileFolderRepository folderRepository;
+	private final FileStorage fileStorage;
+	private final FileStorageProperties properties;
+	private final AuditLogger auditLogger;
+	private final Clock clock;
+
+	@Transactional
+	public PersonalFileResponse upload(final AuditActor actor, final MultipartFile file, final Long folderId) {
+		final Long ownerId = actor.userId();
+		if (file.isEmpty()) {
+			throw new CustomException(ErrorCode.PERSONAL_FILE_EMPTY);
+		}
+		if (file.getSize() > properties.maxSizeBytes()) {
+			throw new CustomException(ErrorCode.PERSONAL_FILE_TOO_LARGE);
+		}
+		if (folderId != null) {
+			requireOwnFolder(folderId, ownerId);
+		}
+		final String storageKey;
+		try (InputStream content = file.getInputStream()) {
+			storageKey = fileStorage.save(content);
+		} catch (final IOException e) {
+			throw new CustomException(ErrorCode.FILE_STORAGE_ERROR, e);
+		}
+		final UserFile saved;
+		try {
+			saved = fileRepository.save(UserFile.of(
+				ownerId,
+				folderId,
+				FileNameRules.displayName(file.getOriginalFilename()),
+				FileNameRules.contentType(file.getContentType()),
+				file.getSize(),
+				storageKey
+			));
+		} catch (final RuntimeException e) {
+			// 메타데이터 저장이 실패하면 방금 쓴 암호문도 지워 고아 파일을 남기지 않는다(프로젝트 파일과 같음).
+			fileStorage.delete(storageKey);
+			throw e;
+		}
+		auditLogger.record(actor, AuditAction.FILE_UPLOADED, AuditTargetType.PERSONAL_FILE, saved.getId(),
+			AuditChanges.create().value("sizeBytes", saved.getSizeBytes()));
+		return PersonalFileResponse.from(saved);
+	}
+
+	@Transactional(readOnly = true)
+	public CursorPage<PersonalFileResponse> findPage(final Long ownerId, final CursorPageRequest page) {
+		return CursorPage.of(
+			fileRepository.findPageByOwnerUserId(ownerId, page.cursorId(), page.fetchPageable()),
+			page.size(),
+			UserFile::getId
+		).map(PersonalFileResponse::from);
+	}
+
+	@Transactional
+	public Download download(final AuditActor actor, final Long fileId) {
+		final UserFile file = findOwnFile(fileId, actor.userId());
+		final InputStream content = fileStorage.open(file.getFilePath());
+		auditLogger.record(actor, AuditAction.FILE_DOWNLOADED, AuditTargetType.PERSONAL_FILE, fileId,
+			AuditChanges.create().value("sizeBytes", file.getSizeBytes()));
+		return new Download(file.getOriginalName(), file.getContentType(), file.getSizeBytes(), content);
+	}
+
+	@Transactional
+	public void delete(final AuditActor actor, final Long fileId) {
+		final UserFile file = findOwnFile(fileId, actor.userId());
+		// 소프트 삭제: 행은 남기고 deleted_at만 채운다. 저장 파일은 보관 정책이 정해질 때까지 지우지 않는다.
+		file.softDelete(clock.instant());
+		auditLogger.record(actor, AuditAction.FILE_DELETED, AuditTargetType.PERSONAL_FILE, fileId,
+			AuditChanges.create().value("sizeBytes", file.getSizeBytes()));
+	}
+
+	@Transactional(readOnly = true)
+	public List<PersonalFileFolderResponse> findFolders(final Long ownerId) {
+		return folderRepository.findAllByOwnerUserIdOrderByIdAsc(ownerId).stream()
+			.map(PersonalFileFolderResponse::from)
+			.toList();
+	}
+
+	@Transactional
+	public PersonalFileFolderResponse createFolder(final Long ownerId, final String rawName, final Long parentId) {
+		final String name = FileNameRules.folderName(rawName);
+		if (parentId != null) {
+			requireOwnFolder(parentId, ownerId);
+		}
+		return PersonalFileFolderResponse.from(folderRepository.save(UserFileFolder.of(ownerId, parentId, name)));
+	}
+
+	@Transactional
+	public PersonalFileResponse move(final Long ownerId, final Long fileId, final Long folderId) {
+		final UserFile file = findOwnFile(fileId, ownerId);
+		if (folderId != null) {
+			requireOwnFolder(folderId, ownerId);
+		}
+		file.moveTo(folderId);
+		return PersonalFileResponse.from(file);
+	}
+
+	private UserFile findOwnFile(final Long fileId, final Long ownerId) {
+		return fileRepository.findByIdAndOwnerUserIdAndDeletedAtIsNull(fileId, ownerId)
+			.orElseThrow(() -> new CustomException(ErrorCode.PERSONAL_FILE_NOT_FOUND));
+	}
+
+	private void requireOwnFolder(final Long folderId, final Long ownerId) {
+		if (!folderRepository.existsByIdAndOwnerUserId(folderId, ownerId)) {
+			throw new CustomException(ErrorCode.PERSONAL_FILE_FOLDER_NOT_FOUND);
+		}
+	}
+
+	/** 다운로드 결과. content는 호출자가 닫는다. */
+	public record Download(String originalName, String contentType, long sizeBytes, InputStream content) {
+	}
+}
