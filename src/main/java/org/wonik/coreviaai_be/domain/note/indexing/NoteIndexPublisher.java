@@ -12,7 +12,7 @@ import org.wonik.coreviaai_be.domain.indexing.IndexingStatus;
 
 /**
  * 노트 생성·수정·삭제 때 색인 요청을 대기열에 넣는다.
- * 노트 조각 저장은 document_chunks의 허용 종류에 NOTE가 생긴 뒤에 워커가 처리한다. 지금은 요청만 남긴다.
+ * 대기열을 비우는 워커가 {@link NoteIndexingHandler}로 개인 노트를 색인한다.
  */
 @Component
 public class NoteIndexPublisher {
