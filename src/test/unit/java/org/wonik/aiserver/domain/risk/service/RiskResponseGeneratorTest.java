@@ -1,29 +1,34 @@
 package org.wonik.aiserver.domain.risk.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.prompt.Prompt;
+
 import org.wonik.aiserver.llm.AiFeature;
-import org.wonik.aiserver.llm.LlmClient;
+import org.wonik.aiserver.llm.AiPrompt;
+import org.wonik.aiserver.llm.ChatModels;
 
 import tools.jackson.databind.json.JsonMapper;
 
 class RiskResponseGeneratorTest {
 
-    private final LlmClient llmClient =
-            mock(LlmClient.class);
+    private final ChatModel chatModel =
+            mock(ChatModel.class);
 
     private final JsonMapper objectMapper =
             JsonMapper.builder().build();
 
     private final RiskResponseGenerator generator =
             new RiskResponseGenerator(
-                    llmClient,
+                    chatModel,
                     objectMapper,
                     true
             );
@@ -41,25 +46,27 @@ class RiskResponseGeneratorTest {
     @Test
     void generatesResponseUsingLlm() {
 
-        when(llmClient.chat(
-                eq(AiFeature.RISK_RESPONSE),
-                anyString(),
-                anyString()
-        )).thenReturn("""
-                [
-                  {
-                    "key": "TASK_1",
-                    "action": "추가 인력 투입 가능성을 검토하세요.",
-                    "assumption": "담당자의 가용 공수 확인이 필요합니다."
-                  }
-                ]
-                """);
+        when(chatModel.call(any(Prompt.class)))
+                .thenReturn(
+                        ChatModels.reply("""
+                            [
+                              {
+                                "key": "TASK_1",
+                                "action": "추가 인력 투입 가능성을 검토하세요.",
+                                "assumption": "담당자의 가용 공수 확인이 필요합니다."
+                              }
+                            ]
+                            """)
+                );
 
-        final var result = generator.generate(candidates);
+        final var result =
+                generator.generate(candidates);
 
-        assertThat(result.source()).isEqualTo("LLM");
+        assertThat(result.source())
+                .isEqualTo("LLM");
 
-        assertThat(result.suggestions()).hasSize(1);
+        assertThat(result.suggestions())
+                .hasSize(1);
 
         assertThat(result.suggestions().get(0).key())
                 .isEqualTo("TASK_1");
@@ -67,25 +74,27 @@ class RiskResponseGeneratorTest {
         assertThat(result.suggestions().get(0).action())
                 .isEqualTo("추가 인력 투입 가능성을 검토하세요.");
 
-        verify(llmClient, times(1)).chat(
-                eq(AiFeature.RISK_RESPONSE),
-                anyString(),
-                anyString()
-        );
+        final ArgumentCaptor<Prompt> promptCaptor =
+                ArgumentCaptor.forClass(Prompt.class);
+
+        verify(chatModel, times(1))
+                .call(promptCaptor.capture());
+
+        assertThat(
+                AiPrompt.feature(promptCaptor.getValue())
+        ).isEqualTo(AiFeature.RISK_RESPONSE);
     }
 
     @Test
     void returnsFallbackWhenLlmFails() {
 
-        when(llmClient.chat(
-                eq(AiFeature.RISK_RESPONSE),
-                anyString(),
-                anyString()
-        )).thenThrow(
-                new IllegalStateException("LLM unavailable")
-        );
+        when(chatModel.call(any(Prompt.class)))
+                .thenThrow(
+                        new IllegalStateException("LLM unavailable")
+                );
 
-        final var result = generator.generate(candidates);
+        final var result =
+                generator.generate(candidates);
 
         assertThat(result.source())
                 .isEqualTo("RULE_BASED");
@@ -97,38 +106,39 @@ class RiskResponseGeneratorTest {
     @Test
     void returnsFallbackForInvalidJson() {
 
-        when(llmClient.chat(
-                eq(AiFeature.RISK_RESPONSE),
-                anyString(),
-                anyString()
-        )).thenReturn("잘못된 응답 형식");
+        when(chatModel.call(any(Prompt.class)))
+                .thenReturn(
+                        ChatModels.reply("잘못된 응답 형식")
+                );
 
-        final var result = generator.generate(candidates);
+        final var result =
+                generator.generate(candidates);
 
         assertThat(result.source())
                 .isEqualTo("RULE_BASED");
 
-        assertThat(result.suggestions()).hasSize(1);
+        assertThat(result.suggestions())
+                .hasSize(1);
     }
 
     @Test
     void rejectsUnknownTaskKey() {
 
-        when(llmClient.chat(
-                eq(AiFeature.RISK_RESPONSE),
-                anyString(),
-                anyString()
-        )).thenReturn("""
-                [
-                  {
-                    "key": "UNKNOWN_TASK",
-                    "action": "담당자 변경 검토",
-                    "assumption": "가용 인력 확인"
-                  }
-                ]
-                """);
+        when(chatModel.call(any(Prompt.class)))
+                .thenReturn(
+                        ChatModels.reply("""
+                            [
+                              {
+                                "key": "UNKNOWN_TASK",
+                                "action": "담당자 변경 검토",
+                                "assumption": "가용 인력 확인"
+                              }
+                            ]
+                            """)
+                );
 
-        final var result = generator.generate(candidates);
+        final var result =
+                generator.generate(candidates);
 
         assertThat(result.source())
                 .isEqualTo("RULE_BASED");
@@ -142,7 +152,7 @@ class RiskResponseGeneratorTest {
 
         final var disabledGenerator =
                 new RiskResponseGenerator(
-                        llmClient,
+                        chatModel,
                         objectMapper,
                         false
                 );
@@ -153,7 +163,7 @@ class RiskResponseGeneratorTest {
         assertThat(result.source())
                 .isEqualTo("RULE_BASED");
 
-        verifyNoInteractions(llmClient);
+        verifyNoInteractions(chatModel);
     }
 
     @Test
@@ -162,8 +172,9 @@ class RiskResponseGeneratorTest {
         final var result =
                 generator.generate(List.of());
 
-        assertThat(result.suggestions()).isEmpty();
+        assertThat(result.suggestions())
+                .isEmpty();
 
-        verifyNoInteractions(llmClient);
+        verifyNoInteractions(chatModel);
     }
 }

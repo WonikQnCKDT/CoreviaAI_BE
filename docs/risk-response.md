@@ -70,7 +70,7 @@ priority는 전체 통합 순위가 아닌 유형별 순위이다.
 
 ## 7. LLM 적용 정책
 
-- 기존 LlmClient 재사용
+- 기존 Spring AI ChatModel 및 GovernedChatModel 재사용
 - AI 기능 유형: RISK_RESPONSE
 - 사내 모델 정책 적용
 - 담당자 이름 및 업무 원문 전달하지 않음

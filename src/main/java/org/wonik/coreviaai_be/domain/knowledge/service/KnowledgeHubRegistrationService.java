@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.wonik.coreviaai_be.domain.knowledge.entity.KnowledgeHubRegistration;
 import org.wonik.coreviaai_be.domain.knowledge.entity.type.KnowledgeRegistrationStatus;
+import org.wonik.coreviaai_be.domain.knowledge.indexing.KnowledgeIndexPublisher;
 import org.wonik.coreviaai_be.domain.knowledge.policy.KnowledgeHubAdminPolicy;
 import org.wonik.coreviaai_be.domain.knowledge.repository.KnowledgeHubRegistrationRepository;
 import org.wonik.coreviaai_be.domain.note.entity.Note;
@@ -32,6 +33,7 @@ public class KnowledgeHubRegistrationService {
 	private final NoteVersionRepository noteVersionRepository;
 	private final KnowledgeHubAdminPolicy adminPolicy;
 	private final Clock clock;
+	private final KnowledgeIndexPublisher knowledgeIndexPublisher;
 
 	/** 개인 노트를 등록 요청한다. 반려·해제된 노트는 같은 등록 행을 다시 대기 상태로 만든다. */
 	@Transactional
@@ -85,6 +87,7 @@ public class KnowledgeHubRegistrationService {
 		final NoteVersion snapshot = noteVersionRepository.save(
 			NoteVersion.of(note.getId(), nextVersionNo, note.getTitle(), note.getContent()));
 		registration.approve(snapshot.getId(), adminId, Instant.now(clock));
+		knowledgeIndexPublisher.enqueueUpsert(registration.getId());
 		return registration;
 	}
 
@@ -102,6 +105,7 @@ public class KnowledgeHubRegistrationService {
 		adminPolicy.requireKnowledgeHubAdmin(adminId);
 		final KnowledgeHubRegistration registration = find(registrationId);
 		registration.revoke(adminId, Instant.now(clock));
+		knowledgeIndexPublisher.enqueueDelete(registration.getId());
 		return registration;
 	}
 

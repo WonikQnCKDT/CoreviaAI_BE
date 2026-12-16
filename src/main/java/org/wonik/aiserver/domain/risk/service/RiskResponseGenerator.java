@@ -1,11 +1,15 @@
 package org.wonik.aiserver.domain.risk.service;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
+import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+
 import org.wonik.aiserver.llm.AiFeature;
-import org.wonik.aiserver.llm.LlmClient;
+import org.wonik.aiserver.llm.AiPrompt;
 import org.wonik.global.common.masking.SensitiveValueMasker;
 
 import tools.jackson.databind.ObjectMapper;
@@ -13,17 +17,17 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class RiskResponseGenerator {
 
-    private final LlmClient llmClient;
+    private final ChatModel chatModel;
     private final ObjectMapper objectMapper;
     private final boolean enabled;
 
     public RiskResponseGenerator(
-            final LlmClient llmClient,
+            final ChatModel chatModel,
             final ObjectMapper objectMapper,
             @Value("${app.ai.risk-response.enabled:false}")
             final boolean enabled
     ) {
-        this.llmClient = llmClient;
+        this.chatModel = chatModel;
         this.objectMapper = objectMapper;
         this.enabled = enabled;
     }
@@ -57,6 +61,7 @@ public class RiskResponseGenerator {
         }
 
         try {
+
             final String systemPrompt = """
                 당신은 기업 프로젝트 리스크 관리 전문가입니다.
 
@@ -86,7 +91,7 @@ public class RiskResponseGenerator {
                 """;
 
             final var input = candidates.stream()
-                    .map(candidate -> java.util.Map.of(
+                    .map(candidate -> Map.of(
                             "key", candidate.key(),
                             "evidence", candidate.evidence()
                     ))
@@ -95,15 +100,21 @@ public class RiskResponseGenerator {
             final String userPrompt =
                     objectMapper.writeValueAsString(input);
 
-            final String answer = llmClient.chat(
-                    AiFeature.RISK_RESPONSE,
-                    systemPrompt,
-                    userPrompt
+            // 기존 Spring AI 모델 정책 및 호출 구조 재사용
+            final String answer = AiPrompt.text(
+                    chatModel.call(
+                            AiPrompt.of(
+                                    AiFeature.RISK_RESPONSE,
+                                    systemPrompt,
+                                    userPrompt
+                            )
+                    )
             );
 
             if (answer == null
                     || answer.isBlank()
                     || answer.length() > 20000) {
+
                 return fallback(candidates);
             }
 
@@ -115,11 +126,12 @@ public class RiskResponseGenerator {
 
             if (parsed == null
                     || parsed.length != candidates.size()) {
+
                 return fallback(candidates);
             }
 
-            final var suggestions =
-                    new java.util.ArrayList<Suggestion>();
+            final List<Suggestion> suggestions =
+                    new ArrayList<>();
 
             for (int i = 0; i < parsed.length; i++) {
 
@@ -134,15 +146,17 @@ public class RiskResponseGenerator {
                     return fallback(candidates);
                 }
 
-                suggestions.add(new Suggestion(
-                        suggestion.key(),
-                        SensitiveValueMasker.mask(
-                                suggestion.action()
-                        ),
-                        SensitiveValueMasker.mask(
-                                suggestion.assumption()
+                suggestions.add(
+                        new Suggestion(
+                                suggestion.key(),
+                                SensitiveValueMasker.mask(
+                                        suggestion.action()
+                                ),
+                                SensitiveValueMasker.mask(
+                                        suggestion.assumption()
+                                )
                         )
-                ));
+                );
             }
 
             return new Result(

@@ -27,9 +27,9 @@
 
 POST는 현재 WBS에 대해 서버가 수치를 집계한다. 입력된 version이 최신과 다르면 409(CONCURRENT_MODIFICATION). 프로젝트 실제 종료일, 계산 가능한 말단 업무, 1명 이상의 배정 담당자가 없거나 비활성 프로젝트이면 기준 계획을 저장하지 않는다. 다른 PM의 동시 승인도 같은 버전을 중복 생성할 수 없다. 저장과 재계산 요청은 같은 트랜잭션이며 결과 갱신은 기존 비동기 worker가 처리한다. 아직 최신 점수의 planVersion이 새 승인 버전과 다르면 이전 계산 결과임에 유의한다.
 
-## ERD 변경 (V91)
+## ERD 변경 (V94)
 
-projects 1:N risk_baseline. risk_baseline의 (project_id, version) 유일 제약으로 프로젝트별 불변 버전을 관리한다. approved_by는 승인 당시 사용자 ID이며 기존 사용자 비활성화 정책에 따라 보존한다. risk_snapshot의 risk_score 및 score_basis(V90)에 산정 당시 planVersion, 승인 집계, 세 하위 점수와 계산 입력을 함께 남긴다. 기존 스냅샷은 갱신하지 않는다.
+projects 1:N risk_baseline. risk_baseline의 (project_id, version) 유일 제약으로 프로젝트별 불변 버전을 관리한다. approved_by는 승인 당시 사용자 ID이며 기존 사용자 비활성화 정책에 따라 보존한다. risk_snapshot의 risk_score 및 score_basis(V93)에 산정 당시 planVersion, 승인 집계, 세 하위 점수와 계산 입력을 함께 남긴다. 기존 스냅샷은 갱신하지 않는다.
 
 ## 산정 범위
 

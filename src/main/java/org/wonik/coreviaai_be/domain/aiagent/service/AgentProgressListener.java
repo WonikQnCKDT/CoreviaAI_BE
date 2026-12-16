@@ -25,6 +25,13 @@ public interface AgentProgressListener {
 	void onStage(AgentStage stage);
 
 	/**
+	 * 최종 답변의 글자 조각. 화면 스트리밍용이며 최종 답은 여전히 {@link AiAgentService#answer} 반환값이다.
+	 * 기본 구현은 조각을 무시한다.
+	 */
+	default void onAnswerDelta(String text) {
+	}
+
+	/**
 	 * 요청을 그만둬도 되는지 알려 준다. true면 Agent는 다음 단계에 들어가기 전에 멈추고 AI_TIMEOUT(504)으로 끝낸다.
 	 * 이미 진행 중인 LLM 호출은 중간에 끊지 않는다.
 	 * 현재 합의는 SSE 연결이 끊겨도 끝까지 생성해 저장하는 것이라 기본값은 false다(나중에 취소 기능을 위해 남겨 둠).

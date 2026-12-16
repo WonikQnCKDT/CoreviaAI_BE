@@ -16,11 +16,13 @@ class AiGovernancePropertiesTest {
                         "model-x", "INTERNAL", "EXTERNAL"
                 );
 
-        assertThat(properties.scope(AiFeature.WBS_DRAFT))
-                .isEqualTo(AiModelScope.INTERNAL);
+        assertThat(
+                properties.scope(AiFeature.WBS_DRAFT)
+        ).isEqualTo(AiModelScope.INTERNAL);
 
-        assertThat(properties.scope(AiFeature.MEETING_SUMMARY))
-                .isEqualTo(AiModelScope.EXTERNAL);
+        assertThat(
+                properties.scope(AiFeature.MEETING_SUMMARY)
+        ).isEqualTo(AiModelScope.EXTERNAL);
     }
 
     @Test
@@ -63,6 +65,8 @@ class AiGovernancePropertiesTest {
                     || feature == AiFeature.NOTE_SUMMARY
                     || feature == AiFeature.WEEKLY_REPORT
                     || feature == AiFeature.TASK_ELABORATION
+                    || feature == AiFeature.CHAT_CONTEXT_SUMMARY
+                    || feature == AiFeature.CHAT_ASSISTANT
                     || feature == AiFeature.RISK_RESPONSE;
 
             final AiModelScope expected = fixedInternal

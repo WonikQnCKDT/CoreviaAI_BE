@@ -8,11 +8,12 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
+import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.wonik.aiserver.llm.AiFeature;
-import org.wonik.aiserver.llm.LlmClient;
+import org.wonik.aiserver.llm.AiPrompt;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
 
@@ -24,11 +25,11 @@ import org.wonik.global.common.exception.ErrorCode;
 public class TaskElaborationGenerator {
 
 	private final TaskElaborationParser parser;
-	private final LlmClient llmClient;
+	private final ChatModel chatModel;
 
-	public TaskElaborationGenerator(final TaskElaborationParser parser, final LlmClient llmClient) {
+	public TaskElaborationGenerator(final TaskElaborationParser parser, final ChatModel chatModel) {
 		this.parser = parser;
-		this.llmClient = llmClient;
+		this.chatModel = chatModel;
 	}
 
 	@Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -54,7 +55,7 @@ public class TaskElaborationGenerator {
 			return thread;
 		});
 		final Future<String> future = executor.submit(
-			() -> llmClient.chat(AiFeature.TASK_ELABORATION, systemPrompt, userPrompt, schema));
+			() -> AiPrompt.text(chatModel.call(AiPrompt.of(AiFeature.TASK_ELABORATION, systemPrompt, userPrompt, schema))));
 		try {
 			return future.get(30, TimeUnit.SECONDS);
 		} catch (final TimeoutException ex) {
