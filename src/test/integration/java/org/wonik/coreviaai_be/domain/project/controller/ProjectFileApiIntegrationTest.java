@@ -180,6 +180,106 @@ class ProjectFileApiIntegrationTest extends ProjectApiTestSupport {
 			ErrorCode.INVALID_FILE_FOLDER);
 	}
 
+	@Test
+	@DisplayName("목록 검색·종류·즐겨찾기·정렬 조건을 함께 걸어도 결과와 커서가 맞고, 즐겨찾기 표시는 요청한 사람 것만 보인다")
+	void listsWithCombinedConditions() throws Exception {
+		final long projectId = fileProject("FILE-9");
+		final Cookie dev = loginAs(developer);
+		final Cookie pm = loginAs(creator);
+		final long pdf1 = uploadId(dev, projectId, "보고서_1.pdf");
+		final long pdf2 = uploadId(dev, projectId, "보고서%2.PDF");
+		final long docx = uploadId(dev, projectId, "회의록.docx");
+		final long png = uploadId(dev, projectId, "사진.png");
+		final long readme = uploadId(dev, projectId, "README");
+		final long hwp = uploadId(dev, projectId, "보고서.final.hwp");
+		favorite(developer.getId(), pdf1);
+		favorite(developer.getId(), docx);
+		favorite(creator.getId(), png);
+
+		assertThat(ids(list(dev, projectId))).containsExactly(hwp, readme, png, docx, pdf2, pdf1);
+		assertThat(ids(list(dev, projectId, "sort", "oldest"))).containsExactly(pdf1, pdf2, docx, png, readme, hwp);
+		assertThat(ids(list(dev, projectId, "q", "  보고서 "))).containsExactly(hwp, pdf2, pdf1);
+		// %·_는 글자 그대로 찾는다
+		assertThat(ids(list(dev, projectId, "q", "%"))).containsExactly(pdf2);
+		assertThat(ids(list(dev, projectId, "q", "_"))).containsExactly(pdf1);
+		assertThat(ids(list(dev, projectId, "type", "pdf"))).containsExactly(pdf2, pdf1);
+		assertThat(ids(list(dev, projectId, "type", "other"))).containsExactly(readme);
+		assertThat(ids(list(dev, projectId, "favorite", "false"))).hasSize(6);
+
+		// 즐겨찾기는 사람마다 따로다
+		final JsonNode devFavorites = list(dev, projectId, "favorite", "true");
+		assertThat(ids(devFavorites)).containsExactly(docx, pdf1);
+		assertThat(devFavorites.get("items").valueStream().allMatch(item -> item.get("favorite").asBoolean())).isTrue();
+		assertThat(ids(list(pm, projectId, "favorite", "true"))).containsExactly(png);
+		final JsonNode devAll = list(dev, projectId);
+		assertThat(favoriteOf(devAll, png)).isFalse();
+		assertThat(favoriteOf(devAll, pdf1)).isTrue();
+
+		// 조건을 모두 걸고 한 개씩 넘겨도 순서와 끝이 맞다
+		final JsonNode first = list(dev, projectId, "q", "보고서", "type", "pdf", "sort", "oldest", "size", "1");
+		assertThat(ids(first)).containsExactly(pdf1);
+		assertThat(first.get("hasNext").asBoolean()).isTrue();
+		final String cursor = first.get("nextCursor").asString();
+		final JsonNode second = list(dev, projectId, "q", "보고서", "type", "pdf", "sort", "oldest", "size", "1",
+			"cursor", cursor);
+		assertThat(ids(second)).containsExactly(pdf2);
+		assertThat(second.get("hasNext").asBoolean()).isFalse();
+		// 조건이 하나라도 다르거나 다른 프로젝트면 같은 커서를 쓸 수 없다
+		expectError(listAs(dev, projectId, "q", "보고서", "type", "pdf", "size", "1", "cursor", cursor),
+			ErrorCode.INVALID_CURSOR);
+		final long otherId = fileProject("FILE-10");
+		expectError(listAs(dev, otherId, "q", "보고서", "type", "pdf", "sort", "oldest", "size", "1", "cursor", cursor),
+			ErrorCode.INVALID_CURSOR);
+
+		// 지운 파일은 즐겨찾기 목록에서도 빠진다
+		deleteAs(dev, PROJECTS + "/{id}/files/{fileId}", projectId, pdf1).andExpect(status().isOk());
+		assertThat(ids(list(dev, projectId, "favorite", "true"))).containsExactly(docx);
+	}
+
+	@Test
+	@DisplayName("목록 조건의 모르는 값과 101자 검색어는 400 INVALID_FILE_LIST_QUERY, 100자 검색어는 받는다")
+	void rejectsInvalidListConditions() throws Exception {
+		final long projectId = fileProject("FILE-11");
+		final Cookie dev = loginAs(developer);
+
+		expectError(listAs(dev, projectId, "sort", "newest"), ErrorCode.INVALID_FILE_LIST_QUERY);
+		expectError(listAs(dev, projectId, "type", "txt"), ErrorCode.INVALID_FILE_LIST_QUERY);
+		expectError(listAs(dev, projectId, "favorite", "yes"), ErrorCode.INVALID_FILE_LIST_QUERY);
+		expectError(listAs(dev, projectId, "q", "가".repeat(101)), ErrorCode.INVALID_FILE_LIST_QUERY);
+		assertThat(ids(list(dev, projectId, "q", "가".repeat(100)))).isEmpty();
+		expectError(listAs(loginAs(outsider), projectId, "q", "a"), ErrorCode.PROJECT_FILE_FORBIDDEN);
+	}
+
+	private long uploadId(final Cookie cookie, final long projectId, final String name) throws Exception {
+		return readResponse(upload(cookie, projectId, name, "application/octet-stream", CONTENT)).get("id").asLong();
+	}
+
+	private void favorite(final Long userId, final long fileId) {
+		jdbcTemplate.update("insert into file_favorites (user_id, file_id, created_at) values (?, ?, current_timestamp)",
+			userId, fileId);
+	}
+
+	private ResultActions listAs(final Cookie cookie, final long projectId, final String... params) throws Exception {
+		final var request = get(PROJECTS + "/{id}/files", projectId).cookie(cookie);
+		for (int i = 0; i < params.length; i += 2) {
+			request.param(params[i], params[i + 1]);
+		}
+		return mockMvc.perform(request);
+	}
+
+	private JsonNode list(final Cookie cookie, final long projectId, final String... params) throws Exception {
+		return readResponse(listAs(cookie, projectId, params));
+	}
+
+	private static List<Long> ids(final JsonNode page) {
+		return page.get("items").valueStream().map(item -> item.get("id").asLong()).toList();
+	}
+
+	private static boolean favoriteOf(final JsonNode page, final long fileId) {
+		return page.get("items").valueStream().filter(item -> item.get("id").asLong() == fileId)
+			.findFirst().orElseThrow().get("favorite").asBoolean();
+	}
+
 	/** 기본 생성 요청에 FILE 기능을 켠 프로젝트를 만든다(기본 기능 목록에는 FILE이 없다). */
 	private long fileProject(final String code) throws Exception {
 		final Map<String, Object> body = validCreateBody(code);

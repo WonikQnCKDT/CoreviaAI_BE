@@ -30,6 +30,7 @@ import org.wonik.global.audit.AuditActor;
 import org.wonik.global.common.pagination.CursorPage;
 import org.wonik.global.common.pagination.CursorPageRequest;
 import org.wonik.global.common.response.ApiResponse;
+import org.wonik.global.storage.FileListQuery;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -48,14 +49,20 @@ public class PersonalFileController {
 
 	private final PersonalFileService fileService;
 
+	/** 검색 q·정렬 sort(latest|oldest)·종류 type·즐겨찾기 favorite(true|false) 조건 목록(SCRUM-207). 조건은 AND다. */
 	@GetMapping
 	public ApiResponse<CursorPage<PersonalFileResponse>> findPage(
 		final AuditActor actor,
 		@RequestParam(required = false) final String cursor,
 		@RequestParam(defaultValue = "" + CursorPageRequest.DEFAULT_SIZE)
-		@Min(1) @Max(CursorPageRequest.MAX_SIZE) final int size
+		@Min(1) @Max(CursorPageRequest.MAX_SIZE) final int size,
+		@RequestParam(required = false) final String q,
+		@RequestParam(required = false) final String sort,
+		@RequestParam(required = false) final String type,
+		@RequestParam(required = false) final String favorite
 	) {
-		return ApiResponse.success(fileService.findPage(actor.userId(), CursorPageRequest.of(cursor, size)));
+		return ApiResponse.success(fileService.findPage(actor.userId(), FileListQuery.of(q, sort, type, favorite),
+			cursor, size));
 	}
 
 	@PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
