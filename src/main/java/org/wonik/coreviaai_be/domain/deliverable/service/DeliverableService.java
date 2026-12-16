@@ -18,7 +18,6 @@ import org.wonik.coreviaai_be.domain.deliverable.entity.DeliverableVersion;
 import org.wonik.coreviaai_be.domain.deliverable.entity.type.DeliverableApprovalAction;
 import org.wonik.coreviaai_be.domain.deliverable.entity.type.DeliverableApprovalStatus;
 import org.wonik.coreviaai_be.domain.deliverable.entity.type.DeliverableDecision;
-import org.wonik.coreviaai_be.domain.deliverable.dto.response.DeliverableDetailResponse;
 import org.wonik.coreviaai_be.domain.deliverable.policy.DeliverableApprovalPolicy;
 import org.wonik.coreviaai_be.domain.deliverable.repository.DeliverableApprovalHistoryRepository;
 import org.wonik.coreviaai_be.domain.deliverable.repository.DeliverableApprovalRequestRepository;
@@ -120,7 +119,7 @@ public class DeliverableService {
 	 * 같은 requestId에 다른 산출물·내용이면 409.
 	 */
 	@Transactional
-	public DeliverableDetailResponse addVersion(
+	public DeliverableDetail addVersion(
 		final AuditActor actor,
 		final Long projectId,
 		final UUID requestId,
@@ -132,9 +131,8 @@ public class DeliverableService {
 		final String hash = RequestFingerprint.of(projectId, deliverableId, optional(comment, COMMENT_MAX), fileId,
 			requestApproval);
 		return idempotentRequests.execute(actor.userId(), DELIVERABLE_VERSION_CREATE, requestId, hash,
-			DeliverableDetailResponse.class,
-			() -> DeliverableDetailResponse.from(addVersionOnce(actor, projectId, deliverableId, comment, fileId,
-				requestApproval)));
+			DeliverableDetail.class,
+			() -> addVersionOnce(actor, projectId, deliverableId, comment, fileId, requestApproval));
 	}
 
 	private DeliverableDetail addVersionOnce(
@@ -315,7 +313,7 @@ public class DeliverableService {
 		final List<DeliverableApprovalHistory> histories = latest == null
 			? List.of()
 			: historyRepository.findAllByRequestIdOrderByIdAsc(latest.getId());
-		return new DeliverableDetail(deliverable, versions, latest, histories);
+		return DeliverableDetail.of(deliverable, versions, latest, histories);
 	}
 
 	private DeliverableApprovalView viewOf(final DeliverableApprovalRequest request) {

@@ -50,7 +50,8 @@ public class WbsTaskController {
 		@PathVariable @Positive final Long projectId,
 		@Valid @RequestBody final CreateWbsTaskRequest request
 	) {
-		return ApiResponse.success(taskService.createIdempotent(actor, projectId, request.requestId(), request.toCommand()));
+		return ApiResponse.success(WbsTaskChangeResponse.from(
+			taskService.createIdempotent(actor, projectId, request.requestId(), request.toCommand())));
 	}
 
 	@PatchMapping("/{taskId}")
