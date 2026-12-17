@@ -79,6 +79,8 @@ public class MeetingService {
 	public static final int MAX_DECISIONS = 100;
 	public static final int MAX_ACTION_ITEMS = 100;
 	private static final String LIKE_ESCAPE = "\\";
+	/** 첫 페이지 커서. 모든 회의 일시보다 뒤라서 조건이 항상 참이 된다. PostgreSQL timestamp 범위 안의 값이다. */
+	private static final Instant FIRST_PAGE_HELD_AT = Instant.parse("9999-12-31T23:59:59Z");
 	private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Seoul");
 	private static final String MEETING_CREATE = "MEETING_CREATE";
 	private static final String ACTION_ITEM_CONVERT = "ACTION_ITEM_CONVERT";
@@ -104,9 +106,11 @@ public class MeetingService {
 		accessPolicy.getReadableProject(viewerId, projectId);
 		final String normalizedKeyword = normalizeKeyword(keyword);
 		final MeetingCursor decoded = MeetingCursor.decode(cursor, projectId, normalizedKeyword);
+		// 첫 페이지도 null 대신 센티널 커서를 넘긴다. PostgreSQL은 null 파라미터의 타입을 알 수 없어 쿼리를 실패시킨다.
+		final Instant cursorHeldAt = decoded == null ? FIRST_PAGE_HELD_AT : decoded.heldAt();
+		final long cursorId = decoded == null ? Long.MAX_VALUE : decoded.id();
 		final List<Meeting> fetched = meetingRepository.searchPage(projectId,
-			decoded == null ? null : decoded.heldAt(), decoded == null ? null : decoded.id(),
-			likePattern(normalizedKeyword), PageRequest.of(0, size + 1));
+			cursorHeldAt, cursorId, likePattern(normalizedKeyword), PageRequest.of(0, size + 1));
 		final boolean hasNext = fetched.size() > size;
 		final List<Meeting> page = hasNext ? List.copyOf(fetched.subList(0, size)) : List.copyOf(fetched);
 		final Map<Long, User> users = usersById(page.stream().map(Meeting::getAuthorUserId).collect(Collectors.toSet()));
