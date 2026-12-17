@@ -10,7 +10,7 @@ import java.util.List;
 
 import org.flywaydb.core.api.migration.BaseJavaMigration;
 import org.flywaydb.core.api.migration.Context;
-import org.wonik.coreviaai_be.domain.note.crypto.NoteContentCipher;
+import org.wonik.coreviaai_be.domain.feature.note.crypto.NoteContentCipher;
 
 /**
  * 기존 노트 본문 암호화 전환. notes.content와 note_versions.content의 평문을 AES-GCM 암호문으로 바꾼다.

@@ -2,7 +2,7 @@ package org.wonik.coreviaai_be.domain.knowledge.dto.response;
 
 import java.time.Instant;
 
-import org.wonik.coreviaai_be.domain.note.entity.NoteVersion;
+import org.wonik.coreviaai_be.domain.feature.note.entity.NoteVersion;
 
 public record KnowledgeHubVersionResponse(
 	Long versionId,

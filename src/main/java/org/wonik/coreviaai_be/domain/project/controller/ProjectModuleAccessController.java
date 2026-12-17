@@ -9,8 +9,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.service.ProjectModuleAccessService;
-import org.wonik.coreviaai_be.domain.note.entity.type.NoteShareType;
-import org.wonik.coreviaai_be.domain.note.repository.NoteShareRepository;
+import org.wonik.coreviaai_be.domain.feature.note.entity.type.NoteShareType;
+import org.wonik.coreviaai_be.domain.feature.note.repository.NoteShareRepository;
 import org.wonik.global.common.response.ApiResponse;
 import org.wonik.global.jwt.LoginUser;
 

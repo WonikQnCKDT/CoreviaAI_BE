@@ -4,11 +4,11 @@ import java.time.Clock;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
-import org.wonik.coreviaai_be.domain.indexing.IndexingOperation;
-import org.wonik.coreviaai_be.domain.indexing.IndexingOutboxEntry;
-import org.wonik.coreviaai_be.domain.indexing.IndexingOutboxRepository;
-import org.wonik.coreviaai_be.domain.indexing.IndexingSourceKind;
-import org.wonik.coreviaai_be.domain.indexing.IndexingStatus;
+import org.wonik.coreviaai_be.domain.ai.indexing.IndexingOperation;
+import org.wonik.coreviaai_be.domain.ai.indexing.IndexingOutboxEntry;
+import org.wonik.coreviaai_be.domain.ai.indexing.IndexingOutboxRepository;
+import org.wonik.coreviaai_be.domain.ai.indexing.IndexingSourceKind;
+import org.wonik.coreviaai_be.domain.ai.indexing.IndexingStatus;
 
 /** 지식 허브 승인·공개 해제 때 색인 요청을 대기열에 넣는다. 꺼져 있으면 아무 것도 쓰지 않는다. */
 @Component
