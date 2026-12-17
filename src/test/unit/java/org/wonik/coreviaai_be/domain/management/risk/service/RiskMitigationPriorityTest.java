@@ -14,7 +14,7 @@ import org.wonik.coreviaai_be.domain.management.risk.engine.judge.ImpactStatus;
 import org.wonik.coreviaai_be.domain.management.risk.engine.judge.OverloadJudge;
 import org.wonik.coreviaai_be.domain.management.risk.engine.result.PersonLoadResult;
 
-class RiskResponsePriorityTest {
+class RiskMitigationPriorityTest {
 
     private static final BigDecimal ZERO = BigDecimal.ZERO;
 
@@ -47,7 +47,7 @@ class RiskResponsePriorityTest {
                         "-30", "90", 0, 0, ImpactStatus.NONE, 0, 0)
         );
 
-        assertThat(RiskResponsePriority.delay(tasks))
+        assertThat(RiskMitigationPriority.delay(tasks))
                 .extracting(RiskTaskDetailResponse::taskId)
                 .containsExactly(5L, 3L, 4L, 7L, 2L, 8L, 1L);
     }
@@ -77,7 +77,7 @@ class RiskResponsePriorityTest {
                         OverloadJudge.Judgment.OVERLOAD_RISK)
         );
 
-        assertThat(RiskResponsePriority.overload(persons))
+        assertThat(RiskMitigationPriority.overload(persons))
                 .extracting(PersonLoadResult::personId)
                 .containsExactly(2L, 5L, 3L, 1L);
     }
@@ -115,7 +115,7 @@ class RiskResponsePriorityTest {
                         ImpactStatus.NONE, 0, 0)
         );
 
-        assertThat(RiskResponsePriority.impact(tasks))
+        assertThat(RiskMitigationPriority.impact(tasks))
                 .extracting(RiskTaskDetailResponse::taskId)
                 .containsExactly(6L, 2L, 1L, 3L, 4L);
     }

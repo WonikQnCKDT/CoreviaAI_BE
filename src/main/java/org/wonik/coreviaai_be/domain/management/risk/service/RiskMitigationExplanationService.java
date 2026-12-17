@@ -5,14 +5,14 @@ import java.util.List;
 
 import org.springframework.stereotype.Service;
 
-import org.wonik.aiserver.domain.risk.service.RiskResponseGenerator;
+import org.wonik.aiserver.domain.risk.service.RiskMitigationGenerator;
 
-import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskResponseEvaluator.Assessment;
-import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskResponseEvaluator.RankedResponse;
+import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskMitigationEvaluator.Assessment;
+import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskMitigationEvaluator.RankedResponse;
 
 import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskSimulationEngine.ChangeType;
 
-import org.wonik.coreviaai_be.domain.management.risk.service.RiskRecommendationService.RecommendationView;
+import org.wonik.coreviaai_be.domain.management.risk.service.RiskMitigationRecommendationService.RecommendationView;
 
 import lombok.RequiredArgsConstructor;
 
@@ -25,11 +25,11 @@ import lombok.RequiredArgsConstructor;
  */
 @Service
 @RequiredArgsConstructor
-public class RiskRecommendationExplanationService {
+public class RiskMitigationExplanationService {
 
-    private final RiskRecommendationService recommendationService;
+    private final RiskMitigationRecommendationService recommendationService;
 
-    private final RiskResponseGenerator generator;
+    private final RiskMitigationGenerator generator;
 
     /**
      * 대응 방안별 설명.
@@ -84,12 +84,12 @@ public class RiskRecommendationExplanationService {
                     List.of());
         }
 
-        final List<RiskResponseGenerator.Candidate> input =
+        final List<RiskMitigationGenerator.Candidate> input =
                 recommendations.stream()
                         .map(this::toGeneratorCandidate)
                         .toList();
 
-        final RiskResponseGenerator.Result generated =
+        final RiskMitigationGenerator.Result generated =
                 generator.explain(input);
 
         final List<Explanation> explanations =
@@ -102,7 +102,7 @@ public class RiskRecommendationExplanationService {
             final RankedResponse recommendation =
                     recommendations.get(i);
 
-            final RiskResponseGenerator.Suggestion suggestion =
+            final RiskMitigationGenerator.Suggestion suggestion =
                     generated.suggestions().get(i);
 
             explanations.add(
@@ -131,7 +131,7 @@ public class RiskRecommendationExplanationService {
      * 프로젝트명, 업무명, 담당자명,
      * 실제 업무 및 사용자 ID는 전달하지 않는다.
      */
-    private RiskResponseGenerator.Candidate toGeneratorCandidate(
+    private RiskMitigationGenerator.Candidate toGeneratorCandidate(
             final RankedResponse recommendation) {
 
         final Assessment assessment =
@@ -278,7 +278,7 @@ public class RiskRecommendationExplanationService {
                     + "확인해야 합니다.";
         }
 
-        return new RiskResponseGenerator.Candidate(
+        return new RiskMitigationGenerator.Candidate(
                 key,
                 evidence,
                 fallbackAction,

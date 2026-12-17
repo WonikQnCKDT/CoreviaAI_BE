@@ -19,26 +19,26 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.Prompt;
 
-import org.wonik.aiserver.domain.risk.service.RiskResponseGenerator;
+import org.wonik.aiserver.domain.risk.service.RiskMitigationGenerator;
 
 import org.wonik.coreviaai_be.domain.management.risk.engine.judge.ImpactStatus;
 
-import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskResponseEvaluator.Assessment;
-import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskResponseEvaluator.Candidate;
-import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskResponseEvaluator.EvaluationStatus;
-import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskResponseEvaluator.RankedResponse;
+import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskMitigationEvaluator.Assessment;
+import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskMitigationEvaluator.Candidate;
+import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskMitigationEvaluator.EvaluationStatus;
+import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskMitigationEvaluator.RankedResponse;
 
 import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskSimulationEngine.Change;
 import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskSimulationEngine.ChangeType;
 
-import org.wonik.coreviaai_be.domain.management.risk.service.RiskRecommendationService.RecommendationView;
+import org.wonik.coreviaai_be.domain.management.risk.service.RiskMitigationRecommendationService.RecommendationView;
 
 import tools.jackson.databind.ObjectMapper;
 
-class RiskRecommendationExplanationServiceTest {
+class RiskMitigationExplanationServiceTest {
 
-    private final RiskRecommendationService recommendationService =
-            mock(RiskRecommendationService.class);
+    private final RiskMitigationRecommendationService recommendationService =
+            mock(RiskMitigationRecommendationService.class);
 
     private final ChatModel chatModel =
             mock(ChatModel.class);
@@ -257,16 +257,16 @@ class RiskRecommendationExplanationServiceTest {
         verifyNoInteractions(chatModel);
     }
 
-    private RiskRecommendationExplanationService service(
+    private RiskMitigationExplanationService service(
             final boolean enabled) {
 
         var generator =
-                new RiskResponseGenerator(
+                new RiskMitigationGenerator(
                         chatModel,
                         new ObjectMapper(),
                         enabled);
 
-        return new RiskRecommendationExplanationService(
+        return new RiskMitigationExplanationService(
                 recommendationService,
                 generator);
     }

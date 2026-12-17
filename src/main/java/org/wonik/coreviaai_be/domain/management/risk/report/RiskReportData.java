@@ -10,7 +10,7 @@ import org.wonik.coreviaai_be.domain.management.risk.dto.response.RiskTaskDetail
 
 import org.wonik.coreviaai_be.domain.management.risk.engine.result.PersonLoadResult;
 
-import org.wonik.coreviaai_be.domain.management.risk.service.RiskRecommendationService.RecommendationView;
+import org.wonik.coreviaai_be.domain.management.risk.service.RiskMitigationRecommendationService.RecommendationView;
 import org.wonik.coreviaai_be.domain.management.risk.service.RiskScenarioService.ScenarioView;
 
 /**

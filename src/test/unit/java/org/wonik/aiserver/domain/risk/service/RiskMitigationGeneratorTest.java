@@ -18,7 +18,7 @@ import org.wonik.aiserver.llm.ChatModels;
 
 import tools.jackson.databind.json.JsonMapper;
 
-class RiskResponseGeneratorTest {
+class RiskMitigationGeneratorTest {
 
     private final ChatModel chatModel =
             mock(ChatModel.class);
@@ -26,16 +26,16 @@ class RiskResponseGeneratorTest {
     private final JsonMapper objectMapper =
             JsonMapper.builder().build();
 
-    private final RiskResponseGenerator generator =
-            new RiskResponseGenerator(
+    private final RiskMitigationGenerator generator =
+            new RiskMitigationGenerator(
                     chatModel,
                     objectMapper,
                     true
             );
 
-    private final List<RiskResponseGenerator.Candidate> candidates =
+    private final List<RiskMitigationGenerator.Candidate> candidates =
             List.of(
-                    new RiskResponseGenerator.Candidate(
+                    new RiskMitigationGenerator.Candidate(
                             "TASK_1",
                             "지연 발생, 잔여 공수 2MD, 가용 공수 0MD",
                             "부족 공수 확보 및 일정 재검토",
@@ -151,7 +151,7 @@ class RiskResponseGeneratorTest {
     void doesNotCallLlmWhenDisabled() {
 
         final var disabledGenerator =
-                new RiskResponseGenerator(
+                new RiskMitigationGenerator(
                         chatModel,
                         objectMapper,
                         false

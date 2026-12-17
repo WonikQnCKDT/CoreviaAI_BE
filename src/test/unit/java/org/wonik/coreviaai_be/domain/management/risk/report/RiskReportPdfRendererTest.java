@@ -30,15 +30,15 @@ import org.wonik.coreviaai_be.domain.management.risk.engine.judge.OverloadJudge;
 
 import org.wonik.coreviaai_be.domain.management.risk.engine.result.PersonLoadResult;
 
-import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskResponseEvaluator.Assessment;
-import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskResponseEvaluator.Candidate;
-import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskResponseEvaluator.EvaluationStatus;
-import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskResponseEvaluator.RankedResponse;
+import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskMitigationEvaluator.Assessment;
+import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskMitigationEvaluator.Candidate;
+import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskMitigationEvaluator.EvaluationStatus;
+import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskMitigationEvaluator.RankedResponse;
 
 import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskSimulationEngine.Change;
 import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskSimulationEngine.ChangeType;
 
-import org.wonik.coreviaai_be.domain.management.risk.service.RiskRecommendationService.RecommendationView;
+import org.wonik.coreviaai_be.domain.management.risk.service.RiskMitigationRecommendationService.RecommendationView;
 
 import org.wonik.coreviaai_be.domain.management.risk.service.RiskScenarioService.ScenarioView;
 

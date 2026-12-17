@@ -27,7 +27,7 @@ import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskSimul
 
 import org.wonik.coreviaai_be.domain.management.risk.report.RiskReportData.TaskRow;
 
-import org.wonik.coreviaai_be.domain.management.risk.service.RiskResponsePriority;
+import org.wonik.coreviaai_be.domain.management.risk.service.RiskMitigationPriority;
 
 /**
  * AI 리스크 분석 PDF 보고서 생성.
@@ -600,13 +600,13 @@ public class RiskReportPdfRenderer {
                         .toList();
 
         final var delay =
-                RiskResponsePriority.delay(tasks);
+                RiskMitigationPriority.delay(tasks);
 
         final var impact =
-                RiskResponsePriority.impact(tasks);
+                RiskMitigationPriority.impact(tasks);
 
         final var overload =
-                RiskResponsePriority.overload(
+                RiskMitigationPriority.overload(
                         data.persons()
                                 .stream()
                                 .map(
@@ -951,7 +951,7 @@ public class RiskReportPdfRenderer {
 
         pdf.section("일정 영향 업무");
 
-        final var impactPriority = RiskResponsePriority.impact(
+        final var impactPriority = RiskMitigationPriority.impact(
                 data.tasks().stream().map(TaskRow::result).toList());
         if (!impactPriority.isEmpty()) {
             final var main = impactPriority.get(0);

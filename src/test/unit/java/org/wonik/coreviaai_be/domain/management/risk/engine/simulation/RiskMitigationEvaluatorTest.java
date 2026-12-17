@@ -16,14 +16,14 @@ import org.wonik.coreviaai_be.domain.management.risk.engine.input.TaskInput;
 
 import org.wonik.coreviaai_be.domain.management.risk.engine.judge.ImpactStatus;
 
-import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskResponseEvaluator.Assessment;
-import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskResponseEvaluator.Candidate;
-import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskResponseEvaluator.EvaluationStatus;
+import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskMitigationEvaluator.Assessment;
+import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskMitigationEvaluator.Candidate;
+import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskMitigationEvaluator.EvaluationStatus;
 
 import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskSimulationEngine.Change;
 import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskSimulationEngine.ChangeType;
 
-class RiskResponseEvaluatorTest {
+class RiskMitigationEvaluatorTest {
 
     private static final LocalDate BASE =
             LocalDate.of(2026, 12, 9);
@@ -35,7 +35,7 @@ class RiskResponseEvaluatorTest {
                 supportCandidate("SUPPORT-1");
 
         var result =
-                RiskResponseEvaluator.evaluate(
+                RiskMitigationEvaluator.evaluate(
                         input(true),
                         candidate);
 
@@ -63,7 +63,7 @@ class RiskResponseEvaluatorTest {
                 input(true);
 
         var results =
-                RiskResponseEvaluator.evaluateAll(
+                RiskMitigationEvaluator.evaluateAll(
                         original,
                         List.of(
                                 supportCandidate("SUPPORT-1"),
@@ -96,14 +96,14 @@ class RiskResponseEvaluatorTest {
     void excludesCandidatesWithoutImprovement() {
 
         var unchanged =
-                RiskResponseEvaluator.evaluate(
+                RiskMitigationEvaluator.evaluate(
                         input(true),
                         effortCandidate(
                                 "NO-CHANGE",
                                 "4"));
 
         var improved =
-                RiskResponseEvaluator.evaluate(
+                RiskMitigationEvaluator.evaluate(
                         input(true),
                         supportCandidate(
                                 "SUPPORT-1"));
@@ -115,7 +115,7 @@ class RiskResponseEvaluatorTest {
                 .isZero();
 
         var ranked =
-                RiskResponseEvaluator.rank(
+                RiskMitigationEvaluator.rank(
                         List.of(
                                 unchanged,
                                 improved));
@@ -150,7 +150,7 @@ class RiskResponseEvaluatorTest {
                         ImpactStatus.NONE);
 
         var ranked =
-                RiskResponseEvaluator.rank(
+                RiskMitigationEvaluator.rank(
                         List.of(small, large));
 
         assertThat(
@@ -193,7 +193,7 @@ class RiskResponseEvaluatorTest {
                         ImpactStatus.NONE);
 
         var ranked =
-                RiskResponseEvaluator.rank(
+                RiskMitigationEvaluator.rank(
                         List.of(
                                 individual,
                                 successor,
@@ -247,7 +247,7 @@ class RiskResponseEvaluatorTest {
                         1);
 
         var ranked =
-                RiskResponseEvaluator.rank(
+                RiskMitigationEvaluator.rank(
                         List.of(
                                 worsened,
                                 improved));
@@ -267,7 +267,7 @@ class RiskResponseEvaluatorTest {
     void keepsMissingScoreAsNull() {
 
         var result =
-                RiskResponseEvaluator.evaluate(
+                RiskMitigationEvaluator.evaluate(
                         input(false),
                         supportCandidate(
                                 "SUPPORT-1"));
@@ -289,7 +289,7 @@ class RiskResponseEvaluatorTest {
                 .isNull();
 
         assertThat(
-                RiskResponseEvaluator.rank(
+                RiskMitigationEvaluator.rank(
                         List.of(result)))
                 .isEmpty();
     }
