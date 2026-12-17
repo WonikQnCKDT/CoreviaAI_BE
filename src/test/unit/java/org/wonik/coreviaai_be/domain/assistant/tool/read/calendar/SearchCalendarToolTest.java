@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -28,6 +29,7 @@ import org.wonik.coreviaai_be.domain.aiagent.service.result.AgentSource;
 import org.wonik.coreviaai_be.domain.aiagent.service.result.AgentSourceType;
 import org.wonik.coreviaai_be.domain.assistant.collector.ToolCallCollector;
 import org.wonik.coreviaai_be.domain.assistant.collector.ToolContextKeys;
+import org.wonik.coreviaai_be.domain.assistant.tool.read.ProjectDataGuard;
 import org.wonik.coreviaai_be.domain.projectcalendar.service.ProjectCalendarService;
 import org.wonik.coreviaai_be.domain.projectcalendar.service.result.ProjectCalendarItem;
 import org.wonik.coreviaai_be.domain.schedule.service.CalendarService;
@@ -48,6 +50,13 @@ class SearchCalendarToolTest {
 
 	private final CalendarService calendarService = mock(CalendarService.class);
 	private final ProjectCalendarService projectCalendarService = mock(ProjectCalendarService.class);
+	private final ProjectDataGuard projectDataGuard = mock(ProjectDataGuard.class);
+
+	/** 기본은 프로젝트 데이터를 볼 수 있는 사용자(USER·EXECUTIVE). 시스템 관리자 테스트만 바꾼다. */
+	@BeforeEach
+	void allowProjects() {
+		when(projectDataGuard.canReadProjects(USER_ID)).thenReturn(true);
+	}
 
 	// ===== 내 캘린더(MY) =====
 
@@ -136,7 +145,7 @@ class SearchCalendarToolTest {
 	}
 
 	@Test
-	@DisplayName("내 캘린더는 개인 일정과 담당 업무를 시간 형식과 출처(근거 링크)와 함께 돌려준다")
+	@DisplayName("내 캘린더는 개인 일정과 담당 업무를 시간 형식과 출처(근거 링크)와 함께 돌려주고, 시스템 역할 확인은 하지 않는다")
 	void returnsMyItemsWithSources() {
 		final CalendarItem meeting = new CalendarItem(31L, "PERSONAL", "설계 리뷰",
 			Instant.parse("2026-12-18T05:00:00Z"), Instant.parse("2026-12-18T06:00:00Z"), false, null, null, null, null);
@@ -157,7 +166,7 @@ class SearchCalendarToolTest {
 			.containsExactly(
 				tuple(AgentSourceType.PERSONAL_EVENT, 31L, LocalDate.of(2026, 12, 18)),
 				tuple(AgentSourceType.TASK, 120L, LocalDate.of(2026, 12, 15)));
-		verifyNoInteractions(projectCalendarService);
+		verifyNoInteractions(projectCalendarService, projectDataGuard);
 	}
 
 	@Test
@@ -252,6 +261,35 @@ class SearchCalendarToolTest {
 		verifyNoInteractions(calendarService, projectCalendarService);
 	}
 
+	@Test
+	@DisplayName("시스템 관리자는 프로젝트 API처럼 PROJECT 조회가 막히고, 프로젝트를 되묻지 않고 바로 거절한다")
+	void blocksSystemAdminFromProject() {
+		when(projectDataGuard.canReadProjects(USER_ID)).thenReturn(false);
+		final ToolCallCollector collector = new ToolCallCollector();
+
+		final String onProjectScreen = tool(NOW)
+			.searchCalendar("PROJECT", "THIS_WEEK", null, null, null, contextOnProject(collector, 7L));
+		final String withoutProject = tool(NOW)
+			.searchCalendar("PROJECT", "THIS_WEEK", null, null, null, context(collector));
+
+		assertThat(onProjectScreen).isEqualTo("{\"error\":\"PROJECT_DATA_NOT_ALLOWED\"}");
+		assertThat(withoutProject).isEqualTo("{\"error\":\"PROJECT_DATA_NOT_ALLOWED\"}");
+		assertThat(collector.searched()).isFalse();
+		verifyNoInteractions(calendarService, projectCalendarService);
+	}
+
+	@Test
+	@DisplayName("시스템 역할을 확인하지 못하면 원문 없이 CALENDAR_UNAVAILABLE을 돌려주고 조회하지 않는다")
+	void guardFailureHidesMessage() {
+		when(projectDataGuard.canReadProjects(USER_ID)).thenThrow(new CustomException(ErrorCode.USER_NOT_FOUND));
+
+		final String result = tool(NOW)
+			.searchCalendar("PROJECT", "THIS_WEEK", null, null, 7L, context(new ToolCallCollector()));
+
+		assertThat(result).isEqualTo("{\"error\":\"CALENDAR_UNAVAILABLE\"}");
+		verifyNoInteractions(projectCalendarService);
+	}
+
 	@ParameterizedTest(name = "{0} → {1}")
 	@CsvSource({
 		"FEATURE_DISABLED, PROJECT_CALENDAR_DISABLED",
@@ -298,7 +336,8 @@ class SearchCalendarToolTest {
 	// ===== 도우미 =====
 
 	private SearchCalendarTool tool(final Instant now) {
-		return new SearchCalendarTool(calendarService, projectCalendarService, Clock.fixed(now, ZoneOffset.UTC));
+		return new SearchCalendarTool(calendarService, projectCalendarService, projectDataGuard,
+			Clock.fixed(now, ZoneOffset.UTC));
 	}
 
 	private void returnsMine(final CalendarPage page) {
