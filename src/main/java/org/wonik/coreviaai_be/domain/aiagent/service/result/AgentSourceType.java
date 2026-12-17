@@ -26,6 +26,9 @@ public enum AgentSourceType {
 	/** 업무. sourceId = wbs_tasks.id */
 	TASK,
 
+	/** 개인 할 일. sourceId = personal_todos.id */
+	PERSONAL_TODO,
+
 	/** 마일스톤. sourceId = milestones.id */
 	MILESTONE,
 
