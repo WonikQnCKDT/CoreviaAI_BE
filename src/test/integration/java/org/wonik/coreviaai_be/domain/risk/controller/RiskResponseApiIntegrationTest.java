@@ -79,6 +79,10 @@ class RiskResponseApiIntegrationTest
         member = loginAs(developer);
     }
 
+    /**
+     * 동일한 분석 스냅샷을 기준으로
+     * 일정 지연, 과부하, 일정 영향도 대응 방안을 생성한다.
+     */
     @Test
     void returnsRecommendationsFromSameSnapshot()
             throws Exception {
@@ -175,21 +179,157 @@ class RiskResponseApiIntegrationTest
         ).isEqualTo(snapshotId);
     }
 
+    /**
+     * 프로젝트 조회 권한을 가진 일반 구성원도
+     * PM과 동일한 대응 방안을 생성할 수 있다.
+     */
     @Test
-    void rejectsNonPmUser() throws Exception {
+    void allowsNonPmUser()
+            throws Exception {
 
-        expectError(
-                postJson(
-                        responseUrl(projectId),
-                        member,
-                        Map.of()
-                ),
-                ErrorCode.PROJECT_PM_ONLY
+        final long snapshotId =
+                createRiskSnapshot();
+
+        latest.saveAndFlush(
+                new ProjectRiskLatest(
+                        projectId,
+                        snapshotId,
+                        AT
+                )
+        );
+
+        final long snapshotCount =
+                snapshots.count();
+
+        final long taskResultCount =
+                tasks.count();
+
+        final long personLoadCount =
+                loads.count();
+
+        // PM의 대응 방안 조회
+        final var pmResult =
+                readResponse(
+                        postJson(
+                                responseUrl(projectId),
+                                pm,
+                                Map.of()
+                        )
+                );
+
+        // 프로젝트 구성원의 대응 방안 조회
+        final var memberResult =
+                readResponse(
+                        postJson(
+                                responseUrl(projectId),
+                                member,
+                                Map.of()
+                        )
+                );
+
+        // 규칙 기반 대응 방안은 동일한 스냅샷에서
+        // PM과 일반 구성원에게 동일한 결과를 제공한다.
+        assertThat(memberResult)
+                .isEqualTo(pmResult);
+
+        assertThat(
+                memberResult.get("projectId").asLong()
+        ).isEqualTo(projectId);
+
+        assertThat(
+                memberResult.get("snapshotId").asLong()
+        ).isEqualTo(snapshotId);
+
+        assertThat(
+                memberResult.get("source").asString()
+        ).isEqualTo("RULE_BASED");
+
+        assertThat(
+                memberResult.get("delayCandidateCount").asInt()
+        ).isEqualTo(1);
+
+        assertThat(
+                memberResult.get("overloadCandidateCount").asInt()
+        ).isEqualTo(1);
+
+        assertThat(
+                memberResult.get("impactCandidateCount").asInt()
+        ).isEqualTo(1);
+
+        assertThat(
+                memberResult.get("recommendations").size()
+        ).isEqualTo(3);
+
+        // 일반 구성원도 개인별 과부하 대응안을 확인한다.
+        assertThat(
+                memberResult.get("recommendations")
+                        .get(1)
+                        .get("targetId")
+                        .asLong()
+        ).isEqualTo(developer.getId());
+
+        // 원본 분석 스냅샷과 분석 결과 개수가 변경되지 않는다.
+        assertThat(snapshots.count())
+                .isEqualTo(snapshotCount);
+
+        assertThat(tasks.count())
+                .isEqualTo(taskResultCount);
+
+        assertThat(loads.count())
+                .isEqualTo(personLoadCount);
+
+        // 최신 분석 결과를 변경하지 않는다.
+        assertThat(
+                latest.findById(projectId)
+                        .orElseThrow()
+                        .getSnapshotId()
+        ).isEqualTo(snapshotId);
+    }
+
+    /**
+     * 일반 구성원도 특정 분석 이력을 기준으로
+     * 대응 방안을 생성할 수 있다.
+     */
+    @Test
+    void allowsMemberToRequestSelectedSnapshot()
+            throws Exception {
+
+        final long snapshotId =
+                createRiskSnapshot();
+
+        final var result =
+                readResponse(
+                        postJson(
+                                responseUrl(projectId)
+                                        + "?snapshotId="
+                                        + snapshotId,
+                                member,
+                                Map.of()
+                        )
+                );
+
+        assertThat(
+                result.get("projectId").asLong()
+        ).isEqualTo(projectId);
+
+        assertThat(
+                result.get("snapshotId").asLong()
+        ).isEqualTo(snapshotId);
+
+        assertThat(
+                result.get("recommendations").size()
+        ).isEqualTo(3);
+
+        assertThat(
+                result.get("sourceUrl").asString()
+        ).contains(
+                "snapshotId=" + snapshotId
         );
     }
 
     @Test
-    void rejectsMissingSnapshot() throws Exception {
+    void rejectsMissingSnapshot()
+            throws Exception {
 
         expectError(
                 postJson(
@@ -201,6 +341,28 @@ class RiskResponseApiIntegrationTest
         );
     }
 
+    /**
+     * 프로젝트 조회 권한이 있어도
+     * 존재하지 않는 분석 결과는 생성할 수 없다.
+     */
+    @Test
+    void rejectsMissingSnapshotForMember()
+            throws Exception {
+
+        expectError(
+                postJson(
+                        responseUrl(projectId),
+                        member,
+                        Map.of()
+                ),
+                ErrorCode.RISK_SNAPSHOT_NOT_FOUND
+        );
+    }
+
+    /**
+     * 다른 프로젝트의 분석 결과는
+     * PM과 일반 구성원 모두 조회할 수 없다.
+     */
     @Test
     void rejectsSnapshotFromAnotherProject()
             throws Exception {
@@ -230,6 +392,17 @@ class RiskResponseApiIntegrationTest
                                 + "?snapshotId="
                                 + foreignSnapshotId,
                         pm,
+                        Map.of()
+                ),
+                ErrorCode.RISK_SNAPSHOT_NOT_FOUND
+        );
+
+        expectError(
+                postJson(
+                        responseUrl(projectId)
+                                + "?snapshotId="
+                                + foreignSnapshotId,
+                        member,
                         Map.of()
                 ),
                 ErrorCode.RISK_SNAPSHOT_NOT_FOUND
