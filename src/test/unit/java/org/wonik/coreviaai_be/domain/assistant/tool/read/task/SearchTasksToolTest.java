@@ -264,6 +264,16 @@ class SearchTasksToolTest {
 	}
 
 	@Test
+	@DisplayName("모델이 projectId를 0으로 보내면 지정하지 않은 것으로 보고 현재 화면의 프로젝트를 쓴다")
+	void zeroProjectIdUsesScreenProject() {
+		returnsTree(List.of());
+
+		tool(NOW).searchTasks("PROJECT", null, null, null, 0L, contextOnProject(new ToolCallCollector(), PROJECT_ID));
+
+		verify(wbsTaskService).findTree(USER_ID, PROJECT_ID);
+	}
+
+	@Test
 	@DisplayName("시스템 관리자는 프로젝트 API처럼 PROJECT 조회가 막히고, 프로젝트를 되묻지 않고 바로 거절한다")
 	void blocksSystemAdminFromProject() {
 		when(projectDataGuard.canReadProjects(USER_ID)).thenReturn(false);
