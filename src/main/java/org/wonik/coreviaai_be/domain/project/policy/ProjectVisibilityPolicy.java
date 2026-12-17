@@ -10,8 +10,8 @@ import java.util.Map;
 import java.util.Set;
 
 import org.springframework.stereotype.Component;
-import org.wonik.coreviaai_be.domain.department.entity.Department;
-import org.wonik.coreviaai_be.domain.department.repository.DepartmentRepository;
+import org.wonik.coreviaai_be.domain.organization.department.entity.Department;
+import org.wonik.coreviaai_be.domain.organization.department.repository.DepartmentRepository;
 import org.wonik.coreviaai_be.domain.project.entity.Project;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectVisibility;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectDepartmentRepository;
