@@ -91,8 +91,7 @@ public class RiskAnalysisRunner {
 						item.metricValue(),
 						item.detailsJson()));
 				}
-				for (final DetectedRisk item : overloadDetectionService.detectForProject(
-					projectId, operational.workloadSharePercent())) {
+				for (final DetectedRisk item : overloadDetectionService.detectForProject(projectId, runDate)) {
 					toSave.add(RiskDetection.overload(
 						run.getId(),
 						item.projectId(),
