@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.wonik.coreviaai_be.domain.management.risk.entity.RiskScenario;
 import org.wonik.coreviaai_be.domain.management.risk.repository.RiskScenarioRepository;
 
-import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskSimulationEngine.Change;
+import org.wonik.coreviaai_be.domain.management.risk.engine.RiskSimulationEngine.Change;
 import org.wonik.coreviaai_be.domain.management.risk.service.RiskSimulationService.SimulationView;
 
 import org.wonik.global.common.exception.CustomException;

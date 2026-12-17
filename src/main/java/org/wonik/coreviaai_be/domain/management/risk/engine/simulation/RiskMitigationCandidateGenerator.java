@@ -27,8 +27,8 @@ import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskMitig
 import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskMitigationEvaluator.EvaluationStatus;
 import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskMitigationEvaluator.RankedResponse;
 
-import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskSimulationEngine.Change;
-import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskSimulationEngine.ChangeType;
+import org.wonik.coreviaai_be.domain.management.risk.engine.RiskSimulationEngine.Change;
+import org.wonik.coreviaai_be.domain.management.risk.engine.RiskSimulationEngine.ChangeType;
 
 /**
  * 기존 리스크 분석 결과를 기반으로

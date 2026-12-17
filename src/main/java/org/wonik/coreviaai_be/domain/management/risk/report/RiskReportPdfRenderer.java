@@ -23,7 +23,7 @@ import org.wonik.coreviaai_be.domain.management.risk.engine.judge.DelayJudgment;
 import org.wonik.coreviaai_be.domain.management.risk.engine.judge.ImpactStatus;
 import org.wonik.coreviaai_be.domain.management.risk.engine.judge.OverloadJudge;
 
-import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskSimulationEngine.Change;
+import org.wonik.coreviaai_be.domain.management.risk.engine.RiskSimulationEngine.Change;
 
 import org.wonik.coreviaai_be.domain.management.risk.report.RiskReportData.TaskRow;
 

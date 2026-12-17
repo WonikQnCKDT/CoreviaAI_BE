@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
 
+import org.wonik.coreviaai_be.domain.management.risk.engine.RiskSimulationEngine;
 import org.wonik.coreviaai_be.domain.management.risk.engine.input.RiskInput;
 
 import org.wonik.coreviaai_be.domain.management.risk.engine.judge.ImpactStatus;
@@ -13,7 +14,7 @@ import org.wonik.coreviaai_be.domain.management.risk.engine.judge.ImpactStatus;
 import org.wonik.coreviaai_be.domain.management.risk.engine.result.RiskResult;
 import org.wonik.coreviaai_be.domain.management.risk.engine.result.TaskRiskResult;
 
-import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskSimulationEngine.Change;
+import org.wonik.coreviaai_be.domain.management.risk.engine.RiskSimulationEngine.Change;
 
 /**
  * 대응 방안별 예상 위험 감소 효과 산출.
