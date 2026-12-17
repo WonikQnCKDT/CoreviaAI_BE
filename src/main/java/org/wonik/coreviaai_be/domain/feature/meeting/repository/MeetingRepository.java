@@ -23,8 +23,7 @@ public interface MeetingRepository extends JpaRepository<Meeting, Long> {
 	@Query("""
 		select m from Meeting m
 		where m.projectId = :projectId
-		  and (:cursorHeldAt is null
-		       or m.heldAt < :cursorHeldAt
+		  and (m.heldAt < :cursorHeldAt
 		       or (m.heldAt = :cursorHeldAt and m.id < :cursorId))
 		  and (lower(m.title) like :keywordPattern escape '\\'
 		       or lower(coalesce(m.content, '')) like :keywordPattern escape '\\'
