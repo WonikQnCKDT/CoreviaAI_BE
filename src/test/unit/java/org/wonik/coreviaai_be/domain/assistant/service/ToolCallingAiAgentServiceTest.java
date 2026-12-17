@@ -1,0 +1,87 @@
+package org.wonik.coreviaai_be.domain.assistant.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.wonik.aiserver.domain.chat.service.ChatPromptBuilder;
+import org.wonik.aiserver.llm.AiLlmProperties;
+import org.wonik.aiserver.llm.GovernedChatModel;
+import org.wonik.coreviaai_be.domain.aiagent.service.command.AgentPageContext;
+import org.wonik.coreviaai_be.domain.aiagent.service.command.AgentRequest;
+import org.wonik.coreviaai_be.domain.assistant.collector.ToolContextKeys;
+import org.wonik.coreviaai_be.domain.assistant.config.AssistantToolSet;
+import org.wonik.global.audit.AuditActor;
+
+class ToolCallingAiAgentServiceTest {
+
+	private static final Instant NOW = Instant.parse("2026-12-17T03:00:00Z");
+	private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
+	private static final AuditActor ACTOR = new AuditActor(4L, "127.0.0.1");
+
+	private final GovernedChatModel chatModel = mock(GovernedChatModel.class);
+	private final AssistantToolSet toolSet = mock(AssistantToolSet.class);
+	private final ToolCallingAiAgentService service = new ToolCallingAiAgentService(chatModel,
+		new ChatPromptBuilder(CLOCK), toolSet,
+		new AiLlmProperties("http://127.0.0.1:9", "model-a", "key", Duration.ofSeconds(1), Duration.ofSeconds(1),
+			Duration.ofSeconds(2), 0, Duration.ofMillis(100), Duration.ofMillis(100)),
+		CLOCK);
+
+	/** 가짜 모델은 도구를 부르지 않고 "답" 한 조각만 돌려준다. */
+	@BeforeEach
+	void answersWithText() {
+		when(toolSet.callbacks()).thenReturn(List.of());
+		doAnswer(invocation -> {
+			final Consumer<String> onDelta = invocation.getArgument(7);
+			onDelta.accept("답");
+			return null;
+		}).when(chatModel).streamWithTools(any(), any(), any(), any(), any(), any(), any(), any());
+	}
+
+	@Test
+	@DisplayName("화면 정보가 없으면 도구 문맥에 빈 값(null)을 넣지 않는다(Spring AI는 null 값이 든 문맥을 거절한다)")
+	void omitsMissingScreenValues() {
+		service.answer(ACTOR, request(AgentPageContext.EMPTY), null);
+
+		final Map<String, Object> context = capturedContext();
+		assertThat(context).doesNotContainKeys(ToolContextKeys.NOTE_ID, ToolContextKeys.PROJECT_ID);
+		assertThat(context.values()).doesNotContainNull();
+		assertThat(context).containsEntry(ToolContextKeys.USER_ID, 4L).containsEntry(ToolContextKeys.SESSION_ID, 1L);
+	}
+
+	@Test
+	@DisplayName("화면 정보가 있으면 노트·프로젝트 ID를 도구 문맥에 넣는다")
+	void keepsScreenValues() {
+		service.answer(ACTOR, request(new AgentPageContext(3L, 7L)), null);
+
+		assertThat(capturedContext())
+			.containsEntry(ToolContextKeys.NOTE_ID, 3L)
+			.containsEntry(ToolContextKeys.PROJECT_ID, 7L);
+	}
+
+	@SuppressWarnings("unchecked")
+	private Map<String, Object> capturedContext() {
+		final ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+		verify(chatModel).streamWithTools(any(), any(), any(), any(), any(), captor.capture(), any(), any());
+		return captor.getValue();
+	}
+
+	private static AgentRequest request(final AgentPageContext page) {
+		return new AgentRequest(1L, "이번 주 내 일정 알려줘", null, List.of(), page, NOW.plusSeconds(60));
+	}
+}
