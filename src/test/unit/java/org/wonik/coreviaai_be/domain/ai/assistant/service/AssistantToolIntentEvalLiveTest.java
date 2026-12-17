@@ -77,6 +77,11 @@ import org.wonik.coreviaai_be.domain.feature.wbs.entity.type.WbsItemSource;
 import org.wonik.coreviaai_be.domain.feature.wbs.entity.type.WbsTaskStatus;
 import org.wonik.coreviaai_be.domain.feature.wbs.service.WbsTaskService;
 import org.wonik.coreviaai_be.domain.feature.wbs.service.result.WbsTreeNode;
+import org.wonik.coreviaai_be.domain.project.entity.Project;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectStatus;
+import org.wonik.coreviaai_be.domain.project.service.ProjectQueryService;
+import org.wonik.coreviaai_be.domain.project.service.result.ProjectSummaryResult;
 import org.wonik.global.audit.AuditActor;
 import org.wonik.global.audit.AuditLogger;
 import org.wonik.global.common.exception.CustomException;
@@ -87,13 +92,14 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 챗봇이 자연어 질문을 듣고 일정·업무 도구와 조건을 제대로 고르는지 실제 LLM으로 재는 수동 평가(SCRUM-204).
+ * 챗봇이 자연어 질문을 듣고 일정·업무·프로젝트 도구와 조건을 제대로 고르는지 실제 LLM으로 재는 수동 평가(SCRUM-204).
  * <p>
  * 운영과 같은 시스템 지시(ChatPromptBuilder), 같은 도구 7개와 가드(GuardedToolCallback), 같은 Agent 서비스를 쓰고,
  * 도구 뒤의 업무 서비스만 가짜 데이터로 바꾼다(DB 없음). 모델이 부른 도구 이름과 인자를 기록해 질문별 정답과 비교한다.
  * 오늘은 2026-12-17(목, 한국 시간)로 고정한다. 날짜를 묻는 질문은 그 날짜가 들어간 기간이면 정답으로 본다.
+ * 프로젝트를 이름으로 말하는 질문은 프로젝트 찾기(search_projects)로 ID를 얻은 뒤, 그 ID로 일정·업무 도구를 불러야 정답이다.
  * AI_LLM_API_KEY가 없으면 건너뛴다. 필요한 환경변수: AI_LLM_BASE_URL, AI_LLM_MODEL, AI_LLM_API_KEY.
- * 목표: 12개 중 80% 이상 정답.
+ * 목표: 16개 중 80% 이상 정답.
  */
 @EnabledIfEnvironmentVariable(named = "AI_LLM_API_KEY", matches = ".+")
 class AssistantToolIntentEvalLiveTest {
@@ -108,11 +114,18 @@ class AssistantToolIntentEvalLiveTest {
 	private static final AuditActor ACTOR = new AuditActor(USER_ID, "127.0.0.1");
 	private static final String CALENDAR = AgentToolNames.SEARCH_CALENDAR;
 	private static final String TASKS = AgentToolNames.SEARCH_TASKS;
+	private static final String PROJECTS = AgentToolNames.SEARCH_PROJECTS;
+	/** 가짜 프로젝트 목록에서 '사내 업무포털 고도화'의 ID. 화면 프로젝트(PROJECT_ID)와 같게 둔다. */
+	private static final Long PORTAL_ID = PROJECT_ID;
+	private static final Long ERP_ID = 9L;
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
-	/** 질문 하나와 정답. tool이 null이면 일정·업무 도구를 부르지 않아야 정답이다. */
-	private record IntentCase(String id, String question, Long projectId, String tool, String expected,
-		Predicate<JsonNode> args) {
+	/** 질문 하나와 정답. expects가 비면 도구를 부르지 않아야 정답이고, 있으면 모든 기대 호출이 한 번 이상 있어야 정답이다. */
+	private record IntentCase(String id, String question, Long projectId, String expected, List<Expect> expects) {
+	}
+
+	/** 기대하는 도구 호출 하나: 도구 이름과 인자 조건. */
+	private record Expect(String tool, Predicate<JsonNode> args) {
 	}
 
 	/** 모델이 부른 도구 이름과 인자(JSON 원문). */
@@ -120,7 +133,7 @@ class AssistantToolIntentEvalLiveTest {
 	}
 
 	@Test
-	@DisplayName("[수동] 자연어 질문 12개로 일정·업무 도구와 조건 선택 정확도를 잰다")
+	@DisplayName("[수동] 자연어 질문 16개로 일정·업무·프로젝트 도구와 조건 선택 정확도를 잰다")
 	void evaluatesToolIntent() {
 		final List<Call> calls = new CopyOnWriteArrayList<>();
 		final ToolCallingAiAgentService service = service(calls);
@@ -144,8 +157,7 @@ class AssistantToolIntentEvalLiveTest {
 			}
 			System.out.println("[EVAL] " + intentCase.id() + " " + intentCase.question() + " => "
 				+ (ok ? "PASS" : "FAIL") + " | " + millis + "ms");
-			System.out.println("[EVAL]    정답 | "
-				+ (intentCase.tool() == null ? "" : intentCase.tool() + " · ") + intentCase.expected());
+			System.out.println("[EVAL]    정답 | " + intentCase.expected());
 			if (made.isEmpty()) {
 				System.out.println("[EVAL]    호출 | (도구 안 부름)");
 			}
@@ -161,36 +173,53 @@ class AssistantToolIntentEvalLiveTest {
 
 	private static List<IntentCase> cases() {
 		return List.of(
-			new IntentCase("C01", "이번 주 내 일정 알려줘", null, CALENDAR, "MY · 12/14~12/20",
-				my().and(rangeIs("2026-12-14", "2026-12-20"))),
-			new IntentCase("C02", "내일 뭐 있어?", null, CALENDAR, "MY · 12/18",
-				my().and(rangeIs("2026-12-18", "2026-12-18"))),
-			new IntentCase("C03", "12월 24일에 회의 있어?", null, CALENDAR, "MY · 12/24가 들어간 기간",
-				my().and(rangeHas("2026-12-24"))),
-			new IntentCase("C04", "다음 주 화요일 일정 알려줘", null, CALENDAR, "MY · 12/22가 들어간 기간",
-				my().and(rangeHas("2026-12-22"))),
-			new IntentCase("C05", "이 프로젝트 다음 주 일정 알려줘", PROJECT_ID, CALENDAR, "PROJECT · 12/21~12/27",
-				project().and(rangeIs("2026-12-21", "2026-12-27"))),
-			new IntentCase("C06", "내가 맡은 지연 업무 뭐야?", null, TASKS, "MY · OVERDUE",
-				my().and(dueIs("OVERDUE"))),
-			new IntentCase("C07", "이번 주 마감인 내 할 일 알려줘", null, TASKS, "MY · THIS_WEEK",
-				my().and(dueIs("THIS_WEEK"))),
-			new IntentCase("C08", "이 프로젝트에서 지연된 업무 있어?", PROJECT_ID, TASKS, "PROJECT · OVERDUE",
-				project().and(dueIs("OVERDUE"))),
-			new IntentCase("C09", "이 프로젝트 검토 중인 업무 알려줘", PROJECT_ID, TASKS, "PROJECT · REVIEW",
-				project().and(statusIs("REVIEW"))),
-			new IntentCase("C10", "이 프로젝트에서 내 업무 진척률 어때?", PROJECT_ID, TASKS, "PROJECT · mineOnly",
-				project().and(mineOnly())),
-			new IntentCase("C11", "안녕?", null, null, "일정·업무 도구 안 부름", args -> true),
-			new IntentCase("C12", "휴가 규정 알려줘", null, null, "일정·업무 도구 안 부름", args -> true));
+			one("C01", "이번 주 내 일정 알려줘", null, "search_calendar · MY · 12/14~12/20",
+				CALENDAR, my().and(rangeIs("2026-12-14", "2026-12-20"))),
+			one("C02", "내일 뭐 있어?", null, "search_calendar · MY · 12/18",
+				CALENDAR, my().and(rangeIs("2026-12-18", "2026-12-18"))),
+			one("C03", "12월 24일에 회의 있어?", null, "search_calendar · MY · 12/24가 들어간 기간",
+				CALENDAR, my().and(rangeHas("2026-12-24"))),
+			one("C04", "다음 주 화요일 일정 알려줘", null, "search_calendar · MY · 12/22가 들어간 기간",
+				CALENDAR, my().and(rangeHas("2026-12-22"))),
+			one("C05", "이 프로젝트 다음 주 일정 알려줘", PROJECT_ID, "search_calendar · PROJECT · 12/21~12/27",
+				CALENDAR, project().and(rangeIs("2026-12-21", "2026-12-27"))),
+			one("C06", "내가 맡은 지연 업무 뭐야?", null, "search_tasks · MY · OVERDUE",
+				TASKS, my().and(dueIs("OVERDUE"))),
+			one("C07", "이번 주 마감인 내 할 일 알려줘", null, "search_tasks · MY · THIS_WEEK",
+				TASKS, my().and(dueIs("THIS_WEEK"))),
+			one("C08", "이 프로젝트에서 지연된 업무 있어?", PROJECT_ID, "search_tasks · PROJECT · OVERDUE",
+				TASKS, project().and(dueIs("OVERDUE"))),
+			one("C09", "이 프로젝트 검토 중인 업무 알려줘", PROJECT_ID, "search_tasks · PROJECT · REVIEW",
+				TASKS, project().and(statusIs("REVIEW"))),
+			one("C10", "이 프로젝트에서 내 업무 진척률 어때?", PROJECT_ID, "search_tasks · PROJECT · mineOnly",
+				TASKS, project().and(mineOnly())),
+			new IntentCase("C11", "안녕?", null, "도구 안 부름", List.of()),
+			new IntentCase("C12", "휴가 규정 알려줘", null, "일정·업무·프로젝트 도구 안 부름", List.of()),
+			new IntentCase("C13", "사내 업무포털 고도화 프로젝트에서 지연된 업무 알려줘", null,
+				"search_projects(포털) → search_tasks · PROJECT " + PORTAL_ID + " · OVERDUE", List.of(
+					new Expect(PROJECTS, queryHas("포털")),
+					new Expect(TASKS, projectIs(PORTAL_ID).and(dueIs("OVERDUE"))))),
+			new IntentCase("C14", "포털 고도화 프로젝트 이번 주 일정 알려줘", null,
+				"search_projects(포털) → search_calendar · PROJECT " + PORTAL_ID + " · 12/14~12/20", List.of(
+					new Expect(PROJECTS, queryHas("포털")),
+					new Expect(CALENDAR, projectIs(PORTAL_ID).and(rangeIs("2026-12-14", "2026-12-20"))))),
+			one("C15", "ERP 프로젝트 찾아줘", null, "search_projects · ERP", PROJECTS, queryHas("ERP")),
+			one("C16", "내가 볼 수 있는 프로젝트 뭐 있어?", null, "search_projects", PROJECTS, args -> true));
 	}
 
+	/** 도구 하나만 기대하는 질문. */
+	private static IntentCase one(final String id, final String question, final Long projectId, final String expected,
+		final String tool, final Predicate<JsonNode> args) {
+		return new IntentCase(id, question, projectId, expected, List.of(new Expect(tool, args)));
+	}
+
+	/** 기대 호출이 없으면 일정·업무·프로젝트 도구를 하나도 부르지 않아야 하고, 있으면 기대 호출마다 맞는 호출이 하나 이상 있어야 한다. */
 	private static boolean judge(final IntentCase intentCase, final List<Call> made) {
-		if (intentCase.tool() == null) {
-			return made.stream().noneMatch(call -> CALENDAR.equals(call.name()) || TASKS.equals(call.name()));
+		if (intentCase.expects().isEmpty()) {
+			return made.stream().noneMatch(call -> Set.of(CALENDAR, TASKS, PROJECTS).contains(call.name()));
 		}
-		return made.stream().anyMatch(call -> intentCase.tool().equals(call.name())
-			&& intentCase.args().test(parse(call.input())));
+		return intentCase.expects().stream().allMatch(expect -> made.stream()
+			.anyMatch(call -> expect.tool().equals(call.name()) && expect.args().test(parse(call.input()))));
 	}
 
 	// ===== 정답 조건 =====
@@ -203,6 +232,15 @@ class AssistantToolIntentEvalLiveTest {
 	private static Predicate<JsonNode> project() {
 		return args -> "PROJECT".equals(text(args, "scope"))
 			&& Set.of("", String.valueOf(PROJECT_ID)).contains(raw(args, "projectId"));
+	}
+
+	/** 사용자가 이름으로 말한 프로젝트: 프로젝트 찾기로 얻은 ID를 그대로 넣어야 정답이다. */
+	private static Predicate<JsonNode> projectIs(final Long projectId) {
+		return args -> "PROJECT".equals(text(args, "scope")) && String.valueOf(projectId).equals(raw(args, "projectId"));
+	}
+
+	private static Predicate<JsonNode> queryHas(final String keyword) {
+		return args -> text(args, "query").contains(keyword.toUpperCase(Locale.ROOT));
 	}
 
 	private static Predicate<JsonNode> rangeIs(final String from, final String to) {
@@ -326,7 +364,7 @@ class AssistantToolIntentEvalLiveTest {
 			new SearchTasksTool(todoFeedService(), wbsTaskService(), guard, CLOCK),
 			new SearchCalendarTool(calendarService(), projectCalendarService(), guard, CLOCK),
 			new SearchWorklogsTool(),
-			new SearchProjectsTool(),
+			new SearchProjectsTool(projectQueryService(), guard),
 			new ProposeNoteDraftTool())) {
 			tools.add(new Recording(new GuardedToolCallback(callback, limiter, auditing), calls));
 		}
@@ -357,6 +395,29 @@ class AssistantToolIntentEvalLiveTest {
 			new ProjectCalendarItem("EVENT", 51L, "중간 보고", Instant.parse("2026-12-22T01:00:00Z"),
 				Instant.parse("2026-12-22T02:00:00Z"), false)));
 		return service;
+	}
+
+	/** 볼 수 있는 프로젝트 두 개. 프로젝트 가짜 객체를 먼저 만든다(thenReturn 안에서 만들면 Mockito가 멈춘다). */
+	private static ProjectQueryService projectQueryService() {
+		final List<ProjectSummaryResult> projects = List.of(
+			project(PORTAL_ID, "OPS-01", "사내 업무포털 고도화", List.of(ProjectActor.PM)),
+			project(ERP_ID, "ERP-02", "ERP 재구축", List.of(ProjectActor.DEVELOPER)));
+		final ProjectQueryService service = mock(ProjectQueryService.class);
+		when(service.findPage(anyLong(), any(), any(), any(), any(), anyBoolean()))
+			.thenReturn(new CursorPage<>(projects, null, false));
+		return service;
+	}
+
+	private static ProjectSummaryResult project(final Long id, final String code, final String name,
+		final List<ProjectActor> myActors) {
+		final Project project = mock(Project.class);
+		when(project.getId()).thenReturn(id);
+		when(project.getCode()).thenReturn(code);
+		when(project.getName()).thenReturn(name);
+		when(project.getStatus()).thenReturn(ProjectStatus.IN_PROGRESS);
+		when(project.getStartDate()).thenReturn(LocalDate.parse("2026-09-01"));
+		when(project.getEndDate()).thenReturn(LocalDate.parse("2026-12-18"));
+		return new ProjectSummaryResult(project, List.of(), List.of(), myActors);
 	}
 
 	private static TodoFeedService todoFeedService() {
