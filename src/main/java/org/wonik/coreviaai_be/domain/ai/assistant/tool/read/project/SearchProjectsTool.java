@@ -32,6 +32,9 @@ import org.wonik.global.common.pagination.CursorPageRequest;
  * 다 읽지 못했으면 complete=false로 알려 "없다"고 단정하지 않게 한다. 보관된 프로젝트는 목록 화면 기본값처럼 넣지 않는다.
  * 서비스를 부르기 전에 {@link ProjectDataGuard}로 시스템 관리자를 막는다(화면 API /api/projects/**와 같은 기준).
  * 모델에는 ID·코드·이름·상태·기간·내 역할만 보내고 PM·부서 이름은 보내지 않는다(NFR-09).
+ * <p>
+ * 이 도구는 출처(AgentSource)를 남기지 않으므로 "조회했음"(markSearched)도 표시하지 않는다. 표시하면 출처가 없다는 이유로 최종 답이
+ * "관련 문서 없음"으로 바뀌어, 프로젝트를 찾고도 사용자에게 보이지 않는다. 프로젝트 ID는 다른 도구를 부르기 위한 중간 값이고, 그 도구들이 출처를 남긴다.
  */
 @Component
 public class SearchProjectsTool {
@@ -73,7 +76,6 @@ public class SearchProjectsTool {
 		if (denied != null) {
 			return ToolResponses.error(denied);
 		}
-		AssistantToolContext.collector(toolContext).markSearched();
 
 		final String fullKeyword = normalize(keyword);
 		final String shortKeyword = keywordOf(keyword);

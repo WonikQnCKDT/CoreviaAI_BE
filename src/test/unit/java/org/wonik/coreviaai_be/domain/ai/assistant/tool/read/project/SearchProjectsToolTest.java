@@ -70,7 +70,18 @@ class SearchProjectsToolTest {
 			.contains("\"projectId\":30,\"code\":\"OPS-01\",\"name\":\"사내 업무포털 고도화\",\"status\":\"IN_PROGRESS\","
 				+ "\"startDate\":\"2026-09-01\",\"endDate\":\"2026-12-18\",\"myRoles\":[\"PM\"],\"exactMatch\":false")
 			.doesNotContain("ERP 재구축", "김서연", "품질팀");
-		assertThat(collector.searched()).isTrue();
+		assertThat(collector.sources()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("프로젝트를 찾아도 '조회했음'을 표시하지 않는다(출처가 없어 최종 답이 '관련 문서 없음'으로 바뀌는 것을 막는다)")
+	void doesNotMarkSearched() {
+		returnsPage(FIRST_PAGE, List.of(summary(30L, "OPS-01", "사내 업무포털 고도화", List.of())), null);
+		final ToolCallCollector collector = new ToolCallCollector();
+
+		tool.searchProjects("포털", context(collector));
+
+		assertThat(collector.searched()).isFalse();
 		assertThat(collector.sources()).isEmpty();
 	}
 
