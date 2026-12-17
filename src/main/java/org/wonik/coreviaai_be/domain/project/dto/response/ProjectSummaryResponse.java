@@ -10,7 +10,7 @@ import org.wonik.coreviaai_be.domain.project.entity.type.ProjectStatus;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectVisibility;
 import org.wonik.coreviaai_be.domain.project.service.result.ProjectSummaryResult;
-import org.wonik.coreviaai_be.domain.risk.dto.response.RiskDashboardSummary;
+import org.wonik.coreviaai_be.domain.management.risk.dto.response.RiskDashboardSummary;
 
 /**
  * 프로젝트 목록 항목. 최신 리스크 요약을 포함한다.
