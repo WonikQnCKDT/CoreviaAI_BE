@@ -42,7 +42,6 @@ import org.wonik.coreviaai_be.domain.feature.meeting.service.result.MeetingDetai
 import org.wonik.coreviaai_be.domain.feature.meeting.service.result.MeetingSummaryResult;
 import org.wonik.coreviaai_be.domain.project.entity.Project;
 import org.wonik.coreviaai_be.domain.project.service.ProjectActivityRecorder;
-import org.wonik.coreviaai_be.domain.management.risk.config.RiskAnalysisProperties;
 import org.wonik.coreviaai_be.domain.management.risk.entity.type.RiskTargetType;
 import org.wonik.coreviaai_be.domain.management.risk.service.OverloadDetectionService;
 import org.wonik.coreviaai_be.domain.management.risk.service.result.DetectedRisk;
@@ -93,7 +92,6 @@ public class MeetingService {
 	private final EntityManager entityManager;
 	private final WbsTaskService wbsTaskService;
 	private final OverloadDetectionService overloadDetectionService;
-	private final RiskAnalysisProperties riskProperties;
 	private final Clock clock;
 
 	public CursorPage<MeetingSummaryResult> findPage(
@@ -250,7 +248,7 @@ public class MeetingService {
 		entityManager.lock(meeting, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
 		meetingRepository.flush();
 		final List<String> warnings = overloadWarnings(
-			overloadDetectionService.detectForProject(projectId, riskProperties.overloadThresholdPercent()),
+			overloadDetectionService.detectForProject(projectId, today),
 			command.assigneeUserId());
 		return new ActionItemTaskResult(change.taskId(), detail(meeting), warnings);
 	}
