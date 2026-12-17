@@ -1,11 +1,11 @@
 package org.wonik.aiserver.domain.wbs.service;
 
 import java.time.Clock;
-import java.time.LocalDate;
 import java.util.List;
 
 import org.springframework.stereotype.Component;
 import org.wonik.aiserver.domain.wbs.api.AiWbsGenerateRequest;
+import org.wonik.global.common.time.BusinessCalendar;
 
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -111,7 +111,7 @@ public class WbsPromptBuilder {
 	}
 
 	/**
-	 * 요청 내용을 JSON 자료로 만든다.
+	 * 요청 내용을 JSON 자료로 만든다. today는 한국 시간 기준 오늘 날짜다(서버 Clock은 UTC).
 	 *
 	 * @throws IllegalArgumentException 요청이 null이거나 목적·요구사항이 모두 비어 있을 때
 	 */
@@ -124,7 +124,7 @@ public class WbsPromptBuilder {
 		}
 
 		ObjectNode root = jsonMapper.createObjectNode();
-		root.put("today", LocalDate.now(clock).toString());
+		root.put("today", BusinessCalendar.today(clock).toString());
 		root.put("projectName", request.projectName());
 		root.put("projectPurpose", request.projectPurpose());
 		root.put("requirementsText", request.requirementsText());
