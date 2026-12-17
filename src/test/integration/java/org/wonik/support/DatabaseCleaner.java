@@ -39,6 +39,7 @@ public class DatabaseCleaner {
 		jdbcTemplate.update("DELETE FROM note_folders");
 		jdbcTemplate.update("DELETE FROM personal_todos");
 		jdbcTemplate.update("DELETE FROM personal_events");
+		jdbcTemplate.update("DELETE FROM user_file_favorites");
 		jdbcTemplate.update("DELETE FROM user_files");
 		jdbcTemplate.update("DELETE FROM user_file_folders WHERE parent_id IS NOT NULL");
 		jdbcTemplate.update("DELETE FROM user_file_folders");
@@ -90,6 +91,7 @@ public class DatabaseCleaner {
 		// 게시글 첨부는 프로젝트 파일을 참조하므로 파일보다 먼저 지운다.
 		jdbcTemplate.update("DELETE FROM board_post_attachments");
 		jdbcTemplate.update("DELETE FROM board_posts");
+		jdbcTemplate.update("DELETE FROM file_favorites");
 		jdbcTemplate.update("DELETE FROM files");
 		jdbcTemplate.update("DELETE FROM file_folders");
 		jdbcTemplate.update("DELETE FROM notifications");
