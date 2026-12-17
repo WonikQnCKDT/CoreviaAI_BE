@@ -97,15 +97,62 @@ class OverloadPeriodApiIntegrationTest extends ProjectApiTestSupport {
 
 	@Test
 	void appliesExistingOverloadVisibility() throws Exception {
-		createTask(projectId, "공수 초과", "2026-12-10", "2026-12-11", 8.0);
-		var executive = preview(loginAs(itExecutive), "2026-12-10", "2026-12-11");
-		assertThat(executive.get("scope").asString()).isEqualTo("DEPARTMENTS");
-		assertThat(executive.get("assignees")).isEmpty();
-		assertThat(executive.get("assigneeCount").isNull()).isTrue();
-		assertThat(executive.get("overloadedCount").asInt()).isEqualTo(1);
-		assertThat(executive.get("departments").get(0).get("departmentId").asLong()).isEqualTo(devTeam.getId());
-		expectError(getAs(loginAs(developer), PREVIEW + "?startDate=2026-12-10&endDate=2026-12-11", projectId),
-			ErrorCode.OVERLOAD_VIEW_FORBIDDEN);
+
+		createTask(
+				projectId,
+				"공수 초과",
+				"2026-12-10",
+				"2026-12-11",
+				8.0);
+
+		// 기존 경영진의 부서별 집계 제한 유지
+		var executive =
+				preview(
+						loginAs(itExecutive),
+						"2026-12-10",
+						"2026-12-11");
+
+		assertThat(executive.get("scope").asString())
+				.isEqualTo("DEPARTMENTS");
+
+		assertThat(executive.get("assignees"))
+				.isEmpty();
+
+		assertThat(executive.get("assigneeCount").isNull())
+				.isTrue();
+
+		assertThat(executive.get("overloadedCount").asInt())
+				.isEqualTo(1);
+
+		assertThat(executive.get("departments")
+				.get(0)
+				.get("departmentId").asLong())
+				.isEqualTo(devTeam.getId());
+
+		// 일반 구성원의 상세 과부하 조회 허용
+		var member =
+				preview(
+						loginAs(developer),
+						"2026-12-10",
+						"2026-12-11");
+
+		assertThat(member.get("scope").asString())
+				.isEqualTo("ASSIGNEES");
+
+		assertThat(member.get("overloadedCount").asInt())
+				.isEqualTo(1);
+
+		assertThat(member.get("assignees"))
+				.isNotEmpty();
+
+		var pmView =
+				preview(
+						pm,
+						"2026-12-10",
+						"2026-12-11");
+
+		assertThat(member.get("assignees"))
+				.isEqualTo(pmView.get("assignees"));
 	}
 
 	private void createTask(final long project, final String name, final String start, final String end,
