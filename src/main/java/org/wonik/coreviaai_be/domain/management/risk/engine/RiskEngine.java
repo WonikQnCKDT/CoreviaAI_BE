@@ -137,6 +137,9 @@ public final class RiskEngine {
          *
          * 기존 담당자의 잔여 업무량에서 지원 공수를 분리한다.
          * 지원 담당자에게는 분담한 공수를 추가한다.
+         *
+         * 공식 분석과 시뮬레이션에서 동일한
+         * OverloadIndicators 계산 함수를 사용한다.
          */
         TreeSet<Long> assignees =
                 new TreeSet<>();
@@ -162,47 +165,35 @@ public final class RiskEngine {
 
         for (Long personId : assignees) {
 
-            final var originalLoad =
-                    OverloadIndicators.computeForPeriod(
-                            personId,
-                            input.baseDate(),
-                            adjustedPersonTasks,
-                            input.analysisPeriod().startDate(),
-                            input.analysisPeriod().endDate());
-
             BigDecimal additionalSupport =
                     support.supportMdForPersonInPeriod(
                             personId,
                             input.analysisPeriod().startDate(),
                             input.analysisPeriod().endDate());
 
-            BigDecimal w01 =
-                    originalLoad.w01()
-                            .add(additionalSupport);
-
-            BigDecimal w02 =
-                    originalLoad.w02();
-
-            BigDecimal w03 =
-                    w01.subtract(w02);
-
-            BigDecimal w04 =
-                    w02.signum() == 0
-                            ? null
-                            : w01.multiply(HUNDRED)
-                                    .divide(
-                                            w02,
-                                            2,
-                                            RoundingMode.HALF_UP);
+            /*
+             * 반올림된 W01으로 W04를 재계산하지 않는다.
+             *
+             * 추가 지원 공수는 OverloadIndicators에서
+             * 반올림 전 W01에 합산한다.
+             */
+            final OverloadIndicators.PersonLoad load =
+                    OverloadIndicators.computeForPeriod(
+                            personId,
+                            input.baseDate(),
+                            adjustedPersonTasks,
+                            input.analysisPeriod().startDate(),
+                            input.analysisPeriod().endDate(),
+                            additionalSupport);
 
             persons.add(
                     new PersonLoadResult(
                             personId,
-                            w01,
-                            w02,
-                            w03,
-                            w04,
-                            OverloadJudge.judge(w03)));
+                            load.w01(),
+                            load.w02(),
+                            load.w03(),
+                            load.w04(),
+                            OverloadJudge.judge(load.w03())));
         }
 
         /*
@@ -258,7 +249,9 @@ public final class RiskEngine {
 
         BigDecimal d10 =
                 zeroCapacity
+
                         ? null
+
                         : original.d07()
                                 .multiply(HUNDRED)
                                 .divide(
@@ -314,8 +307,10 @@ public final class RiskEngine {
 
             BigDecimal supportMd =
                     task.projectId() == input.projectId()
+
                             ? support.supportMdForTask(
                                     task.id())
+
                             : BigDecimal.ZERO;
 
             if (supportMd.signum() == 0) {
