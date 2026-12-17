@@ -41,4 +41,9 @@ public class FileFolder extends BaseTimeEntity {
 	public static FileFolder of(final Long projectId, final Long parentId, final String name) {
 		return new FileFolder(projectId, parentId, name);
 	}
+
+	/** 이름 바꾸기(SCRUM-207). 이름 규칙은 호출자가 FileNameRules로 먼저 맞춘다. */
+	public void rename(final String name) {
+		this.name = name;
+	}
 }
