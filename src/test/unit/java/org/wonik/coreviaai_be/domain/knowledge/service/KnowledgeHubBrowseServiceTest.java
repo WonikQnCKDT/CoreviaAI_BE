@@ -14,7 +14,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.wonik.coreviaai_be.domain.knowledge.repository.KnowledgeHubRegistrationRepository;
 import org.wonik.coreviaai_be.domain.knowledge.service.result.KnowledgeHubEntryView;
-import org.wonik.coreviaai_be.domain.note.repository.NoteVersionRepository;
+import org.wonik.coreviaai_be.domain.feature.note.repository.NoteVersionRepository;
 import org.wonik.global.common.pagination.CursorPage;
 import org.wonik.global.common.pagination.CursorPageRequest;
 import org.wonik.global.user.entity.User;

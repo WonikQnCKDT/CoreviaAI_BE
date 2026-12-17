@@ -12,7 +12,7 @@ import org.wonik.coreviaai_be.domain.project.dto.request.UpdateProjectSettingsRe
 import org.wonik.coreviaai_be.domain.project.dto.response.ProjectDetailResponse;
 import org.wonik.coreviaai_be.domain.project.dto.response.ProjectSettingHistoryResponse;
 import org.wonik.coreviaai_be.domain.project.service.ProjectQueryService;
-import org.wonik.coreviaai_be.domain.risk.service.OperationalRiskSettingsProvider;
+import org.wonik.coreviaai_be.domain.management.risk.service.OperationalRiskSettingsProvider;
 import org.wonik.coreviaai_be.domain.project.service.ProjectSettingsService;
 import org.wonik.global.audit.AuditActor;
 import org.wonik.global.common.pagination.CursorPage;
