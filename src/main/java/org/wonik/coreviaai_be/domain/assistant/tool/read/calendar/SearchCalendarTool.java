@@ -27,6 +27,7 @@ import org.wonik.coreviaai_be.domain.assistant.collector.AssistantToolContext;
 import org.wonik.coreviaai_be.domain.assistant.collector.ToolCallCollector;
 import org.wonik.coreviaai_be.domain.assistant.collector.ToolContextKeys;
 import org.wonik.coreviaai_be.domain.assistant.tool.ToolResponses;
+import org.wonik.coreviaai_be.domain.assistant.tool.read.ProjectDataGuard;
 import org.wonik.coreviaai_be.domain.projectcalendar.service.ProjectCalendarService;
 import org.wonik.coreviaai_be.domain.projectcalendar.service.result.ProjectCalendarItem;
 import org.wonik.coreviaai_be.domain.schedule.service.CalendarService;
@@ -44,6 +45,7 @@ import org.wonik.global.common.time.BusinessCalendar;
  * </ul>
  * 모델은 오늘 날짜를 모르므로 기간 종류만 받고, 날짜 계산은 서버가 한국 시간(BusinessCalendar)으로 한다.
  * 권한은 각 서비스가 화면과 같은 규칙으로 확인한다. 질문자 ID는 모델 인자가 아니라 서버 컨텍스트에서만 읽는다.
+ * PROJECT는 서비스를 부르기 전에 {@link ProjectDataGuard}로 시스템 관리자를 막는다(화면 API /api/projects/**와 같은 기준).
  * 모델에는 제목·시각·업무 상태만 보낸다(NFR-09).
  */
 @Component
@@ -59,15 +61,18 @@ public class SearchCalendarTool {
 
 	private final CalendarService calendarService;
 	private final ProjectCalendarService projectCalendarService;
+	private final ProjectDataGuard projectDataGuard;
 	private final Clock clock;
 
 	public SearchCalendarTool(
 		final CalendarService calendarService,
 		final ProjectCalendarService projectCalendarService,
+		final ProjectDataGuard projectDataGuard,
 		final Clock clock
 	) {
 		this.calendarService = calendarService;
 		this.projectCalendarService = projectCalendarService;
+		this.projectDataGuard = projectDataGuard;
 		this.clock = clock;
 	}
 
@@ -101,6 +106,10 @@ public class SearchCalendarTool {
 		}
 		final ToolCallCollector collector = AssistantToolContext.collector(toolContext);
 		if (PROJECT.equals(calendar)) {
+			final String denied = projectDenied(userId);
+			if (denied != null) {
+				return ToolResponses.error(denied);
+			}
 			final Long target = projectId != null ? projectId : screenProjectId(toolContext);
 			if (target == null || target <= 0) {
 				return ToolResponses.error("PROJECT_REQUIRED");
@@ -174,6 +183,15 @@ public class SearchCalendarTool {
 		final Map<String, Object> meta = meta(PROJECT, today, range, hasMore);
 		meta.put("projectId", projectId);
 		return ToolResponses.ok(items, meta);
+	}
+
+	/** 프로젝트 데이터를 볼 수 없는 사용자(시스템 관리자)면 오류 코드를, 볼 수 있으면 null을 돌려준다. */
+	private @Nullable String projectDenied(final Long userId) {
+		try {
+			return projectDataGuard.canReadProjects(userId) ? null : "PROJECT_DATA_NOT_ALLOWED";
+		} catch (CustomException exception) {
+			return "CALENDAR_UNAVAILABLE";
+		}
 	}
 
 	/** 챗봇을 연 화면의 프로젝트 ID. 권한의 근거가 아니며, 조회 서비스가 볼 수 있는지 다시 확인한다. */
