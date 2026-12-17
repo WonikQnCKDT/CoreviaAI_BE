@@ -8,6 +8,7 @@ public enum AssistantIntent {
 	CALENDAR_QUERY,
 	WORKLOG_QUERY,
 	PROJECT_QUERY,
+	MEETING_QUERY,
 	SAVE_NOTE,
 	GENERAL
 }
