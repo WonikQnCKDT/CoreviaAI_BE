@@ -9,7 +9,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-import org.wonik.coreviaai_be.domain.risk.engine.input.RiskAnalysisPeriod;
+import org.wonik.coreviaai_be.domain.management.risk.engine.input.RiskAnalysisPeriod;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

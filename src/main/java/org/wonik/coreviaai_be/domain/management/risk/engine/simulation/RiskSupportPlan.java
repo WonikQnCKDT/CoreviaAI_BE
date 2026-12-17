@@ -1,4 +1,4 @@
-package org.wonik.coreviaai_be.domain.risk.engine.simulation;
+package org.wonik.coreviaai_be.domain.management.risk.engine.simulation;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -10,12 +10,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import org.wonik.coreviaai_be.domain.risk.engine.calc.OverloadIndicators;
-import org.wonik.coreviaai_be.domain.risk.engine.calc.WorkdayCalendar;
+import org.wonik.coreviaai_be.domain.management.risk.engine.calc.OverloadIndicators;
+import org.wonik.coreviaai_be.domain.management.risk.engine.calc.WorkdayCalendar;
 
-import org.wonik.coreviaai_be.domain.risk.engine.input.RiskInput;
-import org.wonik.coreviaai_be.domain.risk.engine.input.SupportAllocation;
-import org.wonik.coreviaai_be.domain.risk.engine.input.TaskInput;
+import org.wonik.coreviaai_be.domain.management.risk.engine.input.RiskInput;
+import org.wonik.coreviaai_be.domain.management.risk.engine.input.SupportAllocation;
+import org.wonik.coreviaai_be.domain.management.risk.engine.input.TaskInput;
 
 /**
  * 가상 지원 공수 계획.

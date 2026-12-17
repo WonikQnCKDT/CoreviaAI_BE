@@ -1,4 +1,4 @@
-package org.wonik.coreviaai_be.domain.risk.report;
+package org.wonik.coreviaai_be.domain.management.risk.report;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -18,32 +18,32 @@ import org.apache.pdfbox.text.PDFTextStripper;
 
 import org.junit.jupiter.api.Test;
 
-import org.wonik.coreviaai_be.domain.risk.dto.response.RiskDashboardSummary;
-import org.wonik.coreviaai_be.domain.risk.dto.response.RiskScoreHistoryResponse;
-import org.wonik.coreviaai_be.domain.risk.dto.response.RiskScoreResponse;
-import org.wonik.coreviaai_be.domain.risk.dto.response.RiskTaskDetailResponse;
+import org.wonik.coreviaai_be.domain.management.risk.dto.response.RiskDashboardSummary;
+import org.wonik.coreviaai_be.domain.management.risk.dto.response.RiskScoreHistoryResponse;
+import org.wonik.coreviaai_be.domain.management.risk.dto.response.RiskScoreResponse;
+import org.wonik.coreviaai_be.domain.management.risk.dto.response.RiskTaskDetailResponse;
 
-import org.wonik.coreviaai_be.domain.risk.engine.judge.DelayJudgment;
-import org.wonik.coreviaai_be.domain.risk.engine.judge.ImpactCause;
-import org.wonik.coreviaai_be.domain.risk.engine.judge.ImpactStatus;
-import org.wonik.coreviaai_be.domain.risk.engine.judge.OverloadJudge;
+import org.wonik.coreviaai_be.domain.management.risk.engine.judge.DelayJudgment;
+import org.wonik.coreviaai_be.domain.management.risk.engine.judge.ImpactCause;
+import org.wonik.coreviaai_be.domain.management.risk.engine.judge.ImpactStatus;
+import org.wonik.coreviaai_be.domain.management.risk.engine.judge.OverloadJudge;
 
-import org.wonik.coreviaai_be.domain.risk.engine.result.PersonLoadResult;
+import org.wonik.coreviaai_be.domain.management.risk.engine.result.PersonLoadResult;
 
-import org.wonik.coreviaai_be.domain.risk.engine.simulation.RiskResponseEvaluator.Assessment;
-import org.wonik.coreviaai_be.domain.risk.engine.simulation.RiskResponseEvaluator.Candidate;
-import org.wonik.coreviaai_be.domain.risk.engine.simulation.RiskResponseEvaluator.EvaluationStatus;
-import org.wonik.coreviaai_be.domain.risk.engine.simulation.RiskResponseEvaluator.RankedResponse;
+import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskResponseEvaluator.Assessment;
+import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskResponseEvaluator.Candidate;
+import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskResponseEvaluator.EvaluationStatus;
+import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskResponseEvaluator.RankedResponse;
 
-import org.wonik.coreviaai_be.domain.risk.engine.simulation.RiskSimulationEngine.Change;
-import org.wonik.coreviaai_be.domain.risk.engine.simulation.RiskSimulationEngine.ChangeType;
+import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskSimulationEngine.Change;
+import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskSimulationEngine.ChangeType;
 
-import org.wonik.coreviaai_be.domain.risk.service.RiskRecommendationService.RecommendationView;
+import org.wonik.coreviaai_be.domain.management.risk.service.RiskRecommendationService.RecommendationView;
 
-import org.wonik.coreviaai_be.domain.risk.service.RiskScenarioService.ScenarioView;
+import org.wonik.coreviaai_be.domain.management.risk.service.RiskScenarioService.ScenarioView;
 
-import org.wonik.coreviaai_be.domain.risk.service.RiskSimulationService.AnalysisSide;
-import org.wonik.coreviaai_be.domain.risk.service.RiskSimulationService.SimulationView;
+import org.wonik.coreviaai_be.domain.management.risk.service.RiskSimulationService.AnalysisSide;
+import org.wonik.coreviaai_be.domain.management.risk.service.RiskSimulationService.SimulationView;
 
 class RiskReportPdfRendererTest {
 

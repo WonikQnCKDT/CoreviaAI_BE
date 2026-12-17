@@ -1,17 +1,17 @@
-package org.wonik.coreviaai_be.domain.risk.report;
+package org.wonik.coreviaai_be.domain.management.risk.report;
 
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
 
-import org.wonik.coreviaai_be.domain.risk.dto.response.RiskScoreHistoryResponse;
-import org.wonik.coreviaai_be.domain.risk.dto.response.RiskScoreResponse;
-import org.wonik.coreviaai_be.domain.risk.dto.response.RiskTaskDetailResponse;
+import org.wonik.coreviaai_be.domain.management.risk.dto.response.RiskScoreHistoryResponse;
+import org.wonik.coreviaai_be.domain.management.risk.dto.response.RiskScoreResponse;
+import org.wonik.coreviaai_be.domain.management.risk.dto.response.RiskTaskDetailResponse;
 
-import org.wonik.coreviaai_be.domain.risk.engine.result.PersonLoadResult;
+import org.wonik.coreviaai_be.domain.management.risk.engine.result.PersonLoadResult;
 
-import org.wonik.coreviaai_be.domain.risk.service.RiskRecommendationService.RecommendationView;
-import org.wonik.coreviaai_be.domain.risk.service.RiskScenarioService.ScenarioView;
+import org.wonik.coreviaai_be.domain.management.risk.service.RiskRecommendationService.RecommendationView;
+import org.wonik.coreviaai_be.domain.management.risk.service.RiskScenarioService.ScenarioView;
 
 /**
  * 리스크 분석 PDF 보고서의 출력 데이터.

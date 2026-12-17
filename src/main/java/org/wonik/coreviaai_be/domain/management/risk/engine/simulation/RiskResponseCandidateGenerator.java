@@ -1,4 +1,4 @@
-package org.wonik.coreviaai_be.domain.risk.engine.simulation;
+package org.wonik.coreviaai_be.domain.management.risk.engine.simulation;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -9,26 +9,26 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 
-import org.wonik.coreviaai_be.domain.risk.engine.RiskEngine;
+import org.wonik.coreviaai_be.domain.management.risk.engine.RiskEngine;
 
-import org.wonik.coreviaai_be.domain.risk.engine.input.RiskInput;
-import org.wonik.coreviaai_be.domain.risk.engine.input.TaskInput;
+import org.wonik.coreviaai_be.domain.management.risk.engine.input.RiskInput;
+import org.wonik.coreviaai_be.domain.management.risk.engine.input.TaskInput;
 
-import org.wonik.coreviaai_be.domain.risk.engine.judge.DelayJudgment;
-import org.wonik.coreviaai_be.domain.risk.engine.judge.ImpactStatus;
-import org.wonik.coreviaai_be.domain.risk.engine.judge.OverloadJudge;
+import org.wonik.coreviaai_be.domain.management.risk.engine.judge.DelayJudgment;
+import org.wonik.coreviaai_be.domain.management.risk.engine.judge.ImpactStatus;
+import org.wonik.coreviaai_be.domain.management.risk.engine.judge.OverloadJudge;
 
-import org.wonik.coreviaai_be.domain.risk.engine.result.PersonLoadResult;
-import org.wonik.coreviaai_be.domain.risk.engine.result.RiskResult;
-import org.wonik.coreviaai_be.domain.risk.engine.result.TaskRiskResult;
+import org.wonik.coreviaai_be.domain.management.risk.engine.result.PersonLoadResult;
+import org.wonik.coreviaai_be.domain.management.risk.engine.result.RiskResult;
+import org.wonik.coreviaai_be.domain.management.risk.engine.result.TaskRiskResult;
 
-import org.wonik.coreviaai_be.domain.risk.engine.simulation.RiskResponseEvaluator.Assessment;
-import org.wonik.coreviaai_be.domain.risk.engine.simulation.RiskResponseEvaluator.Candidate;
-import org.wonik.coreviaai_be.domain.risk.engine.simulation.RiskResponseEvaluator.EvaluationStatus;
-import org.wonik.coreviaai_be.domain.risk.engine.simulation.RiskResponseEvaluator.RankedResponse;
+import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskResponseEvaluator.Assessment;
+import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskResponseEvaluator.Candidate;
+import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskResponseEvaluator.EvaluationStatus;
+import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskResponseEvaluator.RankedResponse;
 
-import org.wonik.coreviaai_be.domain.risk.engine.simulation.RiskSimulationEngine.Change;
-import org.wonik.coreviaai_be.domain.risk.engine.simulation.RiskSimulationEngine.ChangeType;
+import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskSimulationEngine.Change;
+import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskSimulationEngine.ChangeType;
 
 /**
  * 기존 리스크 분석 결과를 기반으로

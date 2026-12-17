@@ -1,6 +1,6 @@
-package org.wonik.coreviaai_be.domain.risk.report;
+package org.wonik.coreviaai_be.domain.management.risk.report;
 
-import static org.wonik.coreviaai_be.domain.risk.report.RiskReportPdfLayout.*;
+import static org.wonik.coreviaai_be.domain.management.risk.report.RiskReportPdfLayout.*;
 
 import java.awt.Color;
 import java.io.ByteArrayOutputStream;
@@ -17,17 +17,17 @@ import java.util.stream.Collectors;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.springframework.stereotype.Component;
 
-import org.wonik.coreviaai_be.domain.risk.dto.response.RiskTaskDetailResponse;
+import org.wonik.coreviaai_be.domain.management.risk.dto.response.RiskTaskDetailResponse;
 
-import org.wonik.coreviaai_be.domain.risk.engine.judge.DelayJudgment;
-import org.wonik.coreviaai_be.domain.risk.engine.judge.ImpactStatus;
-import org.wonik.coreviaai_be.domain.risk.engine.judge.OverloadJudge;
+import org.wonik.coreviaai_be.domain.management.risk.engine.judge.DelayJudgment;
+import org.wonik.coreviaai_be.domain.management.risk.engine.judge.ImpactStatus;
+import org.wonik.coreviaai_be.domain.management.risk.engine.judge.OverloadJudge;
 
-import org.wonik.coreviaai_be.domain.risk.engine.simulation.RiskSimulationEngine.Change;
+import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskSimulationEngine.Change;
 
-import org.wonik.coreviaai_be.domain.risk.report.RiskReportData.TaskRow;
+import org.wonik.coreviaai_be.domain.management.risk.report.RiskReportData.TaskRow;
 
-import org.wonik.coreviaai_be.domain.risk.service.RiskResponsePriority;
+import org.wonik.coreviaai_be.domain.management.risk.service.RiskResponsePriority;
 
 /**
  * AI 리스크 분석 PDF 보고서 생성.

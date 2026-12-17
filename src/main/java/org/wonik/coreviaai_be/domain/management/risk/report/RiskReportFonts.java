@@ -1,4 +1,4 @@
-package org.wonik.coreviaai_be.domain.risk.report;
+package org.wonik.coreviaai_be.domain.management.risk.report;
 
 import java.io.IOException;
 import java.io.InputStream;
