@@ -142,7 +142,7 @@ org.wonik
 │  │  └─ dto                         request / response
 │  ├─ domain/code                    공통 코드(FR-ADM-07, code_groups·codes): CodeGroup, CommonCode, 화면용 조회 CodeController(/api/codes/{groupCode})·CodeQueryService
 │  ├─ domain/i18n                    다국어 라벨(FR-ADM-06, i18n_labels): I18nLabel, LabelLanguage(표시 언어 결정), 화면용 묶음 LabelController(/api/i18n/labels)·LabelBundleService
-│  ├─ domain/aiagent                 챗봇 AI Agent 연동 계약(SCRUM-204): AiAgentService(챗봇이 부르는 창구), command/(AgentRequest·AgentMessage·AgentPageContext), result/(AgentResult·AgentOutcome·AgentIntent·AgentSource·AgentSourceType·AgentPendingAction), AgentProgressListener·AgentStage(진행 상태). 실제 구현 전에는 NotReadyAiAgentService(항상 503)
+│  ├─ domain/aiagent                 챗봇 AI Agent 연동 계약(SCRUM-204): AiAgentService(챗봇이 부르는 창구), command/(AgentRequest·AgentMessage·AgentPageContext), result/(AgentResult·AgentOutcome·AgentIntent·AgentSource·AgentSourceType·AgentPendingAction), AgentProgressListener·AgentStage(진행 상태). 구현은 domain/assistant의 ToolCallingAiAgentService(Spring AI @Tool 도구 호출)
 │  ├─ domain/risk                    일정 지연 감지(FR-AIR-01): RiskAnalysisRunner·DelayDetectionService, policy/(Overdue·ProgressBehind·PredecessorDelay·MilestoneAtRisk), DelayRiskAnalysisScheduler
 │  ├─ domain/wbs                     WBS·일정·업무 (FR-WBS-01 계층형 WBS, FR-WBS-04 마일스톤, FR-PRJ-07 AI 초안 생성·반영, FR-TSK-01 업무 상세·변경 이력)
 │  │  ├─ controller                  WbsTaskController(트리 조회·등록·수정·이동·삭제), TaskController(업무 상세·상세 필드 수정·변경 이력), MilestoneController, WbsAiDraftController(초안 생성·승인 반영)
@@ -457,7 +457,9 @@ org.wonik
 - 진행 상태: Agent가 `AgentProgressListener.onStage`로 ANALYZING·SEARCHING·TOOL_EXECUTING·GENERATING·VERIFYING을 알리고 챗봇이 SSE로 보낸다. 최종 답은 반환값으로 한 번만 준다. SSE가 끊겨도 끝까지 생성한다(`isCancelled()`는 나중 취소용, 기본 false).
 - 저장: Agent는 노트 저장을 제안(`AgentPendingAction`, 제목 200자·본문 50,000자로 기존 노트 생성 규칙과 같음)만 하고, 사용자 확인 후 챗봇이 기존 노트 서비스로 저장한다.
 - 재시도는 공통 LLM 클라이언트에서만 한다. Tool 제한(4라운드·6회·결과 8KB·같은 호출 반복 차단)은 Agent가 맡는다.
-- 현재 상태: 계약만 있다. `NotReadyAiAgentService`가 로그인 사용자에게 항상 503(AI_NOT_READY), 미로그인은 401을 돌려준다. 실제 구현 PR에서 이 클래스를 지운다.
+- 현재 상태: `domain/assistant`의 `ToolCallingAiAgentService`가 구현한다(SCRUM-203에서 `NotReadyAiAgentService` 삭제). 도구는 `AgentToolNames`의 7개다. 조회가 연결된 도구는 `search_knowledge`·`search_notes`·`search_calendar`, 승인 제안 도구는 `propose_note_draft`이고, `search_tasks`·`search_projects`·`search_worklogs`는 아직 `NOT_CONNECTED`를 돌려준다.
+- `search_calendar`(FR-PSN-02·FR-PRJ-06): `scope`로 두 캘린더 중 하나를 조회한다. `MY`(기본)는 질문자 본인의 개인 일정과 담당 업무 기간을 `CalendarService`로(GET `/api/me/calendar`와 같은 권한·범위), `PROJECT`는 프로젝트 등록 일정과 프로젝트 업무 기간을 `ProjectCalendarService`로(GET `/api/projects/{projectId}/calendar`와 같은 권한·범위) 조회한다. `PROJECT`의 대상은 모델이 준 `projectId`, 없으면 현재 화면의 프로젝트이며, 화면 정보는 대상을 고르는 데만 쓰고 권한은 서비스가 다시 확인한다. 모델은 기간 종류(`TODAY`·`TOMORROW`·`THIS_WEEK`(월~일)·`NEXT_WEEK`·`THIS_MONTH`·`CUSTOM`)만 보내고 날짜는 서버가 한국 시간으로 계산한다. `CUSTOM`은 `yyyy-MM-dd` 양끝 포함 최대 31일이다. 한 번에 15건까지 돌려주고 남으면 `hasMore=true`이며, 결과에 조회 범위(`scope`, `PROJECT`면 `projectId`)·실제 조회 기간(`from`·`to`)·오늘 날짜와 요일을 담는다. 모델에는 제목(100자)·시각과, 내 캘린더 업무의 상태·진척률·프로젝트 ID만 보내고 출처는 `PERSONAL_EVENT`·`PROJECT_EVENT`·`TASK`로 남긴다(NFR-10). 잘못된 기간은 `INVALID_PERIOD`, 잘못된 `scope`는 `INVALID_SCOPE`, 대상 프로젝트를 알 수 없으면 `PROJECT_REQUIRED`를 조회 없이 돌려준다. 서비스 오류는 원문 없이 `PROJECT_CALENDAR_DISABLED`(프로젝트 캘린더 기능 꺼짐)·`PROJECT_NOT_FOUND`(없거나 볼 수 없는 프로젝트)·`CALENDAR_UNAVAILABLE`(그 밖)만 돌려준다.
+- 오늘 날짜: `ChatPromptBuilder`가 고정 시스템 지시 뒤에 한국 기준 오늘 날짜와 요일을 한 줄 붙인다(`BusinessCalendar.today`). 모델이 "내일"·"다음 주 화요일" 같은 말을 이 날 기준으로 풀게 하려는 것이다.
 ### 개인 일정 API (FR-PSN-02, SCRUM-120)
 
 - `GET /api/me/events?from&to&page&size`: 본인 일정 중 `[from, to)`와 겹치는 일정. `from < to`, 최대 366일.
