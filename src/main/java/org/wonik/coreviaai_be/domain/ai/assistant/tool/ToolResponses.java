@@ -24,6 +24,18 @@ public final class ToolResponses {
 		return JSON.writeValueAsString(body);
 	}
 
+	/**
+	 * 목록과 함께 조회 조건(예: 실제로 조회한 기간, 남은 결과 여부)을 돌려준다.
+	 * 모델이 "어느 범위를 봤는지"를 답에 밝힐 수 있게 하려는 것이다. meta에 status·items 키는 넣지 않는다.
+	 */
+	public static String ok(final List<Map<String, Object>> items, final Map<String, Object> meta) {
+		final Map<String, Object> body = new LinkedHashMap<>();
+		body.put("status", "OK");
+		body.putAll(meta);
+		body.put("items", items);
+		return JSON.writeValueAsString(body);
+	}
+
 	public static String notConnected() {
 		return JSON.writeValueAsString(Map.of("status", "NOT_CONNECTED", "items", List.of()));
 	}

@@ -134,8 +134,13 @@ public class ToolCallingAiAgentService implements AiAgentService {
 		final Map<String, Object> context = new HashMap<>();
 		context.put(ToolContextKeys.USER_ID, actor.userId());
 		context.put(ToolContextKeys.SESSION_ID, request.sessionId());
-		context.put(ToolContextKeys.NOTE_ID, request.pageContext().noteId());
-		context.put(ToolContextKeys.PROJECT_ID, request.pageContext().projectId());
+		// Spring AI는 null 값이 든 도구 문맥을 모델 호출 전에 거절한다. 화면 값은 있을 때만 넣고, 도구는 없으면 null로 읽는다.
+		if (request.pageContext().noteId() != null) {
+			context.put(ToolContextKeys.NOTE_ID, request.pageContext().noteId());
+		}
+		if (request.pageContext().projectId() != null) {
+			context.put(ToolContextKeys.PROJECT_ID, request.pageContext().projectId());
+		}
 		context.put(ToolContextKeys.COLLECTOR, collector);
 		context.put(ToolContextKeys.ACTOR, actor);
 		context.put(ToolContextKeys.SEEN_CALLS, new HashSet<String>());
