@@ -171,4 +171,34 @@ class RiskAnalysisIntegrationTest extends ApiIntegrationTestSupport {
 			.filteredOn(notification -> notification.getNotificationType() == NotificationType.RISK_UP)
 			.hasSize(1);
 	}
+
+	@Test
+	@DisplayName("분석 기간 5영업일에 담당자의 잔여 공수가 가용량을 넘으면 과부하(W03 > 0)로 저장한다")
+	void savesOverloadWhenWorkloadExceedsFiveWorkdays() {
+		clock.setInstant(AS_OF);
+		final User assignee = saveUser("risk-heavy", USER_PASSWORD, SystemRole.USER, null);
+		final Project project = projectRepository.save(Project.create(
+			"RISK03", "과부하 프로젝트", LocalDate.of(2026, 11, 1), LocalDate.of(2026, 12, 31),
+			ProjectVisibility.COMPANY, 2L, Methodology.WATERFALL,
+			DepartmentType.SW, assignee.getId()));
+		featureAssignmentRepository.save(ProjectFeatureAssignment.of(project.getId(), ProjectFeature.WBS));
+		// 11/25~12/10 영업일 12일, 분석 기간(11/25~12/1 영업일 5일) 전부 포함. W07 = 20 × 5 ÷ 12 = 8.33MD
+		taskRepository.save(WbsTask.task(
+			project.getId(), 0,
+			new TaskDetails("과부하업무", null, assignee.getId(), LocalDate.of(2026, 11, 25),
+				LocalDate.of(2026, 12, 10), new BigDecimal("20")),
+			WbsItemSource.MANUAL, assignee.getId()));
+
+		runner.runDaily();
+
+		final var run = runRepository.findByRunDate(TODAY).orElseThrow();
+		final List<RiskDetection> overloads = detectionRepository.findAllByRunIdOrderByIdAsc(run.getId()).stream()
+			.filter(d -> d.getDetectionType() == RiskDetectionType.OVERLOAD)
+			.toList();
+		assertThat(overloads).singleElement().satisfies(detection -> {
+			assertThat(detection.getReasonCode()).isEqualTo(RiskReasonCode.OVER_ALLOCATION);
+			assertThat(detection.getTargetId()).isEqualTo(assignee.getId());
+			assertThat(detection.getMetricValue()).isEqualByComparingTo("166.67");
+		});
+	}
 }
