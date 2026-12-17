@@ -88,7 +88,7 @@ public class SearchCalendarTool {
 		@ToolParam(description = "기간 종류: TODAY, TOMORROW, THIS_WEEK, NEXT_WEEK, THIS_MONTH, CUSTOM") final String period,
 		@ToolParam(description = "CUSTOM일 때 시작 날짜(yyyy-MM-dd)", required = false) @Nullable final String from,
 		@ToolParam(description = "CUSTOM일 때 종료 날짜(yyyy-MM-dd, 이 날짜 포함)", required = false) @Nullable final String to,
-		@ToolParam(description = "PROJECT일 때 프로젝트 ID. 비우면 현재 화면의 프로젝트", required = false) @Nullable final Long projectId,
+		@ToolParam(description = "PROJECT일 때 프로젝트 ID. 비우거나 0이면 현재 화면의 프로젝트", required = false) @Nullable final Long projectId,
 		final ToolContext toolContext
 	) {
 		final Long userId = AssistantToolContext.userId(toolContext);
@@ -110,7 +110,8 @@ public class SearchCalendarTool {
 			if (denied != null) {
 				return ToolResponses.error(denied);
 			}
-			final Long target = projectId != null ? projectId : screenProjectId(toolContext);
+			// 모델이 '지정 안 함'을 0으로 보내는 경우가 있어(의도 평가에서 확인) 0 이하도 비운 것으로 본다.
+			final Long target = projectId != null && projectId > 0 ? projectId : screenProjectId(toolContext);
 			if (target == null || target <= 0) {
 				return ToolResponses.error("PROJECT_REQUIRED");
 			}

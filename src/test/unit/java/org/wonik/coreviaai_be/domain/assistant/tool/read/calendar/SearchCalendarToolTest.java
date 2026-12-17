@@ -249,6 +249,16 @@ class SearchCalendarToolTest {
 	}
 
 	@Test
+	@DisplayName("모델이 projectId를 0으로 보내면 지정하지 않은 것으로 보고 현재 화면의 프로젝트를 쓴다")
+	void zeroProjectIdUsesScreenProject() {
+		returnsProject(List.of());
+
+		tool(NOW).searchCalendar("PROJECT", "THIS_WEEK", null, null, 0L, contextOnProject(new ToolCallCollector(), 7L));
+
+		verify(projectCalendarService).find(USER_ID, 7L, WEEK_START, WEEK_END);
+	}
+
+	@Test
 	@DisplayName("어느 프로젝트인지 알 수 없으면 조회하지 않고 PROJECT_REQUIRED를 돌려준다")
 	void requiresProject() {
 		final String noProject = tool(NOW)

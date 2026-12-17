@@ -92,7 +92,7 @@ public class SearchTasksTool {
 		@ToolParam(description = "마감일 조건: ANY(기본), OVERDUE, TODAY, THIS_WEEK, NEXT_WEEK, THIS_MONTH", required = false) @Nullable final String due,
 		@ToolParam(description = "PROJECT일 때 상태: OPEN(기본, 미완료), ALL, TODO, IN_PROGRESS, REVIEW, DONE", required = false) @Nullable final String status,
 		@ToolParam(description = "PROJECT일 때 true면 내가 담당인 업무만", required = false) @Nullable final Boolean mineOnly,
-		@ToolParam(description = "PROJECT일 때 프로젝트 ID. 비우면 현재 화면의 프로젝트", required = false) @Nullable final Long projectId,
+		@ToolParam(description = "PROJECT일 때 프로젝트 ID. 비우거나 0이면 현재 화면의 프로젝트", required = false) @Nullable final Long projectId,
 		final ToolContext toolContext
 	) {
 		final Long userId = AssistantToolContext.userId(toolContext);
@@ -124,7 +124,8 @@ public class SearchTasksTool {
 		if (denied != null) {
 			return ToolResponses.error(denied);
 		}
-		final Long target = projectId != null ? projectId : screenProjectId(toolContext);
+		// 모델이 '지정 안 함'을 0으로 보내는 경우가 있어(의도 평가에서 확인) 0 이하도 비운 것으로 본다.
+		final Long target = projectId != null && projectId > 0 ? projectId : screenProjectId(toolContext);
 		if (target == null || target <= 0) {
 			return ToolResponses.error("PROJECT_REQUIRED");
 		}
