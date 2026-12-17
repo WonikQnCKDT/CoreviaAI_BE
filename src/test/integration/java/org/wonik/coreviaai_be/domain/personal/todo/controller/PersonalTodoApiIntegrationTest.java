@@ -20,6 +20,15 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.wonik.coreviaai_be.domain.project.controller.ProjectApiTestSupport;
 import org.wonik.coreviaai_be.domain.personal.todo.repository.PersonalTodoRepository;
+import org.wonik.coreviaai_be.domain.management.risk.entity.ProjectRiskLatest;
+import org.wonik.coreviaai_be.domain.management.risk.entity.RiskSnapshot;
+import org.wonik.coreviaai_be.domain.management.risk.entity.RiskTaskResult;
+import org.wonik.coreviaai_be.domain.management.risk.repository.ProjectRiskLatestRepository;
+import org.wonik.coreviaai_be.domain.management.risk.repository.RiskSnapshotRepository;
+import org.wonik.coreviaai_be.domain.management.risk.repository.RiskTaskResultRepository;
+import org.wonik.coreviaai_be.domain.management.risk.engine.judge.DelayJudgment;
+import org.wonik.coreviaai_be.domain.management.risk.engine.judge.ImpactStatus;
+import org.wonik.coreviaai_be.domain.management.risk.engine.judge.ImpactCause;
 import org.wonik.coreviaai_be.domain.personal.todo.service.PersonalTodoService;
 import org.wonik.coreviaai_be.domain.personal.todo.service.command.CreateTodoCommand;
 import org.wonik.coreviaai_be.domain.feature.wbs.entity.TaskDetails;
@@ -41,6 +50,9 @@ class PersonalTodoApiIntegrationTest extends ProjectApiTestSupport {
 	@Autowired PersonalTodoService service;
 	@Autowired WbsTaskRepository tasks;
 	@Autowired JdbcTemplate jdbc;
+	@Autowired RiskSnapshotRepository riskSnapshots;
+	@Autowired ProjectRiskLatestRepository riskLatest;
+	@Autowired RiskTaskResultRepository taskRisks;
 
 	@Test void personalCreateUpdateCompleteAndReopen() throws Exception {
 		final Cookie cookie=loginAs(developer);
@@ -159,6 +171,50 @@ class PersonalTodoApiIntegrationTest extends ProjectApiTestSupport {
 		assertThat(titles).containsExactly("Today personal","Today task","Soon","Overdue","Later","No due");
 		final JsonNode late=items(cookie,false).stream().filter(i -> i.get("title").asString().equals("Overdue")).findFirst().orElseThrow();
 		assertThat(late.get("overdue").asBoolean()).isTrue();
+	}
+
+	@Test void feedUsesOnlyLatestRiskForCurrentlyAssignedTask() throws Exception {
+		final long projectId = createProject(validCreateBody("TODORISK"));
+		final Cookie cookie = loginAs(developer);
+		final WbsTask task = saveTask(projectId,developer.getId(),"Risk assigned",TODAY);
+		createTodo(cookie,"Personal due",TODAY.toString(),UUID.randomUUID());
+		final var at = Instant.parse("2026-11-09T00:00:00Z");
+		final var old = riskSnapshots.saveAndFlush(new RiskSnapshot(projectId,TODAY.minusDays(1),
+			at.minusSeconds(1),"PDF01-2",TODAY,TODAY,0,1));
+		final var latest = riskSnapshots.saveAndFlush(new RiskSnapshot(projectId,TODAY,at,"PDF01-2",TODAY,TODAY,0,1));
+		saveTaskRisk(old.getId(),task.getId(),DelayJudgment.DELAY_OCCURRED);
+		saveTaskRisk(latest.getId(),task.getId(),DelayJudgment.DELAY_RISK);
+		riskLatest.saveAndFlush(new ProjectRiskLatest(projectId,latest.getId(),at));
+
+		var feed = items(cookie,false);
+		var assigned = feed.stream().filter(i -> i.get("source").asString().equals("TASK")).findFirst().orElseThrow();
+		assertThat(assigned.get("risk").get("snapshotId").asLong()).isEqualTo(latest.getId());
+		assertThat(assigned.get("risk").get("delayJudgment").asString()).isEqualTo("DELAY_RISK");
+		assertThat(assigned.get("taskProgress").asInt()).isZero();
+		assertThat(assigned.get("taskVersion").asLong()).isEqualTo(task.getVersion());
+		assertThat(assigned.get("leafTask").asBoolean()).isTrue();
+		var personal = feed.stream().filter(i -> i.get("source").asString().equals("PERSONAL")).findFirst().orElseThrow();
+		assertThat(personal.get("risk").isNull()).isTrue();
+		assertThat(personal.get("taskProgress").isNull()).isTrue();
+
+		saveTask(projectId,developer.getId(),"New unanalysed",TODAY);
+		assertThat(items(cookie,false).stream().filter(i -> i.get("title").asString().equals("New unanalysed"))
+			.findFirst().orElseThrow().get("risk").isNull()).isTrue();
+		jdbc.update("update wbs_tasks set progress=30 where id=?",task.getId());
+		var updated = items(cookie,false).stream().filter(i -> i.get("title").asString().equals("Risk assigned"))
+			.findFirst().orElseThrow();
+		assertThat(updated.get("taskProgress").asInt()).isEqualTo(30);
+		assertThat(updated.get("risk").get("snapshotId").asLong()).isEqualTo(latest.getId());
+		jdbc.update("delete from wbs_task_assignees where task_id=? and user_id=?",task.getId(),developer.getId());
+		assertThat(items(cookie,false)).noneMatch(i -> i.get("title").asString().equals("Risk assigned"));
+		assertThat(items(loginAs(outsider),false)).isEmpty();
+	}
+
+	private void saveTaskRisk(final long snapshotId,final long taskId,final DelayJudgment judgment) {
+		var zero=BigDecimal.ZERO;
+		var one=BigDecimal.ONE;
+		taskRisks.saveAndFlush(new RiskTaskResult(snapshotId,taskId,judgment,ImpactStatus.NONE,1,0,1,
+			zero,zero,zero,one,zero,one,null,true,0,1,TODAY,0,0,0,0,0,0,ImpactCause.NO_DELAY));
 	}
 
 	@Test void assignmentCompletionAndUnassignmentAreReflectedWithoutReplicationDelay() throws Exception {
