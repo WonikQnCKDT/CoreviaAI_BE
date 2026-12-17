@@ -17,6 +17,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -56,12 +57,21 @@ import org.wonik.coreviaai_be.domain.ai.assistant.config.AssistantToolSet;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.ProjectDataGuard;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.calendar.SearchCalendarTool;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.knowledge.SearchKnowledgeTool;
+import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.meeting.SearchMeetingsTool;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.note.SearchNotesTool;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.project.SearchProjectsTool;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.task.SearchTasksTool;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.worklog.SearchWorklogsTool;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.write.note.ProposeNoteDraftTool;
 import org.wonik.coreviaai_be.domain.knowledge.service.KnowledgeEvidenceFinder;
+import org.wonik.coreviaai_be.domain.feature.meeting.entity.type.ActionItemStatus;
+import org.wonik.coreviaai_be.domain.feature.meeting.entity.type.MeetingItemSource;
+import org.wonik.coreviaai_be.domain.feature.meeting.service.MeetingService;
+import org.wonik.coreviaai_be.domain.feature.meeting.service.result.MeetingActionItemResult;
+import org.wonik.coreviaai_be.domain.feature.meeting.service.result.MeetingAttendeeResult;
+import org.wonik.coreviaai_be.domain.feature.meeting.service.result.MeetingDecisionResult;
+import org.wonik.coreviaai_be.domain.feature.meeting.service.result.MeetingDetailResult;
+import org.wonik.coreviaai_be.domain.feature.meeting.service.result.MeetingSummaryResult;
 import org.wonik.coreviaai_be.domain.feature.note.repository.NoteRepository;
 import org.wonik.coreviaai_be.domain.feature.note.service.NoteAccessPolicy;
 import org.wonik.coreviaai_be.domain.feature.projectcalendar.service.ProjectCalendarService;
@@ -92,14 +102,15 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 챗봇이 자연어 질문을 듣고 일정·업무·프로젝트 도구와 조건을 제대로 고르는지 실제 LLM으로 재는 수동 평가(SCRUM-204).
+ * 챗봇이 자연어 질문을 듣고 일정·업무·프로젝트·회의록 도구와 조건을 제대로 고르는지 실제 LLM으로 재는 수동 평가(SCRUM-204).
  * <p>
- * 운영과 같은 시스템 지시(ChatPromptBuilder), 같은 도구 7개와 가드(GuardedToolCallback), 같은 Agent 서비스를 쓰고,
+ * 운영과 같은 시스템 지시(ChatPromptBuilder), 같은 도구 8개와 가드(GuardedToolCallback), 같은 Agent 서비스를 쓰고,
  * 도구 뒤의 업무 서비스만 가짜 데이터로 바꾼다(DB 없음). 모델이 부른 도구 이름과 인자를 기록해 질문별 정답과 비교한다.
  * 오늘은 2026-12-17(목, 한국 시간)로 고정한다. 날짜를 묻는 질문은 그 날짜가 들어간 기간이면 정답으로 본다.
- * 프로젝트를 이름으로 말하는 질문은 프로젝트 찾기(search_projects)로 ID를 얻은 뒤, 그 ID로 일정·업무 도구를 불러야 정답이다.
+ * 프로젝트를 이름으로 말하는 질문은 프로젝트 찾기(search_projects)로 ID를 얻은 뒤, 그 ID로 일정·업무·회의 도구를 불러야 정답이다.
+ * 가짜 회의록 서비스는 키워드가 제목·본문·결정·할 일에 들어 있는 회의만 돌려준다(날짜 조건은 도구가 직접 거른다).
  * AI_LLM_API_KEY가 없으면 건너뛴다. 필요한 환경변수: AI_LLM_BASE_URL, AI_LLM_MODEL, AI_LLM_API_KEY.
- * 목표: 16개 중 80% 이상 정답.
+ * 목표: 20개 중 80% 이상 정답.
  */
 @EnabledIfEnvironmentVariable(named = "AI_LLM_API_KEY", matches = ".+")
 class AssistantToolIntentEvalLiveTest {
@@ -115,6 +126,7 @@ class AssistantToolIntentEvalLiveTest {
 	private static final String CALENDAR = AgentToolNames.SEARCH_CALENDAR;
 	private static final String TASKS = AgentToolNames.SEARCH_TASKS;
 	private static final String PROJECTS = AgentToolNames.SEARCH_PROJECTS;
+	private static final String MEETINGS = AgentToolNames.SEARCH_MEETINGS;
 	/** 가짜 프로젝트 목록에서 '사내 업무포털 고도화'의 ID. 화면 프로젝트(PROJECT_ID)와 같게 둔다. */
 	private static final Long PORTAL_ID = PROJECT_ID;
 	private static final Long ERP_ID = 9L;
@@ -133,7 +145,7 @@ class AssistantToolIntentEvalLiveTest {
 	}
 
 	@Test
-	@DisplayName("[수동] 자연어 질문 16개로 일정·업무·프로젝트 도구와 조건 선택 정확도를 잰다")
+	@DisplayName("[수동] 자연어 질문 20개로 일정·업무·프로젝트·회의 도구와 조건 선택 정확도를 잰다")
 	void evaluatesToolIntent() {
 		final List<Call> calls = new CopyOnWriteArrayList<>();
 		final ToolCallingAiAgentService service = service(calls);
@@ -194,7 +206,7 @@ class AssistantToolIntentEvalLiveTest {
 			one("C10", "이 프로젝트에서 내 업무 진척률 어때?", PROJECT_ID, "search_tasks · PROJECT · mineOnly",
 				TASKS, project().and(mineOnly())),
 			new IntentCase("C11", "안녕?", null, "도구 안 부름", List.of()),
-			new IntentCase("C12", "휴가 규정 알려줘", null, "일정·업무·프로젝트 도구 안 부름", List.of()),
+			new IntentCase("C12", "휴가 규정 알려줘", null, "일정·업무·프로젝트·회의 도구 안 부름", List.of()),
 			new IntentCase("C13", "사내 업무포털 고도화 프로젝트에서 지연된 업무 알려줘", null,
 				"search_projects(포털) → search_tasks · PROJECT " + PORTAL_ID + " · OVERDUE", List.of(
 					new Expect(PROJECTS, queryHas("포털")),
@@ -204,7 +216,17 @@ class AssistantToolIntentEvalLiveTest {
 					new Expect(PROJECTS, queryHas("포털")),
 					new Expect(CALENDAR, projectIs(PORTAL_ID).and(rangeIs("2026-12-14", "2026-12-20"))))),
 			one("C15", "ERP 프로젝트 찾아줘", null, "search_projects · ERP", PROJECTS, queryHas("ERP")),
-			one("C16", "내가 볼 수 있는 프로젝트 뭐 있어?", null, "search_projects", PROJECTS, args -> true));
+			one("C16", "내가 볼 수 있는 프로젝트 뭐 있어?", null, "search_projects", PROJECTS, args -> true),
+			one("C17", "이 프로젝트 지난 주 회의록 알려줘", PROJECT_ID, "search_meetings · 이 프로젝트 · 12/7~12/13",
+				MEETINGS, meetingsHere().and(rangeIs("2026-12-07", "2026-12-13"))),
+			one("C18", "이 프로젝트 회의에서 결정된 내용 알려줘", PROJECT_ID, "search_meetings · 이 프로젝트",
+				MEETINGS, meetingsHere()),
+			one("C19", "12월 16일 회의록 보여줘", PROJECT_ID, "search_meetings · 이 프로젝트 · 12/16이 들어간 기간",
+				MEETINGS, meetingsHere().and(rangeHas("2026-12-16"))),
+			new IntentCase("C20", "포털 고도화 회의에서 로그인 화면 얘기 뭐였어?", null,
+				"search_projects(포털) → search_meetings · 프로젝트 " + PORTAL_ID + " · 로그인", List.of(
+					new Expect(PROJECTS, queryHas("포털")),
+					new Expect(MEETINGS, meetingsIn(PORTAL_ID).and(queryHas("로그인"))))));
 	}
 
 	/** 도구 하나만 기대하는 질문. */
@@ -213,10 +235,10 @@ class AssistantToolIntentEvalLiveTest {
 		return new IntentCase(id, question, projectId, expected, List.of(new Expect(tool, args)));
 	}
 
-	/** 기대 호출이 없으면 일정·업무·프로젝트 도구를 하나도 부르지 않아야 하고, 있으면 기대 호출마다 맞는 호출이 하나 이상 있어야 한다. */
+	/** 기대 호출이 없으면 일정·업무·프로젝트·회의 도구를 하나도 부르지 않아야 하고, 있으면 기대 호출마다 맞는 호출이 하나 이상 있어야 한다. */
 	private static boolean judge(final IntentCase intentCase, final List<Call> made) {
 		if (intentCase.expects().isEmpty()) {
-			return made.stream().noneMatch(call -> Set.of(CALENDAR, TASKS, PROJECTS).contains(call.name()));
+			return made.stream().noneMatch(call -> Set.of(CALENDAR, TASKS, PROJECTS, MEETINGS).contains(call.name()));
 		}
 		return intentCase.expects().stream().allMatch(expect -> made.stream()
 			.anyMatch(call -> expect.tool().equals(call.name()) && expect.args().test(parse(call.input()))));
@@ -237,6 +259,16 @@ class AssistantToolIntentEvalLiveTest {
 	/** 사용자가 이름으로 말한 프로젝트: 프로젝트 찾기로 얻은 ID를 그대로 넣어야 정답이다. */
 	private static Predicate<JsonNode> projectIs(final Long projectId) {
 		return args -> "PROJECT".equals(text(args, "scope")) && String.valueOf(projectId).equals(raw(args, "projectId"));
+	}
+
+	/** 회의 도구는 scope가 없다. 화면 프로젝트를 그대로 쓰거나(projectId 비움) 같은 프로젝트를 직접 지정하면 정답이다. */
+	private static Predicate<JsonNode> meetingsHere() {
+		return args -> Set.of("", "0", String.valueOf(PROJECT_ID)).contains(raw(args, "projectId"));
+	}
+
+	/** 회의 도구에 프로젝트 찾기로 얻은 ID를 그대로 넣어야 정답이다. */
+	private static Predicate<JsonNode> meetingsIn(final Long projectId) {
+		return args -> String.valueOf(projectId).equals(raw(args, "projectId"));
 	}
 
 	private static Predicate<JsonNode> queryHas(final String keyword) {
@@ -273,14 +305,16 @@ class AssistantToolIntentEvalLiveTest {
 		};
 	}
 
-	/** 일정 도구 인자로 서버가 계산할 기간(한국 날짜, 양끝 포함). 계산할 수 없으면 null. */
+	/** 일정·회의 도구 인자로 서버가 계산할 기간(한국 날짜, 양끝 포함). 계산할 수 없으면 null. */
 	private static LocalDate[] range(final JsonNode args) {
 		return switch (text(args, "period")) {
 			case "TODAY" -> new LocalDate[] {TODAY, TODAY};
 			case "TOMORROW" -> new LocalDate[] {TODAY.plusDays(1), TODAY.plusDays(1)};
 			case "THIS_WEEK" -> week(TODAY);
 			case "NEXT_WEEK" -> week(TODAY.plusWeeks(1));
-			case "THIS_MONTH" -> new LocalDate[] {TODAY.withDayOfMonth(1), TODAY.with(TemporalAdjusters.lastDayOfMonth())};
+			case "LAST_WEEK" -> week(TODAY.minusWeeks(1));
+			case "THIS_MONTH" -> month(TODAY);
+			case "LAST_MONTH" -> month(TODAY.minusMonths(1));
 			case "CUSTOM" -> custom(args);
 			default -> null;
 		};
@@ -289,6 +323,10 @@ class AssistantToolIntentEvalLiveTest {
 	private static LocalDate[] week(final LocalDate day) {
 		final LocalDate monday = day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
 		return new LocalDate[] {monday, monday.plusDays(6)};
+	}
+
+	private static LocalDate[] month(final LocalDate day) {
+		return new LocalDate[] {day.withDayOfMonth(1), day.with(TemporalAdjusters.lastDayOfMonth())};
 	}
 
 	private static LocalDate[] custom(final JsonNode args) {
@@ -350,7 +388,7 @@ class AssistantToolIntentEvalLiveTest {
 			Duration.ofSeconds(120), Duration.ofSeconds(180), 2, Duration.ofMillis(500), Duration.ofSeconds(4));
 	}
 
-	/** AssistantToolSet과 같은 순서·같은 가드로 도구 7개를 만들고, 맨 바깥에 호출 기록을 씌운다. */
+	/** AssistantToolSet과 같은 순서·같은 가드로 도구 8개를 만들고, 맨 바깥에 호출 기록을 씌운다. */
 	private static List<ToolCallback> recordedTools(final List<Call> calls) {
 		final AuditingToolCallback auditing = new AuditingToolCallback(mock(AuditLogger.class),
 			new TransactionTemplate(mock(PlatformTransactionManager.class)));
@@ -365,6 +403,7 @@ class AssistantToolIntentEvalLiveTest {
 			new SearchCalendarTool(calendarService(), projectCalendarService(), guard, CLOCK),
 			new SearchWorklogsTool(),
 			new SearchProjectsTool(projectQueryService(), guard),
+			new SearchMeetingsTool(meetingService(), guard, CLOCK),
 			new ProposeNoteDraftTool())) {
 			tools.add(new Recording(new GuardedToolCallback(callback, limiter, auditing), calls));
 		}
@@ -395,6 +434,63 @@ class AssistantToolIntentEvalLiveTest {
 			new ProjectCalendarItem("EVENT", 51L, "중간 보고", Instant.parse("2026-12-22T01:00:00Z"),
 				Instant.parse("2026-12-22T02:00:00Z"), false)));
 		return service;
+	}
+
+	/**
+	 * 가짜 회의록 서비스. 회의 3개(12/16 주간 회의, 12/10 UI 디자인 리뷰, 12/3 킥오프)를 최신순으로 돌려준다.
+	 * 키워드가 제목·본문·결정·할 일 중 하나에 들어 있는 회의만 남긴다. 날짜 조건은 도구가 직접 거른다.
+	 * '로그인'은 12/10 회의의 본문에만 있어서, 모델이 본문 발췌를 받는지도 함께 볼 수 있다.
+	 */
+	private static MeetingService meetingService() {
+		final List<MeetingDetailResult> meetings = fakeMeetings();
+		final MeetingService service = mock(MeetingService.class);
+		when(service.findPage(anyLong(), anyLong(), any(), any(), anyInt())).thenAnswer(invocation -> {
+			final String keyword = invocation.getArgument(2) == null
+				? "" : invocation.getArgument(2, String.class).strip().toLowerCase(Locale.ROOT);
+			final List<MeetingSummaryResult> found = meetings.stream()
+				.filter(meeting -> keyword.isEmpty() || contains(meeting, keyword))
+				.sorted(Comparator.comparing(MeetingDetailResult::heldAt).reversed())
+				.map(meeting -> new MeetingSummaryResult(meeting.id(), meeting.title(), meeting.heldAt(),
+					meeting.authorUserId(), meeting.authorName(), meeting.version(), meeting.createdAt(),
+					meeting.updatedAt()))
+				.toList();
+			return new CursorPage<>(found, null, false);
+		});
+		when(service.get(anyLong(), anyLong(), anyLong())).thenAnswer(invocation -> {
+			final Long meetingId = invocation.getArgument(2, Long.class);
+			return meetings.stream().filter(meeting -> meeting.id().equals(meetingId)).findFirst().orElseThrow();
+		});
+		return service;
+	}
+
+	private static boolean contains(final MeetingDetailResult meeting, final String keyword) {
+		final StringBuilder all = new StringBuilder(meeting.title()).append(' ').append(meeting.content());
+		meeting.decisions().forEach(decision -> all.append(' ').append(decision.content()));
+		meeting.actionItems().forEach(item -> all.append(' ').append(item.content()));
+		return all.toString().toLowerCase(Locale.ROOT).contains(keyword);
+	}
+
+	private static List<MeetingDetailResult> fakeMeetings() {
+		final Instant created = Instant.parse("2026-12-01T00:00:00Z");
+		final List<MeetingAttendeeResult> attendees = List.of(new MeetingAttendeeResult(1L, USER_ID, "참석자", false));
+		return List.of(
+			new MeetingDetailResult(103L, PROJECT_ID, "주간 정기 회의", Instant.parse("2026-12-16T01:00:00Z"),
+				"이번 주 진행 상황을 공유했다. 권한 설계가 늦어진 이유를 논의했다.", OTHER_ID, "작성자", 1L, attendees,
+				List.of(new MeetingDecisionResult(1L, "API 명세 검토는 12월 19일까지 마친다.", 1, MeetingItemSource.MANUAL)),
+				List.of(new MeetingActionItemResult(1L, "권한 설계 문서 보완", USER_ID, "담당자",
+					LocalDate.parse("2026-12-19"), ActionItemStatus.CONVERTED, MeetingItemSource.MANUAL, 120L)),
+				created, created),
+			new MeetingDetailResult(102L, PROJECT_ID, "UI 디자인 리뷰", Instant.parse("2026-12-10T05:00:00Z"),
+				"로그인 화면의 버튼 위치와 오류 문구를 검토했다. 모바일 화면은 다음 회의에서 다룬다.", OTHER_ID, "작성자", 1L,
+				attendees,
+				List.of(new MeetingDecisionResult(2L, "오류 문구를 쉬운 말로 바꾼다.", 1, MeetingItemSource.MANUAL)),
+				List.of(), created, created),
+			new MeetingDetailResult(101L, PROJECT_ID, "프로젝트 킥오프", Instant.parse("2026-12-03T05:00:00Z"),
+				"범위와 일정, 역할을 정했다.", OTHER_ID, "작성자", 1L, attendees,
+				List.of(new MeetingDecisionResult(3L, "배포는 12월 말을 목표로 한다.", 1, MeetingItemSource.MANUAL)),
+				List.of(new MeetingActionItemResult(2L, "WBS 초안 작성", USER_ID, "담당자",
+					LocalDate.parse("2026-12-08"), ActionItemStatus.OPEN, MeetingItemSource.MANUAL, null)),
+				created, created));
 	}
 
 	/** 볼 수 있는 프로젝트 두 개. 프로젝트 가짜 객체를 먼저 만든다(thenReturn 안에서 만들면 Mockito가 멈춘다). */
