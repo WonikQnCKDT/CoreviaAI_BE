@@ -12,8 +12,8 @@ import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.wonik.coreviaai_be.domain.department.entity.Department;
-import org.wonik.coreviaai_be.domain.department.repository.DepartmentRepository;
+import org.wonik.coreviaai_be.domain.organization.department.entity.Department;
+import org.wonik.coreviaai_be.domain.organization.department.repository.DepartmentRepository;
 import org.wonik.coreviaai_be.domain.project.entity.Project;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectActorAssignment;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectDepartment;
@@ -40,7 +40,7 @@ import org.wonik.coreviaai_be.domain.project.repository.ProjectSettingHistoryRep
 import org.wonik.coreviaai_be.domain.project.service.command.UpdateProjectSettingsCommand;
 import org.wonik.coreviaai_be.domain.project.service.command.UpdateProjectSettingsCommand.BasicInfo;
 import org.wonik.coreviaai_be.domain.project.service.result.ProjectSettingHistoryResult;
-import org.wonik.coreviaai_be.domain.wbs.repository.WbsTaskRepository;
+import org.wonik.coreviaai_be.domain.feature.wbs.repository.WbsTaskRepository;
 import org.wonik.global.audit.AuditAction;
 import org.wonik.global.audit.AuditActor;
 import org.wonik.global.audit.AuditChanges;

@@ -11,10 +11,10 @@ import org.wonik.coreviaai_be.domain.knowledge.entity.type.KnowledgeRegistration
 import org.wonik.coreviaai_be.domain.knowledge.indexing.KnowledgeIndexPublisher;
 import org.wonik.coreviaai_be.domain.knowledge.policy.KnowledgeHubAdminPolicy;
 import org.wonik.coreviaai_be.domain.knowledge.repository.KnowledgeHubRegistrationRepository;
-import org.wonik.coreviaai_be.domain.note.entity.Note;
-import org.wonik.coreviaai_be.domain.note.entity.NoteVersion;
-import org.wonik.coreviaai_be.domain.note.repository.NoteRepository;
-import org.wonik.coreviaai_be.domain.note.repository.NoteVersionRepository;
+import org.wonik.coreviaai_be.domain.feature.note.entity.Note;
+import org.wonik.coreviaai_be.domain.feature.note.entity.NoteVersion;
+import org.wonik.coreviaai_be.domain.feature.note.repository.NoteRepository;
+import org.wonik.coreviaai_be.domain.feature.note.repository.NoteVersionRepository;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
 

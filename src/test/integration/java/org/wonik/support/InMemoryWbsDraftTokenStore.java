@@ -8,9 +8,9 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
-import org.wonik.coreviaai_be.domain.wbs.drafttoken.DraftTokenOwner;
-import org.wonik.coreviaai_be.domain.wbs.drafttoken.WbsAiDraftProperties;
-import org.wonik.coreviaai_be.domain.wbs.drafttoken.WbsDraftTokenStore;
+import org.wonik.coreviaai_be.domain.feature.wbs.drafttoken.DraftTokenOwner;
+import org.wonik.coreviaai_be.domain.feature.wbs.drafttoken.WbsAiDraftProperties;
+import org.wonik.coreviaai_be.domain.feature.wbs.drafttoken.WbsDraftTokenStore;
 
 /**
  * 테스트용 초안 토큰 저장소. Redis 대신 주입된 Clock 기준으로 TTL을 흉내 낸다.

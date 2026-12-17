@@ -11,7 +11,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
-import org.wonik.coreviaai_be.domain.admin.service.AdminUserService;
+import org.wonik.coreviaai_be.domain.system.admin.service.AdminUserService;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectMember;
 import org.wonik.coreviaai_be.domain.project.service.ProjectMemberService;
 import org.wonik.global.common.exception.ErrorCode;
