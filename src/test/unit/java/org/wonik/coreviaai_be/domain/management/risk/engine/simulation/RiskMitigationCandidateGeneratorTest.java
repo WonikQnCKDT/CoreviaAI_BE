@@ -13,11 +13,11 @@ import org.wonik.coreviaai_be.domain.management.risk.engine.input.RiskAnalysisPe
 import org.wonik.coreviaai_be.domain.management.risk.engine.input.RiskInput;
 import org.wonik.coreviaai_be.domain.management.risk.engine.input.TaskInput;
 
-import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskResponseEvaluator.EvaluationStatus;
+import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskMitigationEvaluator.EvaluationStatus;
 
 import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskSimulationEngine.ChangeType;
 
-class RiskResponseCandidateGeneratorTest {
+class RiskMitigationCandidateGeneratorTest {
 
     private static final LocalDate BASE =
             LocalDate.of(2026, 12, 9);
@@ -29,7 +29,7 @@ class RiskResponseCandidateGeneratorTest {
                 supportInput(true);
 
         var result =
-                RiskResponseCandidateGenerator.generate(
+                RiskMitigationCandidateGenerator.generate(
                         original);
 
         assertThat(result.scoreAvailable())
@@ -113,7 +113,7 @@ class RiskResponseCandidateGeneratorTest {
                         2);
 
         var result =
-                RiskResponseCandidateGenerator.generate(
+                RiskMitigationCandidateGenerator.generate(
                         original);
 
         assertThat(
@@ -143,7 +143,7 @@ class RiskResponseCandidateGeneratorTest {
                 supportInput(true);
 
         var result =
-                RiskResponseCandidateGenerator.generate(
+                RiskMitigationCandidateGenerator.generate(
                         original);
 
         assertThat(
@@ -185,7 +185,7 @@ class RiskResponseCandidateGeneratorTest {
                         1);
 
         var result =
-                RiskResponseCandidateGenerator.generate(
+                RiskMitigationCandidateGenerator.generate(
                         original);
 
         assertThat(result.scoreAvailable())
@@ -199,7 +199,7 @@ class RiskResponseCandidateGeneratorTest {
     void doesNotRecommendArtificialProgressOrEffortChanges() {
 
         var result =
-                RiskResponseCandidateGenerator.generate(
+                RiskMitigationCandidateGenerator.generate(
                         supportInput(true));
 
         // 실제 추천 결과가 존재하는지 확인한다.
@@ -244,7 +244,7 @@ class RiskResponseCandidateGeneratorTest {
         var before =
                 original.projectTasks();
 
-        RiskResponseCandidateGenerator.generate(
+        RiskMitigationCandidateGenerator.generate(
                 original);
 
         assertThat(original.projectTasks())
@@ -269,7 +269,7 @@ class RiskResponseCandidateGeneratorTest {
     void returnsNotScoredWithoutApprovedPlan() {
 
         var result =
-                RiskResponseCandidateGenerator.generate(
+                RiskMitigationCandidateGenerator.generate(
                         supportInput(false));
 
         assertThat(result.scoreAvailable())
@@ -289,11 +289,11 @@ class RiskResponseCandidateGeneratorTest {
                 supportInput(true);
 
         var first =
-                RiskResponseCandidateGenerator.generate(
+                RiskMitigationCandidateGenerator.generate(
                         original);
 
         var second =
-                RiskResponseCandidateGenerator.generate(
+                RiskMitigationCandidateGenerator.generate(
                         original);
 
         assertThat(first)

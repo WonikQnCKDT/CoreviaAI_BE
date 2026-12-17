@@ -29,7 +29,7 @@ import tools.jackson.databind.JsonNode;
         properties = "app.ai.risk-response.enabled=false")
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-class RiskRecommendationApiIntegrationTest
+class RiskMitigationRecommendationApiIntegrationTest
         extends ProjectApiTestSupport {
 
     private static final Instant NOW =

@@ -22,10 +22,10 @@ import org.wonik.coreviaai_be.domain.management.risk.engine.result.PersonLoadRes
 import org.wonik.coreviaai_be.domain.management.risk.engine.result.RiskResult;
 import org.wonik.coreviaai_be.domain.management.risk.engine.result.TaskRiskResult;
 
-import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskResponseEvaluator.Assessment;
-import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskResponseEvaluator.Candidate;
-import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskResponseEvaluator.EvaluationStatus;
-import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskResponseEvaluator.RankedResponse;
+import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskMitigationEvaluator.Assessment;
+import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskMitigationEvaluator.Candidate;
+import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskMitigationEvaluator.EvaluationStatus;
+import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskMitigationEvaluator.RankedResponse;
 
 import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskSimulationEngine.Change;
 import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskSimulationEngine.ChangeType;
@@ -37,7 +37,7 @@ import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskSimul
  * 대응 후보는 모두 가상의 변경 조건이다.
  * 실제 업무 및 담당자를 변경하지 않는다.
  */
-public final class RiskResponseCandidateGenerator {
+public final class RiskMitigationCandidateGenerator {
 
     /**
      * 프로젝트 규모가 커질 때 반복 시뮬레이션
@@ -47,7 +47,7 @@ public final class RiskResponseCandidateGenerator {
 
     private static final int MAX_RECOMMENDATIONS = 10;
 
-    private RiskResponseCandidateGenerator() {
+    private RiskMitigationCandidateGenerator() {
     }
 
     /**
@@ -109,7 +109,7 @@ public final class RiskResponseCandidateGenerator {
                         .sorted(Comparator
 
                                 .comparing(
-                                        RiskResponseCandidateGenerator::availableMd,
+                                        RiskMitigationCandidateGenerator::availableMd,
                                         Comparator.reverseOrder())
 
                                 .thenComparingLong(
@@ -221,7 +221,7 @@ public final class RiskResponseCandidateGenerator {
         }
 
         final List<RankedResponse> ranked =
-                RiskResponseEvaluator.rank(
+                RiskMitigationEvaluator.rank(
                                 search.assessments)
                         .stream()
                         .limit(MAX_RECOMMENDATIONS)
@@ -265,7 +265,7 @@ public final class RiskResponseCandidateGenerator {
                                         .contains(person.personId()))
 
                         .anyMatch(
-                                RiskResponseCandidateGenerator::isOverloaded);
+                                RiskMitigationCandidateGenerator::isOverloaded);
 
         return delayRisk
                 || impactRisk
@@ -494,7 +494,7 @@ public final class RiskResponseCandidateGenerator {
             try {
 
                 final Assessment assessment =
-                        RiskResponseEvaluator.evaluate(
+                        RiskMitigationEvaluator.evaluate(
                                 original,
                                 candidate);
 

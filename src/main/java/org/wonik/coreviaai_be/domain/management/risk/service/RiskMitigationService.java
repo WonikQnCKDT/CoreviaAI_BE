@@ -6,7 +6,7 @@ import java.util.List;
 
 import org.springframework.stereotype.Service;
 
-import org.wonik.aiserver.domain.risk.service.RiskResponseGenerator;
+import org.wonik.aiserver.domain.risk.service.RiskMitigationGenerator;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
 import org.wonik.coreviaai_be.domain.management.risk.dto.response.RiskTaskDetailResponse;
 import org.wonik.coreviaai_be.domain.management.risk.engine.result.PersonLoadResult;
@@ -19,14 +19,14 @@ import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
-public class RiskResponseService {
+public class RiskMitigationService {
 
     private static final int RECOMMENDATION_LIMIT = 3;
 
     private final ProjectAccessPolicy accessPolicy;
     private final RiskScoreQueryService scoreQueryService;
     private final RiskPersonLoadResultRepository personRepository;
-    private final RiskResponseGenerator generator;
+    private final RiskMitigationGenerator generator;
 
     public record Recommendation(
 
@@ -132,13 +132,13 @@ public class RiskResponseService {
 
         // 기존 우선순위 계산 재사용
         final var delayCandidates =
-                RiskResponsePriority.delay(tasks);
+                RiskMitigationPriority.delay(tasks);
 
         final var overloadCandidates =
-                RiskResponsePriority.overload(persons);
+                RiskMitigationPriority.overload(persons);
 
         final var impactCandidates =
-                RiskResponsePriority.impact(tasks);
+                RiskMitigationPriority.impact(tasks);
 
         final List<Candidate> candidates =
                 new ArrayList<>();
@@ -193,7 +193,7 @@ public class RiskResponseService {
                 candidates.stream()
 
                         .map(candidate ->
-                                new RiskResponseGenerator.Candidate(
+                                new RiskMitigationGenerator.Candidate(
 
                                         candidate.key(),
                                         candidate.evidence(),

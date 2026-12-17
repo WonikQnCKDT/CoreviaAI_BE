@@ -74,7 +74,7 @@ public class RiskReportService {
 
     private final RiskScoreQueryService scoreQueryService;
     private final RiskSimulationService simulationService;
-    private final RiskRecommendationService recommendationService;
+    private final RiskMitigationRecommendationService recommendationService;
     private final RiskScenarioService scenarioService;
 
     private final ObjectMapper objectMapper;
@@ -191,7 +191,7 @@ public class RiskReportService {
 
         // 대응 방안은 기존 시뮬레이션 계산 결과를 활용
         // LLM을 다시 호출하지 않는다.
-        RiskRecommendationService.RecommendationView
+        RiskMitigationRecommendationService.RecommendationView
                 recommendations = null;
 
         if (snapshot.isManualAnalysis()

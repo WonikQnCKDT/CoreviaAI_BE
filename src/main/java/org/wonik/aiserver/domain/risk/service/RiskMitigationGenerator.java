@@ -16,7 +16,7 @@ import org.wonik.global.common.masking.SensitiveValueMasker;
 import tools.jackson.databind.ObjectMapper;
 
 @Service
-public class RiskResponseGenerator {
+public class RiskMitigationGenerator {
 
     private static final Pattern NUMERIC_PATTERN =
             Pattern.compile("\\p{N}");
@@ -27,7 +27,7 @@ public class RiskResponseGenerator {
 
     private final boolean enabled;
 
-    public RiskResponseGenerator(
+    public RiskMitigationGenerator(
             final ChatModel chatModel,
 
             final ObjectMapper objectMapper,

@@ -42,7 +42,7 @@ import org.wonik.global.common.exception.ErrorCode;
 )
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-class RiskResponseApiIntegrationTest
+class RiskMitigationApiIntegrationTest
         extends ProjectApiTestSupport {
 
     private static final LocalDate DATE =

@@ -14,12 +14,12 @@ import org.wonik.coreviaai_be.domain.management.risk.engine.result.PersonLoadRes
  * 리스크 분석 결과에 대한 대응 우선순위 선정.
  * 기존 리스크 판정 및 위험 점수는 변경하지 않는다.
  */
-public final class RiskResponsePriority {
+public final class RiskMitigationPriority {
 
     private static final Comparator<BigDecimal> DESC_NULL_FIRST =
             Comparator.nullsFirst(Comparator.reverseOrder());
 
-    private RiskResponsePriority() {
+    private RiskMitigationPriority() {
     }
 
     /**
@@ -33,7 +33,7 @@ public final class RiskResponsePriority {
                 .sorted(Comparator
                         .comparingInt((RiskTaskDetailResponse task) ->
                                 delayRank(task.delayJudgment()))
-                        .thenComparing(RiskResponsePriority::compareDelay)
+                        .thenComparing(RiskMitigationPriority::compareDelay)
                         .thenComparingLong(RiskTaskDetailResponse::taskId))
                 .toList();
     }
@@ -136,7 +136,7 @@ public final class RiskResponsePriority {
 
                         // 영향 범위별 핵심 지표 내림차순
                         .thenComparing(Comparator
-                                .comparingInt(RiskResponsePriority::scopeValue)
+                                .comparingInt(RiskMitigationPriority::scopeValue)
                                 .reversed())
 
                         // 자체 추가 지연일 내림차순

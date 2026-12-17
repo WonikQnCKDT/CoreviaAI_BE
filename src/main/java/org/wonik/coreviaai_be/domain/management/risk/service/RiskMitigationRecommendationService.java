@@ -13,8 +13,8 @@ import org.wonik.coreviaai_be.domain.management.risk.engine.RiskEngine;
 import org.wonik.coreviaai_be.domain.management.risk.engine.input.RiskInput;
 import org.wonik.coreviaai_be.domain.management.risk.engine.result.RiskResult;
 
-import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskResponseCandidateGenerator;
-import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskResponseEvaluator.RankedResponse;
+import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskMitigationCandidateGenerator;
+import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskMitigationEvaluator.RankedResponse;
 
 import org.wonik.coreviaai_be.domain.management.risk.entity.RiskSnapshot;
 
@@ -30,7 +30,7 @@ import lombok.RequiredArgsConstructor;
  */
 @Service
 @RequiredArgsConstructor
-public class RiskRecommendationService {
+public class RiskMitigationRecommendationService {
 
     private final RiskSimulationService simulationService;
 
@@ -70,7 +70,7 @@ public class RiskRecommendationService {
 
         // 대응 방안 자동 생성 및 우선순위 계산
         final var result =
-                RiskResponseCandidateGenerator.generate(
+                RiskMitigationCandidateGenerator.generate(
                         original);
 
         final BigDecimal exactRiskScore =

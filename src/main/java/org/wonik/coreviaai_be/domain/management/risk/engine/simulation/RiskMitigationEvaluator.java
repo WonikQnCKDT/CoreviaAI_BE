@@ -23,9 +23,9 @@ import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskSimul
  *
  * 실제 업무 데이터와 기준 분석 결과를 변경하지 않는다.
  */
-public final class RiskResponseEvaluator {
+public final class RiskMitigationEvaluator {
 
-    private RiskResponseEvaluator() {
+    private RiskMitigationEvaluator() {
     }
 
     /**
@@ -314,7 +314,7 @@ public final class RiskResponseEvaluator {
                 .map(TaskRiskResult::impactStatus)
 
                 .min(Comparator.comparingInt(
-                        RiskResponseEvaluator::impactRank))
+                        RiskMitigationEvaluator::impactRank))
 
                 .orElse(ImpactStatus.NONE);
     }

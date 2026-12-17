@@ -10,11 +10,11 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import org.wonik.coreviaai_be.domain.management.risk.service.RiskRecommendationService;
-import org.wonik.coreviaai_be.domain.management.risk.service.RiskRecommendationService.RecommendationView;
+import org.wonik.coreviaai_be.domain.management.risk.service.RiskMitigationRecommendationService;
+import org.wonik.coreviaai_be.domain.management.risk.service.RiskMitigationRecommendationService.RecommendationView;
 
-import org.wonik.coreviaai_be.domain.management.risk.service.RiskRecommendationExplanationService;
-import org.wonik.coreviaai_be.domain.management.risk.service.RiskRecommendationExplanationService.ExplanationView;
+import org.wonik.coreviaai_be.domain.management.risk.service.RiskMitigationExplanationService;
+import org.wonik.coreviaai_be.domain.management.risk.service.RiskMitigationExplanationService.ExplanationView;
 
 import org.wonik.global.common.response.ApiResponse;
 import org.wonik.global.jwt.LoginUser;
@@ -28,11 +28,11 @@ import lombok.RequiredArgsConstructor;
 @RequestMapping(
         "/api/projects/{projectId}/risk-analyses/{snapshotId}/recommendations")
 @RequiredArgsConstructor
-public class RiskRecommendationController {
+public class RiskMitigationRecommendationController {
 
-    private final RiskRecommendationService service;
+    private final RiskMitigationRecommendationService service;
 
-    private final RiskRecommendationExplanationService explanationService;
+    private final RiskMitigationExplanationService explanationService;
 
     /**
      * 정량 검증된 자동 대응 방안 조회.

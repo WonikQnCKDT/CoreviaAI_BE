@@ -19,7 +19,7 @@ import tools.jackson.databind.json.JsonMapper;
         named = "RUN_RISK_LLM_SMOKE",
         matches = "1"
 )
-class RiskResponseLlmIntegrationTest {
+class RiskMitigationLlmIntegrationTest {
 
     @Test
     void generatesRealLlmRecommendations() {
@@ -68,8 +68,8 @@ class RiskResponseLlmIntegrationTest {
                         Clock.systemUTC()
                 );
 
-        final RiskResponseGenerator generator =
-                new RiskResponseGenerator(
+        final RiskMitigationGenerator generator =
+                new RiskMitigationGenerator(
                         llmClient,
                         objectMapper,
                         true
@@ -77,7 +77,7 @@ class RiskResponseLlmIntegrationTest {
 
         final var candidates = List.of(
 
-                new RiskResponseGenerator.Candidate(
+                new RiskMitigationGenerator.Candidate(
                         "DELAY_1",
                         "지연 위험, 실제 진척률 40%, "
                         + "남은 공수 6MD, 가용 공수 4MD, "
@@ -86,7 +86,7 @@ class RiskResponseLlmIntegrationTest {
                         "추가 가용 인력 확인"
                 ),
 
-                new RiskResponseGenerator.Candidate(
+                new RiskMitigationGenerator.Candidate(
                         "OVERLOAD_1",
                         "필요 공수 8MD, 가용 공수 5MD, "
                         + "초과 공수 3MD, 부하율 160%",
@@ -94,7 +94,7 @@ class RiskResponseLlmIntegrationTest {
                         "다른 인력의 가용 공수 확인"
                 ),
 
-                new RiskResponseGenerator.Candidate(
+                new RiskMitigationGenerator.Candidate(
                         "IMPACT_1",
                         "프로젝트 종료일 영향, "
                         + "자체 추가 지연 2영업일, "
@@ -117,7 +117,7 @@ class RiskResponseLlmIntegrationTest {
 
         assertThat(result.suggestions())
                 .extracting(
-                        RiskResponseGenerator.Suggestion::key
+                        RiskMitigationGenerator.Suggestion::key
                 )
                 .containsExactly(
                         "DELAY_1",

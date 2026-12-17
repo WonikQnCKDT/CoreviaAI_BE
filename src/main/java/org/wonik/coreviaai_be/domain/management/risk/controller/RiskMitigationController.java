@@ -10,19 +10,19 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import org.wonik.coreviaai_be.domain.management.risk.service.RiskResponseService;
+import org.wonik.coreviaai_be.domain.management.risk.service.RiskMitigationService;
 import org.wonik.global.common.response.ApiResponse;
 import org.wonik.global.jwt.LoginUser;
 
 @RestController
 @RequestMapping("/api/projects/{projectId}/risk-response")
 @RequiredArgsConstructor
-public class RiskResponseController {
+public class RiskMitigationController {
 
-    private final RiskResponseService responseService;
+    private final RiskMitigationService responseService;
 
     @PostMapping
-    public ApiResponse<RiskResponseService.Response> generate(
+    public ApiResponse<RiskMitigationService.Response> generate(
 
             @AuthenticationPrincipal
             final LoginUser viewer,
