@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import org.wonik.coreviaai_be.domain.management.risk.entity.RiskScenario;
 
-import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskSimulationEngine.Change;
+import org.wonik.coreviaai_be.domain.management.risk.engine.RiskSimulationEngine.Change;
 
 import org.wonik.coreviaai_be.domain.management.risk.service.RiskScenarioService;
 import org.wonik.coreviaai_be.domain.management.risk.service.RiskScenarioService.ScenarioPage;

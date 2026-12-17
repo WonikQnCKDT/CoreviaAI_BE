@@ -1,4 +1,4 @@
-package org.wonik.coreviaai_be.domain.management.risk.engine.simulation;
+package org.wonik.coreviaai_be.domain.management.risk.engine;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -15,8 +15,8 @@ import org.wonik.coreviaai_be.domain.management.risk.engine.input.RiskAnalysisPe
 import org.wonik.coreviaai_be.domain.management.risk.engine.input.RiskInput;
 import org.wonik.coreviaai_be.domain.management.risk.engine.input.TaskInput;
 
-import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskSimulationEngine.Change;
-import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskSimulationEngine.ChangeType;
+import org.wonik.coreviaai_be.domain.management.risk.engine.RiskSimulationEngine.Change;
+import org.wonik.coreviaai_be.domain.management.risk.engine.RiskSimulationEngine.ChangeType;
 
 class RiskSimulationEngineTest {
 

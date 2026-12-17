@@ -10,7 +10,7 @@ import org.wonik.aiserver.domain.risk.service.RiskMitigationGenerator;
 import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskMitigationEvaluator.Assessment;
 import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskMitigationEvaluator.RankedResponse;
 
-import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskSimulationEngine.ChangeType;
+import org.wonik.coreviaai_be.domain.management.risk.engine.RiskSimulationEngine.ChangeType;
 
 import org.wonik.coreviaai_be.domain.management.risk.service.RiskMitigationRecommendationService.RecommendationView;
 

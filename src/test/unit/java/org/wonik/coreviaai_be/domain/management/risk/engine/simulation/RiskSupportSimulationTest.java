@@ -11,12 +11,13 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 import org.wonik.coreviaai_be.domain.management.risk.engine.RiskEngine;
+import org.wonik.coreviaai_be.domain.management.risk.engine.RiskSimulationEngine;
 import org.wonik.coreviaai_be.domain.management.risk.engine.input.ApprovedPlan;
 import org.wonik.coreviaai_be.domain.management.risk.engine.input.RiskAnalysisPeriod;
 import org.wonik.coreviaai_be.domain.management.risk.engine.input.RiskInput;
 import org.wonik.coreviaai_be.domain.management.risk.engine.input.TaskInput;
-import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskSimulationEngine.Change;
-import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskSimulationEngine.ChangeType;
+import org.wonik.coreviaai_be.domain.management.risk.engine.RiskSimulationEngine.Change;
+import org.wonik.coreviaai_be.domain.management.risk.engine.RiskSimulationEngine.ChangeType;
 
 class RiskSupportSimulationTest {
 

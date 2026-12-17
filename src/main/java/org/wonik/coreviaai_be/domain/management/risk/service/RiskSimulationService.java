@@ -20,9 +20,9 @@ import org.wonik.coreviaai_be.domain.management.risk.engine.result.PersonLoadRes
 import org.wonik.coreviaai_be.domain.management.risk.engine.result.RiskResult;
 import org.wonik.coreviaai_be.domain.management.risk.engine.result.RiskScoreBasis;
 import org.wonik.coreviaai_be.domain.management.risk.engine.result.TaskRiskResult;
-import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskSimulationEngine;
-import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskSimulationEngine.Change;
-import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskSimulationEngine.Evaluation;
+import org.wonik.coreviaai_be.domain.management.risk.engine.RiskSimulationEngine;
+import org.wonik.coreviaai_be.domain.management.risk.engine.RiskSimulationEngine.Change;
+import org.wonik.coreviaai_be.domain.management.risk.engine.RiskSimulationEngine.Evaluation;
 import org.wonik.coreviaai_be.domain.management.risk.entity.RiskSnapshot;
 import org.wonik.coreviaai_be.domain.management.risk.recalc.RiskRecalcWorker;
 import org.wonik.coreviaai_be.domain.management.risk.repository.RiskSnapshotRepository;

@@ -15,7 +15,7 @@ import org.wonik.coreviaai_be.domain.management.risk.engine.input.TaskInput;
 
 import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskMitigationEvaluator.EvaluationStatus;
 
-import org.wonik.coreviaai_be.domain.management.risk.engine.simulation.RiskSimulationEngine.ChangeType;
+import org.wonik.coreviaai_be.domain.management.risk.engine.RiskSimulationEngine.ChangeType;
 
 class RiskMitigationCandidateGeneratorTest {
 
