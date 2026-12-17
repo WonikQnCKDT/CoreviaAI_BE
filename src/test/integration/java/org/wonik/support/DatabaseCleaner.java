@@ -52,6 +52,7 @@ public class DatabaseCleaner {
 		jdbcTemplate.update("DELETE FROM project_risk_latest");
 		jdbcTemplate.update("DELETE FROM person_load_result");
 		jdbcTemplate.update("DELETE FROM task_risk_result");
+        jdbcTemplate.update("DELETE FROM risk_scenario");
 		jdbcTemplate.update("DELETE FROM risk_snapshot");
 		jdbcTemplate.update("DELETE FROM recalc_request");
 		jdbcTemplate.update("DELETE FROM ai_drafts");

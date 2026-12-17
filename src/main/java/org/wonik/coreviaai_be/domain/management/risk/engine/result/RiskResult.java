@@ -16,7 +16,14 @@ public record RiskResult(
         LocalDate projectExpectedEnd,
         int projectDelayDays,
         List<TaskRiskResult> tasks,
-        List<PersonLoadResult> persons) {
+        List<PersonLoadResult> persons,
+        RiskScoreBasis scoreBasis) {
+
+    public RiskResult(long projectId, LocalDate baseDate, LocalDate projectPlannedEnd,
+            LocalDate projectExpectedEnd, int projectDelayDays, List<TaskRiskResult> tasks,
+            List<PersonLoadResult> persons) {
+        this(projectId, baseDate, projectPlannedEnd, projectExpectedEnd, projectDelayDays, tasks, persons, null);
+    }
 
     public RiskResult {
         tasks = List.copyOf(tasks);
