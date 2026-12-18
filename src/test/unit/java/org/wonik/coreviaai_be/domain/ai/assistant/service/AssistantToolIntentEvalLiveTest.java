@@ -118,7 +118,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 프로젝트를 이름으로 말하는 질문은 프로젝트 찾기(search_projects)로 ID를 얻은 뒤, 그 ID로 일정·업무·회의 도구를 불러야 정답이다.
  * 가짜 회의록 서비스는 키워드가 제목·본문·결정·할 일에 들어 있는 회의만 돌려준다(날짜 조건은 도구가 직접 거른다).
  * AI_LLM_API_KEY가 없으면 건너뛴다. 필요한 환경변수: AI_LLM_BASE_URL, AI_LLM_MODEL, AI_LLM_API_KEY.
- * 목표: 23개 중 80% 이상 정답.
+ * 목표: 25개 중 80% 이상 정답.
  */
 @EnabledIfEnvironmentVariable(named = "AI_LLM_API_KEY", matches = ".+")
 class AssistantToolIntentEvalLiveTest {
@@ -142,6 +142,7 @@ class AssistantToolIntentEvalLiveTest {
 	private static final Long TASK_ID = 201L;
 	private static final Long LAST_WEEK_MEETING_ID = 102L;
 	private static final String READ = AgentToolNames.READ_DOCUMENT;
+	private static final String SAVE = AgentToolNames.PROPOSE_NOTE_DRAFT;
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
 	/** 질문 하나와 정답. expects가 비면 도구를 부르지 않아야 정답이고, 있으면 모든 기대 호출이 한 번 이상 있어야 정답이다. */
@@ -164,7 +165,7 @@ class AssistantToolIntentEvalLiveTest {
 	}
 
 	@Test
-	@DisplayName("[수동] 자연어 질문 23개로 일정·업무·프로젝트·회의·문서 읽기 도구와 조건 선택 정확도를 잰다")
+	@DisplayName("[수동] 자연어 질문 25개로 일정·업무·프로젝트·회의·문서 읽기·노트 저장 도구와 조건 선택 정확도를 잰다")
 	void evaluatesToolIntent() {
 		final List<Call> calls = new CopyOnWriteArrayList<>();
 		final ToolCallingAiAgentService service = service(calls);
@@ -256,7 +257,17 @@ class AssistantToolIntentEvalLiveTest {
 			new IntentCase("C23", "이 프로젝트의 권한 설계 업무 내용을 자세히 알려줘", null, PROJECT_ID,
 				"search_tasks · PROJECT → read_document · TASK " + TASK_ID, List.of(
 					new Expect(TASKS, project()),
-					new Expect(READ, readsIn("TASK", TASK_ID)))));
+					new Expect(READ, readsIn("TASK", TASK_ID)))),
+			new IntentCase("C24", "지금 보고 있는 노트 요약해서 내 노트로 저장해줘", NOTE_ID, null,
+				"read_document · NOTE · 화면 노트(" + NOTE_ID + ") → propose_note_draft · 개인 노트", List.of(
+					new Expect(READ, readsScreenNote()),
+					new Expect(SAVE, savesPersonal()))),
+			new IntentCase("C25", "이 프로젝트 지난 주 회의록 요약해서 노트로 저장해줘", null, PROJECT_ID,
+				"search_meetings · 12/7~12/13 → read_document · MEETING " + LAST_WEEK_MEETING_ID
+					+ " → propose_note_draft · 개인 노트", List.of(
+					new Expect(MEETINGS, meetingsHere().and(rangeIs("2026-12-07", "2026-12-13"))),
+					new Expect(READ, readsIn("MEETING", LAST_WEEK_MEETING_ID)),
+					new Expect(SAVE, savesPersonal()))));
 	}
 
 	/** 도구 하나만 기대하는 질문. */
@@ -269,7 +280,7 @@ class AssistantToolIntentEvalLiveTest {
 	private static boolean judge(final IntentCase intentCase, final List<Call> made) {
 		if (intentCase.expects().isEmpty()) {
 			return made.stream()
-				.noneMatch(call -> Set.of(CALENDAR, TASKS, PROJECTS, MEETINGS, READ).contains(call.name()));
+				.noneMatch(call -> Set.of(CALENDAR, TASKS, PROJECTS, MEETINGS, READ, SAVE).contains(call.name()));
 		}
 		return intentCase.expects().stream().allMatch(expect -> made.stream()
 			.anyMatch(call -> expect.tool().equals(call.name()) && expect.args().test(parse(call.input()))));
@@ -316,6 +327,12 @@ class AssistantToolIntentEvalLiveTest {
 	private static Predicate<JsonNode> readsScreenNote() {
 		return args -> "NOTE".equals(text(args, "sourceType"))
 			&& Set.of("", "0", String.valueOf(NOTE_ID)).contains(raw(args, "sourceId"));
+	}
+
+	/** 저장 제안: 폴더를 정하지 않아야(비우거나 0) 개인 노트 수신함이다. 제목과 본문이 있어야 한다. 프로젝트 노트 입력은 없다. */
+	private static Predicate<JsonNode> savesPersonal() {
+		return args -> Set.of("", "0").contains(raw(args, "folderId"))
+			&& !raw(args, "title").isBlank() && !raw(args, "content").isBlank();
 	}
 
 	private static Predicate<JsonNode> queryHas(final String keyword) {
