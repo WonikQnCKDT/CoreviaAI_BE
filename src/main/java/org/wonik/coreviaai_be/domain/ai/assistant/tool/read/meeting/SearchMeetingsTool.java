@@ -26,6 +26,7 @@ import org.wonik.coreviaai_be.domain.ai.aiagent.service.result.AgentSourceType;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.AssistantToolContext;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.ToolCallCollector;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.ToolContextKeys;
+import org.wonik.coreviaai_be.domain.ai.assistant.policy.AssistantTextMasker;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.ToolResponses;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.ProjectDataGuard;
 import org.wonik.coreviaai_be.domain.feature.meeting.service.MeetingService;
@@ -75,15 +76,18 @@ public class SearchMeetingsTool {
 	private final MeetingService meetingService;
 	private final ProjectDataGuard projectDataGuard;
 	private final Clock clock;
+	private final AssistantTextMasker masker;
 
 	public SearchMeetingsTool(
 		final MeetingService meetingService,
 		final ProjectDataGuard projectDataGuard,
-		final Clock clock
+		final Clock clock,
+		final AssistantTextMasker masker
 	) {
 		this.meetingService = meetingService;
 		this.projectDataGuard = projectDataGuard;
 		this.clock = clock;
+		this.masker = masker;
 	}
 
 	@Tool(name = AgentToolNames.SEARCH_MEETINGS, description = """
@@ -183,7 +187,7 @@ public class SearchMeetingsTool {
 
 		final Map<String, Object> meta = new LinkedHashMap<>();
 		meta.put("projectId", target);
-		meta.put("query", noQuery ? null : keyword);
+		meta.put("query", noQuery ? null : masker.mask(keyword));
 		meta.put("today", today.toString());
 		meta.put("from", range.from() == null ? null : range.from().toString());
 		meta.put("to", range.to() == null ? null : range.to().toString());
@@ -193,11 +197,12 @@ public class SearchMeetingsTool {
 		return ToolResponses.ok(items, meta);
 	}
 
-	private static Map<String, Object> entry(final MeetingDetailResult detail, final String normalizedKeyword) {
+	private Map<String, Object> entry(final MeetingDetailResult detail, final String normalizedKeyword) {
+		final AssistantTextMasker documentMasker = masker.forMeeting(detail);
 		final Map<String, Object> entry = new LinkedHashMap<>();
 		entry.put("kind", AgentSourceType.MEETING.name());
 		entry.put("id", detail.id());
-		entry.put("title", shorten(detail.title(), TITLE_LENGTH));
+		entry.put("title", shorten(documentMasker.mask(detail.title()), TITLE_LENGTH));
 		entry.put("heldAt", LocalDateTime.ofInstant(detail.heldAt(), BusinessCalendar.ZONE)
 			.truncatedTo(ChronoUnit.MINUTES).toString());
 
@@ -207,7 +212,7 @@ public class SearchMeetingsTool {
 			if (decisionTexts.size() == MAX_DECISIONS) {
 				break;
 			}
-			decisionTexts.add(shorten(decision.content(), TEXT_LENGTH));
+			decisionTexts.add(shorten(documentMasker.mask(decision.content()), TEXT_LENGTH));
 		}
 		entry.put("decisions", decisionTexts);
 		entry.put("decisionsTruncated", decisions.size() > decisionTexts.size());
@@ -220,7 +225,7 @@ public class SearchMeetingsTool {
 			}
 			// 담당자 이름·ID는 보내지 않는다(NFR-09).
 			final Map<String, Object> action = new LinkedHashMap<>();
-			action.put("content", shorten(item.content(), TEXT_LENGTH));
+			action.put("content", shorten(documentMasker.mask(item.content()), TEXT_LENGTH));
 			action.put("dueDate", item.dueDate() == null ? null : item.dueDate().toString());
 			action.put("status", item.status() == null ? null : item.status().name());
 			action.put("linkedTaskId", item.taskId());
@@ -230,7 +235,7 @@ public class SearchMeetingsTool {
 		entry.put("actionItemsTruncated", actionItems.size() > actionTexts.size());
 
 		if (!normalizedKeyword.isEmpty() && !mentionedOutsideContent(detail, normalizedKeyword)) {
-			final String excerpt = excerpt(detail.content(), normalizedKeyword);
+			final String excerpt = excerpt(documentMasker.mask(detail.content()), normalizedKeyword);
 			if (excerpt != null) {
 				entry.put("excerpt", excerpt);
 			}

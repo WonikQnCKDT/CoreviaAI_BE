@@ -22,6 +22,7 @@ import org.wonik.aiserver.domain.answer.api.AiKbAnswerRequest;
 import org.wonik.aiserver.domain.answer.api.AiKbAnswerResult;
 import org.wonik.aiserver.domain.answer.api.AiKbDocument;
 import org.wonik.aiserver.domain.answer.api.KbAnswerGenerator;
+import org.wonik.coreviaai_be.domain.ai.assistant.policy.AssistantTextMasker;
 import org.wonik.coreviaai_be.domain.knowledge.service.KnowledgeEvidenceFinder;
 import org.wonik.coreviaai_be.domain.knowledge.service.result.KnowledgeEvidence;
 import org.wonik.coreviaai_be.domain.ai.assistant.service.result.AssistantQaResult;
@@ -49,7 +50,7 @@ class AssistantQaServiceTest {
 	private final TransactionTemplate transactionTemplate = mock(TransactionTemplate.class);
 	private final AssistantQaService service = new AssistantQaService(evidenceFinder, answerGenerator,
 		new AuditLogger(auditLogRepository, JsonMapper.builder().build(), Clock.systemUTC()),
-		transactionTemplate, Clock.systemUTC());
+		transactionTemplate, Clock.systemUTC(), new AssistantTextMasker("가상상호"));
 
 	/** 가짜 트랜잭션 템플릿이 받은 작업을 바로 실행하게 해서, 감사 로그가 실제로 저장 요청되는지 확인한다. */
 	@BeforeEach
@@ -58,6 +59,20 @@ class AssistantQaServiceTest {
 			call.<Consumer<TransactionStatus>>getArgument(0).accept(null);
 			return null;
 		}).when(transactionTemplate).executeWithoutResult(any());
+	}
+
+	@Test
+	void masksQuestionAndApprovedEvidenceBeforeAnswering() {
+		final String question = "가상상호 일정";
+		final KnowledgeEvidence evidence = new KnowledgeEvidence(12L, 3, "가상상호 자료", "공정명: 가상공정", 1);
+		when(evidenceFinder.find(12L, question)).thenReturn(List.of(evidence));
+		when(answerGenerator.answer(any())).thenReturn(new AiKbAnswerResult(true, "일정 확인", List.of(12L)));
+
+		service.ask(ACTOR, question);
+
+		verify(answerGenerator).answer(new AiKbAnswerRequest("**** 일정", List.of(new AiKbDocument(
+			12L, "**** 자료", "공정명: ****"))));
+		assertThat(savedAuditLog().getDetails()).doesNotContain("가상상호", "가상공정");
 	}
 
 	@Test

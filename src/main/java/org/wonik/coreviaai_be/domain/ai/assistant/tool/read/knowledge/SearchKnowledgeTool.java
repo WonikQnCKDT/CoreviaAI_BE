@@ -14,6 +14,7 @@ import org.wonik.coreviaai_be.domain.ai.aiagent.service.result.AgentSource;
 import org.wonik.coreviaai_be.domain.ai.aiagent.service.result.AgentSourceType;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.AssistantToolContext;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.ToolCallCollector;
+import org.wonik.coreviaai_be.domain.ai.assistant.policy.AssistantTextMasker;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.ToolResponses;
 import org.wonik.coreviaai_be.domain.knowledge.service.KnowledgeEvidenceFinder;
 import org.wonik.coreviaai_be.domain.knowledge.service.result.KnowledgeEvidence;
@@ -23,9 +24,14 @@ import org.wonik.coreviaai_be.domain.knowledge.service.result.KnowledgeEvidence;
 public class SearchKnowledgeTool {
 
 	private final KnowledgeEvidenceFinder evidenceFinder;
+	private final AssistantTextMasker masker;
 
-	public SearchKnowledgeTool(final KnowledgeEvidenceFinder evidenceFinder) {
+	public SearchKnowledgeTool(
+		final KnowledgeEvidenceFinder evidenceFinder,
+		final AssistantTextMasker masker
+	) {
 		this.evidenceFinder = evidenceFinder;
+		this.masker = masker;
 	}
 
 	@Tool(name = AgentToolNames.SEARCH_KNOWLEDGE, description = "질문자가 볼 수 있는 지식 허브 승인 문서에서 검색합니다.")
@@ -53,8 +59,8 @@ public class SearchKnowledgeTool {
 				null));
 			final Map<String, Object> item = new LinkedHashMap<>();
 			item.put("id", evidence.registrationId());
-			item.put("title", evidence.title());
-			item.put("excerpt", ToolResponses.excerpt(evidence.content()));
+			item.put("title", masker.mask(evidence.title()));
+			item.put("excerpt", ToolResponses.excerpt(masker.mask(evidence.content())));
 			items.add(item);
 		}
 		return ToolResponses.ok(items);

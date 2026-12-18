@@ -19,13 +19,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.ai.chat.messages.Message;
 import org.wonik.aiserver.domain.chat.service.ChatPromptBuilder;
 import org.wonik.aiserver.llm.AiLlmProperties;
 import org.wonik.aiserver.llm.GovernedChatModel;
+import org.wonik.coreviaai_be.domain.ai.aiagent.service.command.AgentMessage;
 import org.wonik.coreviaai_be.domain.ai.aiagent.service.command.AgentPageContext;
 import org.wonik.coreviaai_be.domain.ai.aiagent.service.command.AgentRequest;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.ToolContextKeys;
 import org.wonik.coreviaai_be.domain.ai.assistant.config.AssistantToolSet;
+import org.wonik.coreviaai_be.domain.ai.assistant.policy.AssistantTextMasker;
 import org.wonik.global.audit.AuditActor;
 
 class ToolCallingAiAgentServiceTest {
@@ -40,7 +43,7 @@ class ToolCallingAiAgentServiceTest {
 		new ChatPromptBuilder(CLOCK), toolSet,
 		new AiLlmProperties("http://127.0.0.1:9", "model-a", "key", Duration.ofSeconds(1), Duration.ofSeconds(1),
 			Duration.ofSeconds(2), 0, Duration.ofMillis(100), Duration.ofMillis(100)),
-		CLOCK);
+		CLOCK, new AssistantTextMasker(""));
 
 	/** 가짜 모델은 도구를 부르지 않고 "답" 한 조각만 돌려준다. */
 	@BeforeEach
@@ -51,6 +54,26 @@ class ToolCallingAiAgentServiceTest {
 			onDelta.accept("답");
 			return null;
 		}).when(chatModel).streamWithTools(any(), any(), any(), any(), any(), any(), any(), any());
+	}
+
+	@Test
+	@DisplayName("대화 요약과 최근 양쪽 발화, 현재 질문을 모델에 넘기기 전에 가린다")
+	void masksConversation() {
+		final AgentRequest request = new AgentRequest(1L, "연락처 user@example.invalid", "고객사: 가상업체",
+			List.of(new AgentMessage(AgentMessage.Role.USER, "담당 가상담당자"),
+				new AgentMessage(AgentMessage.Role.ASSISTANT, "공정명: 가상공정")),
+			AgentPageContext.EMPTY, NOW.plusSeconds(60));
+
+		service.answer(ACTOR, request, null);
+
+		final ArgumentCaptor<String> system = ArgumentCaptor.forClass(String.class);
+		final ArgumentCaptor<List<Message>> history = ArgumentCaptor.captor();
+		final ArgumentCaptor<String> question = ArgumentCaptor.forClass(String.class);
+		verify(chatModel).streamWithTools(system.capture(), history.capture(), question.capture(),
+			any(), any(), any(), any(), any());
+		assertThat(system.getValue()).contains("고객사: ****").doesNotContain("가상업체");
+		assertThat(history.getValue()).extracting(Message::getText).containsExactly("담당 ****", "공정명: ****");
+		assertThat(question.getValue()).isEqualTo("연락처 ****");
 	}
 
 	@Test
