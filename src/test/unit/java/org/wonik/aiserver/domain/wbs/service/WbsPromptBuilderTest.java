@@ -11,6 +11,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.wonik.aiserver.domain.wbs.api.AiWbsExistingTask;
 import org.wonik.aiserver.domain.wbs.api.AiWbsGenerateRequest;
+import org.wonik.aiserver.domain.wbs.api.AiWbsNote;
 import org.wonik.aiserver.domain.wbs.api.AiWbsProjectContext;
 import org.wonik.aiserver.domain.wbs.api.AiWbsStage;
 import org.wonik.aiserver.domain.wbs.api.AiWbsTeamMember;
@@ -45,7 +46,7 @@ class WbsPromptBuilderTest {
 			"발주 시스템",
 			"구매 발주를 전산화한다",
 			"발주 등록, 승인, 조회",
-			new AiWbsProjectContext(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31), "WATERFALL",
+			new AiWbsProjectContext(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31),
 				List.of("12월 오픈")),
 			List.of(new AiWbsStage(1L, "요구분석", 1), new AiWbsStage(2L, "설계", 2)),
 			List.of(new AiWbsExistingTask(100L, "기존 작업", 1L, "TODO")),
@@ -60,7 +61,7 @@ class WbsPromptBuilderTest {
 		assertThat(data.get("requirementsText").asString()).isEqualTo("발주 등록, 승인, 조회");
 		assertThat(data.get("projectContext").get("startDate").asString()).isEqualTo("2026-12-01");
 		assertThat(data.get("projectContext").get("endDate").asString()).isEqualTo("2026-12-31");
-		assertThat(data.get("projectContext").get("methodology").asString()).isEqualTo("WATERFALL");
+		assertThat(data.get("projectContext").has("methodology")).isFalse();
 		assertThat(data.get("projectContext").get("constraints").get(0).asString()).isEqualTo("12월 오픈");
 		assertThat(data.get("existingStages")).hasSize(2);
 		assertThat(data.get("existingStages").get(1).get("phaseId").asLong()).isEqualTo(2L);
@@ -87,7 +88,7 @@ class WbsPromptBuilderTest {
 	@DisplayName("프로젝트 기간이 null이어도 만들어진다")
 	void nullProjectPeriod() {
 		AiWbsGenerateRequest request = request("목적", null,
-			new AiWbsProjectContext(null, null, "WATERFALL", List.of()));
+			new AiWbsProjectContext(null, null, List.of()));
 
 		JsonNode data = parse(builder.userPrompt(request));
 
@@ -157,5 +158,24 @@ class WbsPromptBuilderTest {
 	private JsonNode parse(final String prompt) {
 		assertThat(prompt).startsWith(PREFIX);
 		return jsonMapper.readTree(prompt.substring(PREFIX.length()));
+	}
+
+	@Test
+	@DisplayName("첨부 노트는 자료 JSON으로 들어가고 잘림 여부를 알린다")
+	void notesAreSentAsDataWithTruncationFlag() {
+		AiWbsGenerateRequest request = new AiWbsGenerateRequest(1L, "이름", "목적", null, null, List.of(), List.of(),
+			List.of(), List.of(new AiWbsNote(7L, "회의록", "본문", true)), null);
+		JsonNode note = parse(builder.userPrompt(request)).get("notes").get(0);
+		assertThat(note.get("noteId").asLong()).isEqualTo(7L);
+		assertThat(note.get("title").asString()).isEqualTo("회의록");
+		assertThat(note.get("truncated").asBoolean()).isTrue();
+	}
+
+	@Test
+	@DisplayName("노트가 없으면 notes는 빈 배열이다")
+	void noNotesIsEmptyArray() {
+		JsonNode data = parse(builder.userPrompt(request("목적", null, null)));
+		assertThat(data.get("notes").isArray()).isTrue();
+		assertThat(data.get("notes").size()).isZero();
 	}
 }
