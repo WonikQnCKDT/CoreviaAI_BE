@@ -29,6 +29,7 @@ import org.wonik.coreviaai_be.domain.ai.aiagent.service.result.AgentSource;
 import org.wonik.coreviaai_be.domain.ai.aiagent.service.result.AgentSourceType;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.ToolCallCollector;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.ToolContextKeys;
+import org.wonik.coreviaai_be.domain.ai.assistant.policy.AssistantTextMasker;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.ProjectDataGuard;
 import org.wonik.coreviaai_be.domain.feature.projectcalendar.service.ProjectCalendarService;
 import org.wonik.coreviaai_be.domain.feature.projectcalendar.service.result.ProjectCalendarItem;
@@ -59,6 +60,18 @@ class SearchCalendarToolTest {
 	}
 
 	// ===== 내 캘린더(MY) =====
+
+	@Test
+	@DisplayName("모델용 일정 제목에서 고객사 값을 가린다")
+	void masksCalendarTitle() {
+		final CalendarItem item = new CalendarItem(31L, "PERSONAL", "고객사: 가상업체",
+			WEEK_START, WEEK_END, true, null, null, null, null);
+		returnsMine(new CalendarPage(List.of(item), false));
+
+		final String result = tool(NOW).searchCalendar(null, "THIS_WEEK", null, null, null, context(new ToolCallCollector()));
+
+		assertThat(result).contains("고객사: ****").doesNotContain("가상업체");
+	}
 
 	@Test
 	@DisplayName("이번 주는 한국 시간 월요일 0시부터 다음 월요일 0시 전까지 조회한다")
@@ -347,7 +360,7 @@ class SearchCalendarToolTest {
 
 	private SearchCalendarTool tool(final Instant now) {
 		return new SearchCalendarTool(calendarService, projectCalendarService, projectDataGuard,
-			Clock.fixed(now, ZoneOffset.UTC));
+			Clock.fixed(now, ZoneOffset.UTC), new AssistantTextMasker(""));
 	}
 
 	private void returnsMine(final CalendarPage page) {

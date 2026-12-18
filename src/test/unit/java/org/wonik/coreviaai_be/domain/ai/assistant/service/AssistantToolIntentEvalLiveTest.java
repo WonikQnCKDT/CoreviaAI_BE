@@ -54,6 +54,7 @@ import org.wonik.coreviaai_be.domain.ai.aiagent.service.result.AgentResult;
 import org.wonik.coreviaai_be.domain.ai.assistant.audit.AuditingToolCallback;
 import org.wonik.coreviaai_be.domain.ai.assistant.audit.GuardedToolCallback;
 import org.wonik.coreviaai_be.domain.ai.assistant.config.AssistantToolSet;
+import org.wonik.coreviaai_be.domain.ai.assistant.policy.AssistantTextMasker;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.ProjectDataGuard;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.calendar.SearchCalendarTool;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.document.ReadDocumentTool;
@@ -440,7 +441,8 @@ class AssistantToolIntentEvalLiveTest {
 		final List<ToolCallback> tools = recordedTools(calls);
 		final AssistantToolSet toolSet = mock(AssistantToolSet.class);
 		when(toolSet.callbacks()).thenReturn(tools);
-		return new ToolCallingAiAgentService(self[0], new ChatPromptBuilder(CLOCK), toolSet, properties, CLOCK);
+		return new ToolCallingAiAgentService(self[0], new ChatPromptBuilder(CLOCK), toolSet, properties, CLOCK,
+			new AssistantTextMasker(""));
 	}
 
 	private static AiLlmProperties properties() {
@@ -460,16 +462,17 @@ class AssistantToolIntentEvalLiveTest {
 		final ProjectDataGuard guard = mock(ProjectDataGuard.class);
 		when(guard.canReadProjects(USER_ID)).thenReturn(true);
 		final List<ToolCallback> tools = new ArrayList<>();
+		final AssistantTextMasker masker = new AssistantTextMasker("");
 		for (final ToolCallback callback : ToolCallbacks.from(
-			new SearchKnowledgeTool(mock(KnowledgeEvidenceFinder.class)),
-			new SearchNotesTool(mock(NoteRepository.class), mock(NoteAccessPolicy.class)),
-			new SearchTasksTool(todoFeedService(), wbsTaskService(), guard, CLOCK),
-			new SearchCalendarTool(calendarService(), projectCalendarService(), guard, CLOCK),
+			new SearchKnowledgeTool(mock(KnowledgeEvidenceFinder.class), masker),
+			new SearchNotesTool(mock(NoteRepository.class), mock(NoteAccessPolicy.class), masker),
+			new SearchTasksTool(todoFeedService(), wbsTaskService(), guard, CLOCK, masker),
+			new SearchCalendarTool(calendarService(), projectCalendarService(), guard, CLOCK, masker),
 			new SearchWorklogsTool(),
-			new SearchProjectsTool(projectQueryService(), guard),
-			new SearchMeetingsTool(meetingService(), guard, CLOCK),
+			new SearchProjectsTool(projectQueryService(), guard, masker),
+			new SearchMeetingsTool(meetingService(), guard, CLOCK, masker),
 			new ReadDocumentTool(noteService(), mock(KnowledgeHubBrowseService.class), meetingService(),
-				taskDetailService(), guard),
+				taskDetailService(), guard, masker),
 			new ProposeNoteDraftTool())) {
 			tools.add(new Recording(new GuardedToolCallback(callback, limiter, auditing), calls));
 		}
