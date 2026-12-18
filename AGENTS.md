@@ -1,6 +1,6 @@
 # CoreviaAI_BE 개발 도구 지침
 
-작업을 시작할 때 `README.md`와 [공통 코드·다국어·테마 개발 규칙](docs/development/code-i18n-theme-rules.md)을 읽고 적용한다. 상위 CoreviaAI 프로젝트의 `PROJECT.md`·`development-guidelines/`·`AGENTS.md`가 있으면 매 작업마다 원본을 직접 읽고 우선순위를 따른다. 저장소·Jira·Confluence 주소는 `PROJECT.md`에서 확인한다.
+작업을 시작할 때 `README.md`와 [공통 코드·다국어·테마 개발 규칙](https://jnu-team-aaptc1y6.atlassian.net/wiki/spaces/CoreviaAI/pages/21397670)을 읽고 적용한다. 상위 CoreviaAI 프로젝트의 `PROJECT.md`·`development-guidelines/`·`AGENTS.md`가 있으면 매 작업마다 원본을 직접 읽고 우선순위를 따른다. 저장소·Jira·Confluence 주소는 `PROJECT.md`에서 확인한다.
 
 - 기준 요구사항은 전사관리 3안과 3.3 권한 매트릭스다. 대상 Jira 이슈·에픽·인수 기준을 읽고 구현한다. 충돌·보안 결정의 모호함은 임의로 정하지 않는다.
 - NFR-20: 화면 문구는 DB 다국어 라벨 키만 참조하고 코드 표시·선택지는 공통 코드 API를 사용한다. component별 문구·상태 배열·번역 사전·색상 하드코딩을 만들지 않는다.

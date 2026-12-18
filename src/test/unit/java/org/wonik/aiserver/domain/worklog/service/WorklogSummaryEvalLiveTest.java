@@ -28,8 +28,12 @@ import org.wonik.aiserver.domain.worklog.policy.WorklogSummaryResultValidator;
 import org.wonik.aiserver.llm.AiFeature;
 import org.wonik.aiserver.llm.AiGovernanceProperties;
 import org.wonik.aiserver.llm.AiLlmProperties;
-import org.wonik.aiserver.llm.LlmClient;
-import org.wonik.aiserver.llm.WixAiLlmClient;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.prompt.Prompt;
+import org.wonik.aiserver.llm.AiPrompt;
+import org.wonik.aiserver.llm.ChatModels;
+import org.wonik.aiserver.llm.GovernedChatModel;
 import org.wonik.global.common.exception.CustomException;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -63,24 +67,16 @@ class WorklogSummaryEvalLiveTest {
 		assertThat(cases.stream().map(EvaluationCase::id).filter(id -> !OFFICIAL.contains(id)))
 			.containsExactlyInAnyOrder(PAIR_CASE, MULTI_CASE);
 		for (final var evaluation : cases) {
-			final LlmClient fake = new LlmClient() {
-				@Override
-				public String chat(final String system, final String user) {
-					throw new AssertionError("Expected feature-aware WORKLOG_SUMMARY call");
-				}
-
-				@Override
-				public String chat(final AiFeature feature, final String system, final String user) {
-					assertThat(feature).isEqualTo(AiFeature.WORKLOG_SUMMARY);
-					assertThat(system).isEqualTo(builder.systemPrompt());
-					evaluation.gold().forEach(fact -> assertThat(system).doesNotContain(fact.textPattern()));
-					final var expected = Map.of("from", evaluation.from(), "to", evaluation.to(), "worklogs",
-						evaluation.entries().stream().map(entry -> Map.of("id", entry.id(), "date", entry.date(),
-							"markdown", entry.markdown())).toList());
-					assertThat(mapper.readTree(user)).isEqualTo(mapper.readTree(mapper.writeValueAsString(expected)));
-					return "{\"completed\":[],\"inProgress\":[],\"issues\":[],\"warnings\":[]}";
-				}
-			};
+			final ChatModel fake = ChatModels.answering((feature, system, user) -> {
+				assertThat(feature).isEqualTo(AiFeature.WORKLOG_SUMMARY);
+				assertThat(system).isEqualTo(builder.systemPrompt());
+				evaluation.gold().forEach(fact -> assertThat(system).doesNotContain(fact.textPattern()));
+				final var expected = Map.of("from", evaluation.from(), "to", evaluation.to(), "worklogs",
+					evaluation.entries().stream().map(entry -> Map.of("id", entry.id(), "date", entry.date(),
+						"markdown", entry.markdown())).toList());
+				assertThat(mapper.readTree(user)).isEqualTo(mapper.readTree(mapper.writeValueAsString(expected)));
+				return "{\"completed\":[],\"inProgress\":[],\"issues\":[],\"warnings\":[]}";
+			});
 			generator(fake).generate(evaluation.request(), BUDGET);
 		}
 	}
@@ -108,7 +104,7 @@ class WorklogSummaryEvalLiveTest {
 	@EnabledIfEnvironmentVariable(named = "AI_LLM_API_KEY", matches = ".+")
 	void evaluatesCases() {
 		final var cases = loadCases();
-		final LlmClient client = realClient();
+		final ChatModel client = realClient();
 		final var outcomes = new ArrayList<Outcome>();
 		final long totalStart = System.nanoTime();
 		for (final var evaluation : cases) {
@@ -150,7 +146,7 @@ class WorklogSummaryEvalLiveTest {
 		return cases;
 	}
 
-	private Outcome evaluate(final EvaluationCase evaluation, final LlmClient client) {
+	private Outcome evaluate(final EvaluationCase evaluation, final ChatModel client) {
 		System.out.printf("%n%s [%s]%ninput=%s%nGOLD=%s%nwarningRequired=%s%n", evaluation.id(),
 			OFFICIAL.contains(evaluation.id()) ? "official" : "supplemental",
 			builder.userPrompt(evaluation.request()), mapper.writeValueAsString(evaluation.gold()), evaluation.warningRequired());
@@ -180,16 +176,16 @@ class WorklogSummaryEvalLiveTest {
 		return new Outcome(evaluation.id(), result, score, passed);
 	}
 
-	private LlmWorklogSummaryGenerator generator(final LlmClient client) {
+	private LlmWorklogSummaryGenerator generator(final ChatModel client) {
 		return new LlmWorklogSummaryGenerator(builder, client, new WorklogSummaryResponseParser(mapper),
 			new WorklogSummaryResultValidator(), clock, true);
 	}
 
-	private LlmClient realClient() {
+	private ChatModel realClient() {
 		final var properties = new AiLlmProperties(requiredEnvironment("AI_LLM_BASE_URL"),
 			requiredEnvironment("AI_LLM_MODEL"), System.getenv("AI_LLM_API_KEY"), Duration.ofSeconds(5),
 			Duration.ofSeconds(120), Duration.ofSeconds(180), 2, Duration.ofMillis(500), Duration.ofSeconds(4));
-		return new WixAiLlmClient(properties, AiGovernanceProperties.internalOnly(), mapper, clock);
+		return GovernedChatModel.connected(properties, AiGovernanceProperties.internalOnly(), clock);
 	}
 
 	private static String requiredEnvironment(final String name) {
@@ -305,27 +301,23 @@ class WorklogSummaryEvalLiveTest {
 		}
 	}
 
-	private static final class TimedClient implements LlmClient {
+	private static final class TimedClient implements ChatModel {
 
-		private final LlmClient delegate;
+		private final ChatModel delegate;
 		private Duration elapsed = Duration.ZERO;
 		private String response;
 
-		private TimedClient(final LlmClient delegate) {
+		private TimedClient(final ChatModel delegate) {
 			this.delegate = delegate;
 		}
 
 		@Override
-		public String chat(final String systemPrompt, final String userPrompt) {
-			return chat(AiFeature.WORKLOG_SUMMARY, systemPrompt, userPrompt);
-		}
-
-		@Override
-		public String chat(final AiFeature feature, final String systemPrompt, final String userPrompt) {
+		public ChatResponse call(final Prompt prompt) {
 			final long start = System.nanoTime();
 			try {
-				response = delegate.chat(feature, systemPrompt, userPrompt);
-				return response;
+				final ChatResponse result = delegate.call(prompt);
+				response = AiPrompt.text(result);
+				return result;
 			} finally {
 				elapsed = WorklogSummaryEvalLiveTest.elapsed(start);
 			}

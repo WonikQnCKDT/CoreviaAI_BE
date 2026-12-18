@@ -15,7 +15,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.context.ActiveProfiles;
-import org.wonik.coreviaai_be.domain.department.entity.Department;
+import org.wonik.coreviaai_be.domain.organization.department.entity.Department;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectRepository;
 import org.wonik.global.audit.AuditAction;
 import org.wonik.global.audit.AuditTargetType;

@@ -23,8 +23,8 @@ import org.wonik.aiserver.domain.meeting.policy.MeetingSummaryResultNormalizer;
 import org.wonik.aiserver.domain.meeting.policy.MeetingSummaryResultValidator;
 import org.wonik.aiserver.llm.AiGovernanceProperties;
 import org.wonik.aiserver.llm.AiLlmProperties;
-import org.wonik.aiserver.llm.LlmClient;
-import org.wonik.aiserver.llm.WixAiLlmClient;
+import org.springframework.ai.chat.model.ChatModel;
+import org.wonik.aiserver.llm.GovernedChatModel;
 import org.wonik.global.common.exception.CustomException;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -115,7 +115,7 @@ class LlmMeetingSummaryGeneratorLiveTest {
 		return matched;
 	}
 
-	private LlmClient realClient() {
+	private ChatModel realClient() {
 		String baseUrl = System.getenv("AI_LLM_BASE_URL");
 		String model = System.getenv("AI_LLM_MODEL");
 		String apiKey = System.getenv("AI_LLM_API_KEY");
@@ -124,7 +124,7 @@ class LlmMeetingSummaryGeneratorLiveTest {
 
 		AiLlmProperties properties = new AiLlmProperties(baseUrl, model, apiKey, Duration.ofSeconds(5),
 			Duration.ofSeconds(120), Duration.ofSeconds(180), 2, Duration.ofMillis(500), Duration.ofSeconds(4));
-		return new WixAiLlmClient(properties, AiGovernanceProperties.internalOnly(), jsonMapper, clock);
+		return GovernedChatModel.connected(properties, AiGovernanceProperties.internalOnly(), clock);
 	}
 
 	private static AiMeetingSummaryRequest sampleRequest() {

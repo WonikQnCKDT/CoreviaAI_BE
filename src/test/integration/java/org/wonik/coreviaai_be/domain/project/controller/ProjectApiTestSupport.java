@@ -5,7 +5,7 @@ import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.test.web.servlet.ResultActions;
-import org.wonik.coreviaai_be.domain.department.entity.Department;
+import org.wonik.coreviaai_be.domain.organization.department.entity.Department;
 import org.wonik.global.common.type.SystemRole;
 import org.wonik.global.user.entity.User;
 import org.wonik.support.ApiIntegrationTestSupport;
@@ -95,7 +95,9 @@ public abstract class ProjectApiTestSupport extends ApiIntegrationTestSupport {
 	}
 
 	protected ResultActions create(final Cookie cookie, final Map<String, Object> body) throws Exception {
-		return postJson(PROJECTS, cookie, body);
+		final Map<String, Object> withRequestId = new java.util.LinkedHashMap<>(body);
+		withRequestId.putIfAbsent("requestId", newRequestId());
+		return postJson(PROJECTS, cookie, withRequestId);
 	}
 
 	/** 폭포수 단계·게이트 목록(GET /api/projects/{id}/phases)의 응답 배열. */

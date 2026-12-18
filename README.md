@@ -7,7 +7,7 @@
 
 ## 1. 프로젝트 개요
 
-- 개발 규칙: [공통 코드·다국어·테마 적용과 PR 완료 기준](docs/development/code-i18n-theme-rules.md) · [Confluence 규칙](https://jnu-team-aaptc1y6.atlassian.net/wiki/spaces/CoreviaAI/pages/21397670). Codex·Claude·Cursor 지침과 PR 체크리스트에 같은 기준을 적용한다(SCRUM-171 / NFR-20).
+- 개발 규칙: [공통 코드·다국어·테마 적용과 PR 완료 기준](https://jnu-team-aaptc1y6.atlassian.net/wiki/spaces/CoreviaAI/pages/21397670). Codex·Claude·Cursor 지침과 PR 체크리스트에 같은 기준을 적용한다(SCRUM-171 / NFR-20).
 
 - 목적: CoreviaAI(원익큐앤씨 전사 AI 협업관리 웹앱)의 백엔드 API. 요구사항 기준은 Confluence [요구사항명세 최종안 : 전사관리](https://jnu-team-aaptc1y6.atlassian.net/wiki/spaces/CoreviaAI/pages/8126909)다.
 - 구현된 기능
@@ -24,6 +24,8 @@
   - FR-TSK-01 업무 CRUD (Jira SCRUM-109): 업무 = WBS 작업·하위작업. 업무 상세 조회, 유형(TASK·DEFECT)·우선순위(HIGH·MEDIUM·LOW)·완료 조건 수정(낙관적 잠금, WBS 등록 때 선택 입력 가능), 변경 이력(`task_histories`: 등록·배정·해제·일정·상세·이동·삭제, 업무별 시간순 커서 조회). 등록·담당자 배정·기간·삭제는 FR-WBS-01 API를 그대로 쓴다. 담당자 TODO와 개인 통합 일정은 `assignee_user_id` 원본을 조회하므로 배정·재배정·기간·상태 변경이 복제 없이 즉시 반영
   - FR-PRJ-04 멤버·역할 관리 (Jira SCRUM-106): 멤버 초대·역할 변경·제외(PM만), 복수 PM(역할 변경으로 추가·해제, 최소 1명), 멤버 이력, PM 재지정(활성 PM이 없을 때 시스템 관리자). 담당 업무 수는 완료 여부와 관계없이 해당 프로젝트의 담당 업무·하위 업무를 집계하며, 미완료 담당 업무가 있으면 멤버를 제외할 수 없다.
   - FR-AIR-01 일정 지연 감지 (Jira SCRUM-127): 매일 UTC cron으로 규칙 기반 계산(LLM 미사용). 마감 경과(`OVERDUE`), 진척률이 기간 경과율보다 낮음(`PROGRESS_BEHIND`), 선행 지연 전파(`PREDECESSOR_DELAY`), 마일스톤 지연·예상(`MILESTONE_AT_RISK`)을 `risk_analysis_runs`·`risk_detections`에 저장. AI 진척률 추정은 미사용. 조회 API·점수·알림·병목·편중은 후속
+  - FR-DOC-09 파일 메뉴·개인 파일 (Jira SCRUM-206): 파일 메뉴용 내 프로젝트 목록(멤버·FILE 기능·보관 아님, `pm`·`canUpload`), 개인 파일 업로드·목록(커서)·다운로드·소프트 삭제·폴더 만들기·폴더 이동. 소유자 본인만 다루고 남의 파일·폴더는 404. 시스템 관리자도 개인 파일을 쓰지만 프로젝트 목록은 404. 저장·암호화·크기 제한은 프로젝트 파일과 같고 사람당 전체 용량 제한은 없다
+  - FR-DOC-09 파일 기능 (Jira SCRUM-207, 구 SCRUM-208·209·210 포함): 프로젝트·개인 파일 목록에 검색 `q`·정렬 `sort`·종류 `type`·즐겨찾기 `favorite` 조건과 항목별 `favorite`, 즐겨찾기 켜기·끄기(사람별·멱등), 폴더 이름 바꾸기·삭제(안의 파일은 폴더 없음, 하위 폴더는 상위로), 파일 복사(프로젝트 → 내 파일, 내 파일 → 프로젝트, 프로젝트 → 다른 프로젝트, 새 저장 키로 다시 암호화, requestId 멱등)
   - FR-KB-03 AI KB 질문 응답 (Jira SCRUM-143): 질문을 받아 질문자가 볼 수 있는 지식 허브의 승인된 버전에서 근거 문서(최대 5건)를 찾고, aiserver가 그 문서만으로 답(3~6문장)을 만들어 근거 문서 링크 정보와 함께 돌려준다. 근거가 없으면 AI를 부르지 않고 '관련 문서 없음'으로 답한다. AI 호출은 28초까지만 기다린다(NFR-03). 지식사전·게시글·허브에 등록하지 않은 회의록 검색과 질문·답 저장은 후속
 - 기술 stack: Java 17, Spring Boot 4.1.2 (Web MVC, Security, Data JPA, Data Redis, Validation, Flyway), jjwt 0.13, PostgreSQL, Redis 7.4
 
@@ -140,7 +142,7 @@ org.wonik
 │  │  └─ dto                         request / response
 │  ├─ domain/code                    공통 코드(FR-ADM-07, code_groups·codes): CodeGroup, CommonCode, 화면용 조회 CodeController(/api/codes/{groupCode})·CodeQueryService
 │  ├─ domain/i18n                    다국어 라벨(FR-ADM-06, i18n_labels): I18nLabel, LabelLanguage(표시 언어 결정), 화면용 묶음 LabelController(/api/i18n/labels)·LabelBundleService
-│  ├─ domain/aiagent                 챗봇 AI Agent 연동 계약(SCRUM-204): AiAgentService(챗봇이 부르는 창구), command/(AgentRequest·AgentMessage·AgentPageContext), result/(AgentResult·AgentOutcome·AgentIntent·AgentSource·AgentSourceType·AgentPendingAction), AgentProgressListener·AgentStage(진행 상태). 실제 구현 전에는 NotReadyAiAgentService(항상 503)
+│  ├─ domain/aiagent                 챗봇 AI Agent 연동 계약(SCRUM-204): AiAgentService(챗봇이 부르는 창구), command/(AgentRequest·AgentMessage·AgentPageContext), result/(AgentResult·AgentOutcome·AgentIntent·AgentSource·AgentSourceType·AgentPendingAction), AgentProgressListener·AgentStage(진행 상태). 구현은 domain/assistant의 ToolCallingAiAgentService(Spring AI @Tool 도구 호출)
 │  ├─ domain/risk                    일정 지연 감지(FR-AIR-01): RiskAnalysisRunner·DelayDetectionService, policy/(Overdue·ProgressBehind·PredecessorDelay·MilestoneAtRisk), DelayRiskAnalysisScheduler
 │  ├─ domain/wbs                     WBS·일정·업무 (FR-WBS-01 계층형 WBS, FR-WBS-04 마일스톤, FR-PRJ-07 AI 초안 생성·반영, FR-TSK-01 업무 상세·변경 이력)
 │  │  ├─ controller                  WbsTaskController(트리 조회·등록·수정·이동·삭제), TaskController(업무 상세·상세 필드 수정·변경 이력), MilestoneController, WbsAiDraftController(초안 생성·승인 반영)
@@ -156,6 +158,8 @@ org.wonik
 │  │  │  ├─ command                  서비스 입력 (요청 DTO와 분리)
 │  │  │  └─ result                   서비스 결과 (응답 DTO는 컨트롤러에서 변환)
 │  │  └─ dto                         request / response
+│  ├─ domain/personalfile            개인 파일(SCRUM-206·207): PersonalFileController(/api/me/files), PersonalFileService(소유자 본인만, 저장은 global.storage), UserFile·UserFileFolder·UserFileFavorite, OwnPersonalFileReader(복사 원본 읽기). 파일 메뉴 프로젝트 목록은 domain/project의 FileMenuProjectController·FileMenuProjectService
+│  ├─ common/file                    파일 복사 공통 계약(SCRUM-207): FileCopyRequest·FileCopyCommand(본문 검사), 원본 읽기 인터페이스 ProjectFileSourceReader(구현 ProjectFileAccess)·PersonalFileSourceReader(구현 OwnPersonalFileReader). 프로젝트·개인 파일 도메인이 서로 import하지 않게 한다
 │  ├─ domain/kb                      지식 허브 질문 응답 (FR-KB-03, SCRUM-143)
 │  │  ├─ controller                  KbQaController(POST /api/kb/qa)
 │  │  ├─ service                     KbQaService(근거 찾기 → AI 호출 → 근거 연결 → 감사 로그), KbEvidenceFinder(의미 검색 → 없으면 키워드 검색, 근거 문서 5건 이내), KbChunkSyncService(승인 버전과 의미 검색 색인 맞추기)
@@ -268,6 +272,20 @@ org.wonik
 | DELETE | `/api/projects/{projectId}/wbs/milestones/{milestoneId}` | PM | 삭제(연결 정보 함께 삭제, 작업은 남음). 감사 로그 `MILESTONE_DELETED` |
 | POST | `/api/projects/{projectId}/wbs/ai-draft` | PM | AI WBS 초안 생성(저장 없음). 응답에 초안과 1회용 `draftToken`(1시간) |
 | POST | `/api/projects/{projectId}/wbs/ai-draft/apply` | PM | PM이 승인·수정한 항목과 각 작업의 `phaseId`를 WBS에 반영. 생략 시 첫 단계, 다른 프로젝트 단계면 400. 응답은 tempId → 정식 ID |
+| GET | `/api/me/file-projects` | USER·EXECUTIVE | 파일 메뉴용 내 프로젝트 목록(배열, 이름·id 오름차순). 활성 멤버·삭제/보관 아님·FILE 기능 켜짐. 항목 `projectId`·`code`·`name`·`pm`·`canUpload`(FILE_UPLOAD 판정, 표시용). 시스템 관리자 404 |
+| GET | `/api/me/files` | 로그인 사용자(시스템 관리자 포함) | 본인 개인 파일 목록(커서, id 내림차순, 삭제 제외). `cursor`, `size` |
+| POST | `/api/me/files` | 로그인 사용자(시스템 관리자 포함) | multipart 파트 `file`(필수)·`folderId`(선택, 본인 폴더). 201. 빈 파일 400 `PERSONAL_FILE_EMPTY`, 크기 초과 413 `PERSONAL_FILE_TOO_LARGE`, 남의·없는 폴더 404 `PERSONAL_FILE_FOLDER_NOT_FOUND`. 감사 로그 `FILE_UPLOADED`(대상 `PERSONAL_FILE`) |
+| GET | `/api/me/files/{fileId}/download` | 로그인 사용자(시스템 관리자 포함) | 복호화한 원본(attachment, nosniff). 남의·없는·삭제된 파일 404 `PERSONAL_FILE_NOT_FOUND`. 감사 로그 `FILE_DOWNLOADED` |
+| DELETE | `/api/me/files/{fileId}` | 로그인 사용자(시스템 관리자 포함) | 소프트 삭제, 200 `response=null`. 감사 로그 `FILE_DELETED` |
+| GET·POST | `/api/me/files/folders` | 로그인 사용자(시스템 관리자 포함) | 본인 폴더 목록(배열, id 오름차순) · 만들기 `{name, parentId?}` 201(이름 규칙은 프로젝트 폴더와 같음, 400 `INVALID_FILE_FOLDER`) |
+| PATCH | `/api/me/files/{fileId}/folder` | 로그인 사용자(시스템 관리자 포함) | `{folderId}`(null = 폴더 밖)로 이동 |
+| GET | `/api/me/files`·`/api/projects/{projectId}/files` 목록 조건 | 각 목록과 같음 | SCRUM-207: `q`(이름 부분 일치, 대소문자 무시, 공백 제거 뒤 100자 이하, `%`·`_`·`\`는 글자 그대로), `sort`(`latest`·`oldest`), `type`(`pdf`·`excel`·`word`·`ppt`·`hwp`·`image`·`archive`·`other`, 마지막 확장자 기준), `favorite`(`true`·`false`). 조건은 AND, 그 밖의 값 400 `INVALID_FILE_LIST_QUERY`. 커서는 범위·조건에 묶여 다른 조건이면 400 `INVALID_CURSOR`. 항목에 요청한 사람 기준 `favorite` |
+| PUT·DELETE | `/api/me/files/{fileId}/favorite` | 로그인 사용자(시스템 관리자 포함) | 즐겨찾기 켜기·끄기. 204, 멱등. 남의·없는·삭제된 파일 404 `PERSONAL_FILE_NOT_FOUND`. 감사 없음 |
+| PUT·DELETE | `/api/projects/{projectId}/files/{fileId}/favorite` | 프로젝트 멤버(FILE_UPLOAD 불필요) | 즐겨찾기 켜기·끄기. 204, 사람별·멱등. 다른 프로젝트·없는·삭제된 파일 404 `PROJECT_FILE_NOT_FOUND`. 감사 없음 |
+| PATCH·DELETE | `/api/me/files/folders/{folderId}` | 로그인 사용자(시스템 관리자 포함) | 이름 바꾸기 `{name}` 200 `{id, name, parentId}`(400 `INVALID_FILE_FOLDER`) · 삭제 204. 남의·없는 폴더 404 `PERSONAL_FILE_FOLDER_NOT_FOUND`. 삭제는 감사 `FILE_FOLDER_DELETED`(대상 `PERSONAL_FILE_FOLDER`, 옮긴 파일 수만) |
+| PATCH·DELETE | `/api/projects/{projectId}/files/folders/{folderId}` | 멤버 + FILE_UPLOAD | 이름 바꾸기 200 · 삭제 204. 권한 확인 뒤 폴더 404 `FILE_FOLDER_NOT_FOUND`, 그 뒤 이름 규칙 400. 삭제는 폴더 행을 잠그고 안의 파일(소프트 삭제 포함)을 폴더 없음으로, 하위 폴더를 상위로 옮긴 뒤 행 삭제. 감사 `FILE_FOLDER_DELETED`(대상 `FILE_FOLDER`, 폴더 이름·옮긴 파일 수) |
+| POST | `/api/projects/{projectId}/files/copies` | 멤버 + FILE_UPLOAD | `{requestId, source{space PROJECT\|PERSONAL, projectId?, fileId}, folderId}` → 201 목록 항목(`favorite=false`). 판정: 대상 접근 → FILE_UPLOAD 403 → 본문 400 `INVALID_FILE_COPY_REQUEST` → 대상 폴더 404 → 원본(프로젝트는 다운로드와 같은 판정, 개인은 본인 것만 404 `PERSONAL_FILE_NOT_FOUND`) → 413. requestId 멱등(다른 본문 409 `REQUEST_ID_CONFLICT`). 감사 `FILE_COPIED`(대상 `PROJECT_FILE`) |
+| POST | `/api/me/files/copies` | 로그인 사용자 | 프로젝트 파일 → 내 파일. `source.space`는 `PROJECT`만(그 밖 400), 판정: 본문 400 → 본인 폴더 404 → 원본(시스템 관리자 404 `PROJECT_NOT_FOUND`) → 413 `PERSONAL_FILE_TOO_LARGE`. 201 PersonalFileResponse. requestId 멱등. 감사 `FILE_COPIED`(대상 `PERSONAL_FILE`, 원본 projectId·fileId만) |
 | POST | `/api/kb/qa` | 로그인 사용자 | 지식 허브 질문 응답(AI). `{question}`(필수, 500자 이하) → `{found, answer, aiGenerated, sources[{registrationId, versionNo, title}]}`. 질문자가 볼 수 있는 승인된 허브 버전만 근거로 쓰고, 근거가 없으면 AI를 부르지 않고 `found=false`·`answer="관련 문서 없음"`. 응답은 저장하지 않음, 감사 로그 `AI_KB_QA_REQUESTED` |
 
 ### 인증 방식 (세션 + JWT)
@@ -437,9 +455,15 @@ org.wonik
 - 입력(`AgentRequest`): sessionId, question(500자 이하, 기존 KB 질의응답과 같음), contextSummary, recentMessages(현재 질문 제외), pageContext(권한 근거 아님), deadline(절대 시각). 질문자는 인증 정보의 `AuditActor`로 따로 받는다.
 - 결과(`AgentResult`): outcome(ANSWERED·NO_EVIDENCE·NEEDS_CONFIRMATION·UNSUPPORTED), answer, aiGenerated(NFR-10), sources(종류·ID·제목·버전·날짜, 본문·경로·URL 제외, 같은 원본은 하나로), pendingAction(NEEDS_CONFIRMATION일 때만), intent. 장애·시간 초과는 결과로 숨기지 않고 503·504·502 오류로 알린다.
 - 진행 상태: Agent가 `AgentProgressListener.onStage`로 ANALYZING·SEARCHING·TOOL_EXECUTING·GENERATING·VERIFYING을 알리고 챗봇이 SSE로 보낸다. 최종 답은 반환값으로 한 번만 준다. SSE가 끊겨도 끝까지 생성한다(`isCancelled()`는 나중 취소용, 기본 false).
-- 저장: Agent는 노트 저장을 제안(`AgentPendingAction`, 제목 200자·본문 50,000자로 기존 노트 생성 규칙과 같음)만 하고, 사용자 확인 후 챗봇이 기존 노트 서비스로 저장한다.
+- 저장: Agent는 노트 저장을 제안(`AgentPendingAction`, 제목 200자·본문 50,000자로 기존 노트 생성 규칙과 같음)만 하고, 사용자 확인 후 챗봇이 기존 노트 서비스로 저장한다. `propose_note_draft`는 항상 개인 노트에 저장을 제안하고(폴더가 없거나 0이면 수신함, 프로젝트 노트·지식 허브는 지원하지 않는다) 결과의 `location`으로 저장 위치를 알린다. 이번 답변에서 도구가 모은 출처(종류·제목, 지식 허브는 버전)는 본문 맨 아래 `출처` 줄로 붙이며(최대 10건, 붙이면 본문 최대 길이를 넘을 때는 붙이지 않는다) 별도 저장 칸은 만들지 않는다.
 - 재시도는 공통 LLM 클라이언트에서만 한다. Tool 제한(4라운드·6회·결과 8KB·같은 호출 반복 차단)은 Agent가 맡는다.
-- 현재 상태: 계약만 있다. `NotReadyAiAgentService`가 로그인 사용자에게 항상 503(AI_NOT_READY), 미로그인은 401을 돌려준다. 실제 구현 PR에서 이 클래스를 지운다.
+- 현재 상태: `domain/assistant`의 `ToolCallingAiAgentService`가 구현한다(SCRUM-203에서 `NotReadyAiAgentService` 삭제). 도구는 `AgentToolNames`의 9개다. 조회가 연결된 도구는 `search_knowledge`·`search_notes`·`search_calendar`·`search_tasks`·`search_projects`·`search_meetings`·`read_document`, 승인 제안 도구는 `propose_note_draft`이고, `search_worklogs`는 아직 `NOT_CONNECTED`를 돌려준다.
+- `search_calendar`(FR-PSN-02·FR-PRJ-06): `scope`로 두 캘린더 중 하나를 조회한다. `MY`(기본)는 질문자 본인의 개인 일정과 담당 업무 기간을 `CalendarService`로(GET `/api/me/calendar`와 같은 권한·범위), `PROJECT`는 프로젝트 등록 일정과 프로젝트 업무 기간을 `ProjectCalendarService`로(GET `/api/projects/{projectId}/calendar`와 같은 권한·범위) 조회한다. `PROJECT`의 대상은 모델이 준 projectId, 없거나 0 이하면 현재 화면의 프로젝트이며, 화면 정보는 대상을 고르는 데만 쓰고 권한은 서비스가 다시 확인한다. 모델은 기간 종류(`TODAY`·`TOMORROW`·`THIS_WEEK`(월~일)·`NEXT_WEEK`·`THIS_MONTH`·`CUSTOM`)만 보내고 날짜는 서버가 한국 시간으로 계산한다. `CUSTOM`은 `yyyy-MM-dd` 양끝 포함 최대 31일이다. 한 번에 15건까지 돌려주고 남으면 `hasMore=true`이며, 결과에 조회 범위(`scope`, `PROJECT`면 `projectId`)·실제 조회 기간(`from`·`to`)·오늘 날짜와 요일을 담는다. 모델에는 제목(100자)·시각과, 내 캘린더 업무의 상태·진척률·프로젝트 ID만 보내고 출처는 `PERSONAL_EVENT`·`PROJECT_EVENT`·`TASK`로 남긴다(NFR-10). 잘못된 기간은 `INVALID_PERIOD`, 잘못된 `scope`는 `INVALID_SCOPE`, 대상 프로젝트를 알 수 없으면 `PROJECT_REQUIRED`를 조회 없이 돌려준다. 서비스 오류는 원문 없이 `PROJECT_CALENDAR_DISABLED`(프로젝트 캘린더 기능 꺼짐)·`PROJECT_NOT_FOUND`(없거나 볼 수 없는 프로젝트)·`CALENDAR_UNAVAILABLE`(그 밖)만 돌려준다.
+- `search_tasks`(FR-PSN-01·FR-WBS-01·FR-TSK-04): `scope`로 범위를 고른다. `MY`(기본)는 사이드바 '할 일'과 같은 `TodoFeedService`로(GET `/api/me/todos`와 같은 권한·범위) 본인 개인 할 일과 참여한 모든 프로젝트의 본인 담당 미완료 업무를 한 번에 최대 100건 읽는다. 같은 목록의 산출물 승인 요청은 업무가 아니므로 빼고, 결과에 `approvalRequestsIncluded=false`로 표시한다. `PROJECT`는 프로젝트 WBS를 `WbsTaskService.findTree`로(GET `/api/projects/{projectId}/wbs/tasks`와 같은 권한·범위) 읽어 작업·하위작업을 거르며, 대상은 모델이 준 projectId, 없거나 0 이하면 현재 화면의 프로젝트다. 마감 조건 `due`는 `ANY`(기본)·`OVERDUE`·`TODAY`·`THIS_WEEK`(월~일)·`NEXT_WEEK`·`THIS_MONTH`이고 날짜는 서버가 한국 시간으로 계산한다. 지연은 FR-AIR-01과 같이 마감일이 오늘보다 앞선 미완료 항목이며, 하위작업이 있는 작업의 상태는 화면과 같이 하위작업 상태로 정한다. `PROJECT`만 `status`(`OPEN`(기본, 미완료)·`ALL`·`TODO`·`IN_PROGRESS`·`REVIEW`·`DONE`)와 `mineOnly`(본인 담당만)를 받고, `MY`에 `OPEN`이 아닌 상태를 주면 `PROJECT_ONLY_FILTER`를 돌려준다. 결과는 `MY`는 할 일 화면 순서, `PROJECT`는 마감일 순(마감 없음은 끝)으로 15건까지다. `hasMore`, 모두 확인했는지(`complete`), `PROJECT`면 조건에 맞는 전체 수(`matched`)를 함께 담아 일부만 보고 '전체'라고 답하지 않게 한다. 모델에는 제목(100자)·마감일·지연 여부·상태와, `PROJECT`면 시작일·진척률·하위작업 여부·본인 담당 여부만 보낸다. 담당자 이름·프로젝트 이름은 보내지 않는다(NFR-09). 출처는 `PERSONAL_TODO`(`personal_todos.id`, `AgentSourceType`에 추가)·`TASK`로 남긴다(NFR-10). 잘못된 입력은 조회 없이 `INVALID_SCOPE`·`INVALID_DUE`·`INVALID_STATUS`·`PROJECT_REQUIRED`를, 서비스 오류는 원문 없이 `PROJECT_TASKS_DISABLED`(WBS 기능 꺼짐)·`PROJECT_NOT_FOUND`·`TASKS_UNAVAILABLE`만 돌려준다.
+- `search_projects`(FR-PRJ-01): 이름이나 코드의 일부(`query`)로 내가 볼 수 있는 프로젝트를 찾아 `projectId`를 알려 준다. 다른 도구(`search_tasks`·`search_calendar`의 `PROJECT`)에 쓸 프로젝트 ID를 얻는 첫 단계다. 프로젝트 목록 화면(GET `/api/projects`)과 같은 `ProjectQueryService.findPage`를 보관 제외(`archived=false`)로 한 번에 100건씩 최대 3번 읽어 서버에서 이름·코드를 거른다(이름 검색 조건이 서비스에 없어서다). 띄어쓰기·대소문자는 무시하고 끝의 '프로젝트'는 뗀 채 비교하며, 이름이나 코드가 그대로 같으면 `exactMatch=true`로 앞에 둔다. 검색어를 비우면 볼 수 있는 프로젝트 목록을 준다. 한 번에 15건까지 돌려주고, 조건에 맞는 전체 수(`matched`)·완전 일치 수(`exactMatches`)·`hasMore`·모두 확인했는지(`complete`)를 함께 담는다. 3번 읽어도 목록이 남아 있으면 `complete=false`로 알려 일부만 보고 '없다'고 답하지 않게 한다. 모델에는 ID·코드·이름·상태·기간·내 역할(`myRoles`)만 보내고 PM·부서 이름은 보내지 않는다(NFR-09). 출처를 남기지 않으며 '조회했음'도 표시하지 않는다(표시하면 출처가 없다는 이유로 최종 답이 '관련 문서 없음'으로 바뀐다). 프로젝트 ID는 다른 도구를 부르기 위한 중간 값이고, 그 도구들이 출처를 남긴다. 잘못된 입력은 조회 없이 `UNAUTHORIZED`·`INVALID_QUERY`를, 서비스 오류는 원문 없이 `PROJECTS_UNAVAILABLE`만 돌려준다.
+- `search_meetings`: 프로젝트 회의록을 찾아 결정 사항과 할 일을 알려 준다. 대상은 모델이 준 `projectId`, 없거나 0 이하면 현재 화면의 프로젝트이고, 둘 다 없으면 조회 없이 `PROJECT_REQUIRED`를 돌려준다. 회의록 목록 화면과 같은 `MeetingService.findPage`(제목·본문·결정·할 일에서 `query` 검색, 최신순)를 한 번에 100건씩 최대 3번 읽고, 기간은 서버가 한국 시간으로 거른다(서비스에 날짜 조건이 없어서다). 모델은 기간 종류(`ANY`(기본)·`THIS_WEEK`(월~일)·`LAST_WEEK`·`THIS_MONTH`·`LAST_MONTH`·`CUSTOM`)만 보내고, `CUSTOM`은 `yyyy-MM-dd` 양끝 포함 최대 366일이다. 조건에 맞는 최신 회의 5건까지만 `MeetingService.get`으로 열어 제목·시각·결정(최대 8개, 150자)·할 일(최대 8개: 내용·기한·상태·연결된 업무 ID)을 보낸다. 검색어가 제목·결정·할 일에는 없고 본문에만 있으면 그 둘레 약 300자를 `excerpt`로 함께 보낸다(본문 일부가 외부 LLM으로 나가므로 NFR-09 팀 확인이 필요하다). 참석자·작성자·담당자 이름은 보내지 않는다(NFR-09). 결과는 `GuardedToolCallback`의 4,000자 제한에 잘리지 않게 3,200자 안에서 끊고, 담지 못한 회의는 출처로도 남기지 않는다. 조건에 맞는 전체 수(`matched`)·`hasMore`·모두 확인했는지(`complete`)를 함께 담아, 일부만 보고 '없다'고 답하지 않게 한다. 출처는 회의별 `MEETING`(meetings.id)이다. '조회했음'은 표시하지 않는다(표시하면 0건일 때 출처가 없다는 이유로 최종 답이 '관련 문서 없음'으로 바뀐다). 잘못된 입력은 조회 없이 `UNAUTHORIZED`·`INVALID_QUERY`·`INVALID_PERIOD`를, 서비스 오류는 원문 없이 `MEETINGS_DISABLED`(회의록 기능 꺼짐)·`PROJECT_NOT_FOUND`(없거나 볼 수 없는 프로젝트)·`MEETINGS_UNAVAILABLE`(그 밖)만 돌려준다.
+- `read_document`: 검색 결과 한 건의 본문을 읽어 온다(요약은 모델이 한다). `sourceType`은 `NOTE`·`KB`·`MEETING`·`TASK`(대소문자 무관), 그 밖은 `INVALID_SOURCE_TYPE`이다. 노트는 화면이 여는 `NoteService.getNote`와 같은 규칙(소유자·공유받은 사람)이고 `sourceId`가 없거나 0 이하면 화면에서 보고 있는 노트를 읽는다. 지식 허브는 `KnowledgeHubBrowseService.getPublished`로 열람 권한과 공개 상태를 확인해 승인된 버전만 읽고 `versionNo`를 함께 보낸다. 회의록은 `MeetingService.get`, 업무는 `TaskDetailService.find`(업무 상세 화면과 같음)로 읽으며, 둘은 `projectId`가 없거나 0 이하면 현재 화면의 프로젝트를 쓰고 둘 다 없으면 `PROJECT_REQUIRED`를 돌려준다. 업무는 설명을 본문으로, 완료 조건·기간·상태·진행률을 함께 보낸다. 챗봇 파일 업로드와 프로젝트 파일은 대상이 아니다(추출 방식 미정). 본문은 한 번에 최대 3,000자씩 주고, 결과 전체가 `GuardedToolCallback`의 4,000자 제한 안(3,900자)에 들도록 줄바꿈·따옴표가 많으면 조각을 줄인다(이모지 한가운데서는 끊지 않는다). 남은 본문이 있으면 `totalLength`·`hasMore`·`nextOffset`으로 알려 모델이 앞부분만 읽었다고 밝히거나 `offset`으로 이어 읽게 한다. 회의록의 결정 사항(최대 8개)·할 일(최대 6개)과 업무의 완료 조건·기간은 첫 조각(`offset` 0)에만 담는다. 참석자·작성자·담당자·등록자 이름과 업무 댓글은 보내지 않는다(NFR-09). 단, 본문 안에 적힌 이름과 노트·지식 허브·회의록·업무 본문 자체가 외부 LLM으로 나가므로 NFR-09 팀 확인이 필요하다. 없는 문서와 볼 수 없는 문서는 같은 `NOT_FOUND`로 알려 존재를 드러내지 않는다. 노트·지식 허브의 그 밖의 읽기 실패는 `DOCUMENT_UNAVAILABLE`, 회의록·업무는 `PROJECT_NOT_FOUND`·`MEETINGS_DISABLED`/`TASKS_DISABLED`·`MEETINGS_UNAVAILABLE`/`TASKS_UNAVAILABLE`, 시스템 관리자는 `PROJECT_DATA_NOT_ALLOWED`이며 서비스 원문 메시지는 보내지 않는다. 그 밖의 입력 오류는 `UNAUTHORIZED`·`SOURCE_ID_REQUIRED`·`INVALID_OFFSET`이다. 읽어도 '조회했음'은 표시하지 않고, 읽은 문서는 `NOTE`·`KB`·`MEETING`·`TASK` 출처로 남긴다.
+- 프로젝트 데이터 차단: 화면 API는 보안 설정에서 `/api/projects/**`를 USER·EXECUTIVE에게만 열지만, 챗봇은 `/api/ai/assistant`로 들어와 서비스를 직접 부른다. 그래서 프로젝트 데이터를 읽는 도구(`search_projects`, `search_meetings`, `search_calendar`·`search_tasks`의 `PROJECT`, `read_document`의 `MEETING`·`TASK`)는 서비스를 부르기 전에 `ProjectDataGuard`로 같은 기준을 다시 확인하고, 시스템 관리자에게는 조회 없이 `PROJECT_DATA_NOT_ALLOWED`를 돌려준다(요구사항 명세서 3.1). `MY`는 각 서비스가 시스템 관리자에게 본인 개인 데이터만 보여 주므로 따로 확인하지 않는다.
 ### 개인 일정 API (FR-PSN-02, SCRUM-120)
 
 - `GET /api/me/events?from&to&page&size`: 본인 일정 중 `[from, to)`와 겹치는 일정. `from < to`, 최대 366일.
@@ -448,7 +472,7 @@ org.wonik
 - V17은 `personal_events`를 추가한다. develop의 기존 V15·V16을 보존한다. 이미 이전 번호로 적용한 DB에는 자동 repair를 실행하지 말고 이력을 점검한다.
 - `GET /api/me/calendar?from&to&page&size`는 개인 일정과 현재 담당 업무를 통합 조회한다. 업무 기간은 한국 날짜의 시작부터 종료일 다음 날 00:00까지이며 재배정·기간·상태 변경을 WBS 원본에서 즉시 읽는다.
 - 마일스톤·회의 일정 통합과 프로젝트별 색상은 후속 범위다.
-- API 명세: [06-2. 개인 일정·업무일지](https://jnu-team-aaptc1y6.atlassian.net/wiki/spaces/CoreviaAI/pages/23396356), [PR #32 인수 조건 평가](docs/reviews/SCRUM-120-pr32.md).
+- API 명세: [06-2. 개인 일정·업무일지](https://jnu-team-aaptc1y6.atlassian.net/wiki/spaces/CoreviaAI/pages/23396356).
 
 ### 업무일지 API (FR-PSN-03, SCRUM-121)
 
@@ -458,7 +482,7 @@ org.wonik
 - `PUT /api/me/worklogs/{logDate}/tasks/{taskId}`는 본인 담당 업무의 연결 본문·진척률·당일 소요 시간·완료를 한 트랜잭션으로 반영한다. 완료는 100%를 요구하고 하위업무 변경 시 상위 진척률을 가중 집계한다.
 - `GET /api/me/worklogs/{logDate}/tasks`는 본인 연결 기록, `GET /api/projects/{projectId}/worklogs?from&to`는 PM에게 해당 프로젝트의 연결 기록만 반환한다. 개인 날짜별 본문은 PM에게 노출하지 않는다.
 - V18은 `worklogs`, V19는 `worklog_tasks`, V20은 사용자 표시 언어를 추가한다.
-- [연동 결정](docs/adr/SCRUM-109-121-personal-task-integration.md), [개인 본문 저장 시퀀스](docs/sequence/06-4-worklog-upsert.md), [연결 업무 저장 시퀀스](docs/sequence/06-5-worklog-task-save.md).
+- 연동 결정은 [ADR 폴더](https://jnu-team-aaptc1y6.atlassian.net/wiki/spaces/CoreviaAI/folder/30343178), 개인 본문 저장은 [06-4](docs/sequence/06-4-worklog-upsert.drawio), 연결 업무 저장은 [06-5](docs/sequence/06-5-worklog-task-save.drawio)를 본다.
 
 ### 목록 페이지네이션 (커서)
 
@@ -478,7 +502,7 @@ org.wonik
 
 ## 7. Database와 Migration
 
-- 저장소: PostgreSQL (`users`, `local_credentials`, `login_history`, `departments`, `audit_logs`, `projects`, `project_departments`, `project_actors`, `project_features`, `project_members`, `project_phases`, `project_member_histories`, `wbs_tasks`, `wbs_dependencies`, `milestones`, `milestone_tasks`, `task_histories`, `board_columns`, `ai_drafts`, `risk_analysis_runs`, `risk_detections`, `code_groups`, `codes`, `i18n_labels`, `error_logs`), Redis (세션, AI 초안 토큰). 테이블 정의는 Confluence [BE_ERD](https://jnu-team-aaptc1y6.atlassian.net/wiki/spaces/CoreviaAI/folder/12878096) 도메인 페이지 참고. ERD 원본은 `docs/erd/`(draw.io: `01-user-auth`, `02-admin`, `04-wbs`, `05-task-board`), 시퀀스 원본은 `docs/sequence/`.
+- 저장소: PostgreSQL (`users`, `local_credentials`, `login_history`, `departments`, `audit_logs`, `projects`, `project_departments`, `project_actors`, `project_features`, `project_members`, `project_phases`, `project_member_histories`, `wbs_tasks`, `wbs_dependencies`, `milestones`, `milestone_tasks`, `task_histories`, `board_columns`, `ai_drafts`, `risk_analysis_runs`, `risk_detections`, `user_files`, `user_file_folders`, `file_favorites`, `user_file_favorites`, `code_groups`, `codes`, `i18n_labels`, `error_logs`), Redis (세션, AI 초안 토큰). 테이블 정의는 Confluence [BE_ERD](https://jnu-team-aaptc1y6.atlassian.net/wiki/spaces/CoreviaAI/folder/12878096) 도메인 페이지 참고. ERD 원본은 `docs/erd/`의 drawio·png, 시퀀스 원본은 `docs/sequence/`의 drawio·png다. 설명 문서는 Confluence에 있다.
 - 시각은 모두 UTC instant(`timestamptz`)로 저장한다. KST 표시는 응답·화면 경계에서 변환한다.
 - 동시성: 로그인 시 `users` → `local_credentials` 순서로 `SELECT … FOR UPDATE`해 같은 계정의 동시 로그인과 실패 횟수 갱신을 순서대로 처리한다. 비밀번호 변경·초기화는 `local_credentials`만 잠근다. 두 테이블 모두 `version`으로 낙관적 잠금도 건다.
 - 동시성(관리자 기능): `users`·`departments`는 `version` 낙관적 잠금으로 동시 수정을 막고 충돌 시 409 `CONCURRENT_MODIFICATION`. 마지막 관리자 보호는 활성 관리자 행을 `FOR UPDATE`로 잠근 뒤 확인한다. 아이디·부서 이름 중복은 사전 검사 + DB 유니크 제약으로 막는다(최상위 부서 이름은 NULL 특성상 사전 검사만).
@@ -490,6 +514,8 @@ org.wonik
 - V7(`V7__create_ai_drafts.sql`): `ai_drafts`(ERD 10)만 새로 만든다. `feature`·`status`는 닫힌 값이라 CHECK(AI 기능이 늘면 CHECK도 새 버전으로 수정). `output`은 TEXT(AI 결과 JSON). 보관 기간(1년, NFR-07) 정리는 FR-ADM-04. 되돌릴 때는 테이블을 지우는 새 버전을 추가한다.
 - V21(`V21__create_risk_analysis.sql`): `risk_analysis_runs`·`risk_detections`(ERD 10)만 새로 만든다. `status`·`detection_type`·`reason_code`·`target_type` CHECK, `uk_risk_analysis_runs_run_date`, 감지 인덱스 2개. 점수·대응 테이블은 후속. 되돌릴 때는 두 테이블을 지우는 새 버전을 추가한다.
 - V8(`V8__create_code_groups_and_codes.sql`): `code_groups`, `codes`만 새로 만들고 4개 그룹(RISK_LEVEL·TASK_STATUS·REQUEST_RESULT·PROJECT_STATUS)과 코드를 시드한다(기존 테이블 변경 없음). 되돌릴 때는 두 테이블을 지우는 새 버전을 추가한다.
+- V89(`V89__create_user_files.sql`, SCRUM-206): 개인 파일 `user_file_folders`·`user_files`만 새로 만든다(기존 테이블 변경 없음, DB 방식 A). 폴더 연결은 `(id, owner_user_id)` 복합 FK라 같은 소유자의 폴더만 가리킨다. develop에 V87(`V87__unify_request_idempotency.sql`)과 V88(`V88__add_risk_impact_detail_columns.sql`, 리스크 지표 명세 정합)이 이미 반영되어 있어 V89로 매겼다. 되돌릴 때는 두 테이블을 지우는 새 버전을 추가한다. 사람당 전체 용량 제한이 없어 서버 디스크가 찰 수 있다(운영 모니터링 필요, 미정).
+- V93(`V93__create_file_favorites.sql`, SCRUM-207): 즐겨찾기 `file_favorites`·`user_file_favorites`(PK `(user_id, file_id)`, 파일 FK `ON DELETE CASCADE`, 파일 쪽 인덱스)를 새로 만들고, `user_files`에 UK `(id, owner_user_id)`를 더해 개인 즐겨찾기가 복합 FK로 본인 파일만 가리키게 한다(expand, 기존 행 영향 없음). `db/vendor/postgresql`에 V92까지 있어 V93으로 매겼다. 되돌릴 때는 두 테이블과 UK를 지우는 새 버전을 추가한다. 폴더 이름 바꾸기·삭제와 복사는 스키마 변경이 없다.
 - 공통 코드 규칙(FR-ADM-07, NFR-20): 화면은 상태값을 하드코딩하지 않고 `GET /api/codes/{groupCode}`의 코드·`labelKey`로 표시한다. 코드 값·라벨 키는 고정이고 관리자는 정렬 순서만 바꾼다(재배포 없음). 코드 추가·삭제와 사용 여부(`active`) 변경은 마이그레이션으로만 한다(FR-ADM-07 인수 기준: 코드 값 수정·삭제 불가). 표시 텍스트는 라벨 키로 다국어 라벨(FR-ADM-06)에서 바꾼다. 라벨 키 규칙: 그룹 `codeGroup.<GROUP>`, 코드 `code.<GROUP>.<CODE>`(서버가 만듦, `CommonCode.groupLabelKey`·`codeLabelKey`). 코드 그룹·코드 추가와 enum과 짝인 그룹(TASK_STATUS = `WbsTaskStatus`, PROJECT_STATUS = `ProjectStatus`)의 값 변경은 기능 수정이라 새 마이그레이션 + enum 변경을 함께 한다(`CodeSeedConsistencyTest`가 어긋나면 실패).
 - V9(`V9__create_i18n_labels.sql`): `i18n_labels`만 새로 만들고 V8 공통 코드의 라벨 키 18개(그룹 4 + 코드 14)를 한국어·영어·번체 중국어로 시드한다(기존 테이블 변경 없음). 되돌릴 때는 테이블을 지우는 새 버전을 추가한다.
 - V10(`V10__create_error_logs.sql`): `error_logs`와 인덱스 `idx_error_logs_occurred_at`, `idx_error_logs_error_type_occurred_at`만 새로 만든다(기존 테이블 변경 없음). 되돌릴 때는 테이블을 지우는 새 버전을 추가한다.
@@ -568,7 +594,11 @@ org.wonik
 - unit(FR-KB-03, aiserver): `KbPromptBuilderTest`(고정 시스템 지시의 핵심 규칙, 질문·문서 JSON 구성, 3,000자 잘림·`truncated`, 질문·문서 없음 거부), `KbAnswerResponseParserTest`(문서 번호와 답 읽기, JSON 앞뒤 글·코드 블록 무시, 번호 형식·중복 정리, 답 없음 처리, 규칙을 어긴 답 502), `LlmKbAnswerGeneratorTest`(`KB_ANSWER`로 호출해 답 읽기, 답 없음, 요청에 없는 문서 번호 502, LLM 오류 그대로 전달, 문서 없으면 LLM 미호출, 제한 시간 초과 504, 제한 시간 값 검증), `AiGovernancePropertiesTest`(`KB_ANSWER`는 외부 모델 설정이어도 사내 범위 유지)
 - unit(FR-KB-03): `KbKeywordExtractorTest`(조사·질문 말 제거, 영문 소문자, 최대 5개, 너무 짧아지는 조사는 유지·중복 제거), `KbEvidenceFinderTest`(여러 단어에 걸린 문서 우선, 5건 제한·같으면 최근 문서, 핵심 단어가 없으면 검색 안 함, 질문자 권한으로 검색), `KbQaRequestTest`(질문 필수·500자 경계, `toString`에 질문 미노출), `KbQaResultTest`(근거 없는 답·빈 답 거부), `KbQaResponseTest`(근거는 링크 정보만), `KbQaServiceTest`(근거 없음이면 AI 미호출, AI가 쓴 문서만 순서대로 근거로 연결, 후보에 없는 번호·답 없음은 '관련 문서 없음', 감사 로그에 질문 원문 미기록, AI 실패 기록 후 원래 오류 전달, 감사 기록이 실패해도 원래 오류 전달)
 - integration(FR-KB-03): `KbQaApiIntegrationTest`(승인된 허브 문서로 답·근거·`aiGenerated`, 근거가 없으면 AI 미호출, 승인 전·해제된 문서 미사용, AI 실패 응답과 감사 로그, 빈 질문·긴 질문 400, 미로그인 401)
-- 수동(FR-KB-03): `LlmKbAnswerGeneratorLiveTest`(실제 LLM: 답 있음·답 없음·문서 속 섞인 지시문 무시, 응답 30초 이내 확인. `AI_LLM_API_KEY`가 없으면 건너뛴다)
+- unit(SCRUM-206): `FileNameRulesTest`(표시 파일명·Content-Type 정규화, 폴더 이름 0·1·100·101자와 경로 구분자)
+- unit(SCRUM-207): `FileKindTest`(확장자 종류·마지막 확장자·점으로 끝남·숨김 파일·대소문자, 쿼리 값), `FileListQueryTest`(q 공백 제거·100/101자, sort·favorite 허용 값, LIKE 이스케이프, 커서 범위·조건 묶음·위조·길이), `FileCopyCommandTest`(공간별 projectId 규칙, 필수 값, 0·음수 ID, 받지 않는 공간)
+- integration(SCRUM-207): `ProjectFileApiIntegrationTest`·`PersonalFileApiIntegrationTest`(조건 조합·커서·사람별 즐겨찾기·잘못된 조건 400, 즐겨찾기 멱등·권한·404, 폴더 이름 바꾸기·삭제의 판정 순서·지운 파일 포함 이동·하위 폴더 올림·감사·재삭제 404·지운 폴더로 옮기기 404, 복사 세 방향·새 저장 키·원본 삭제 후 사본 유지·재전송 같은 응답·다른 본문 409·판정 순서·크기 413·시스템 관리자 404)
+- integration(SCRUM-206): `PersonalFileApiIntegrationTest`(암호화 저장·201·다운로드 헤더·감사 대상 `PERSONAL_FILE`, 남의 파일·폴더 404와 무변경, 빈 파일·최대 크기 경계 413, 잘못된 요청 400, 소프트 삭제·재삭제 404, 커서·size 경계·잘못된 커서, 폴더 만들기·이동·이름 규칙, 시스템 관리자 사용, 미로그인 401), `FileMenuProjectApiIntegrationTest`(멤버·FILE 기능·보관 제외와 이름·id 정렬, `pm`·`canUpload` 반영, 빈 목록, 시스템 관리자 404·미로그인 401)
+- 수동(SCRUM-204): `AssistantToolIntentEvalLiveTest`(실제 LLM: 운영과 같은 시스템 지시·도구 9개·가드로 자연어 질문 25개를 보내 `search_projects`·`search_calendar`·`search_tasks`·`search_meetings`·`read_document`·`propose_note_draft`와 조건(프로젝트 이름, 범위·기간·마감·상태·내 담당, 읽을 문서 종류와 ID, 저장 위치)이 맞는지 잰다. 업무·프로젝트·회의록·노트·업무 상세 서비스는 가짜 데이터(회의록은 키워드가 든 회의만 돌려준다), 오늘은 2026-12-17 고정, 목표 80% 이상. `AI_LLM_API_KEY`가 없으면 건너뛴다). 2026-12-18 `openai/gpt-6.2-sol` 기준 질문 23개일 때 22/23(프로젝트 이름을 찾은 뒤 업무·일정·회의록을 조회하는 복합 질문, 찾은 뒤 `read_document`로 본문을 읽는 질문 포함)이었고, 그 뒤 노트 저장 질문 2개(C24·C25)를 추가했으며 아직 다시 재지 않았다. 틀린 1건(C09)은 답은 맞았고 모델이 프로젝트 ID를 비움을 뜻하는 0으로 보낸 것을 채점이 틀린 것으로 본 것이라 채점 기준에서 0을 허용하게 고쳤다(고친 뒤 다시 재지는 않았다). 가짜 데이터 기준이라 실제 DB 동작은 개발서버에서 따로 확인해야 한다. `anthropic/claude-haiku-5.5`는 BizRouter 스트리밍 응답에 `id`가 없어 OpenAI 클라이언트가 거절한다(챗봇 모델로 쓰려면 별도 대응 필요).
 - 미검증: 같은 사용자 동시 초대·같은 코드 동시 생성의 유니크 제약 경쟁은 DB 제약으로 막지만 자동 테스트는 없다. H2로 검증하므로 PostgreSQL 고유 동작(잠금 대기 시간 등)은 운영 DB에서 확인이 필요하다.
 - 테스트 공통(`src/test/integration`): `support.ApiIntegrationTestSupport`(로그인·요청·오류 검증), `support.DatabaseCleaner`(테스트 클래스 간 공유 H2를 FK 역순으로 비움. 테이블을 추가하면 여기도 추가)
 - 미검증: `RedisAuthSessionStore`·`RedisWbsDraftTokenStore`는 실제 Redis가 필요해 자동 테스트가 없다(Testcontainers 도입 시 추가). aiserver의 실제 LLM 연결은 수동 테스트 `LlmWbsDraftGeneratorLiveTest`로 1회 확인했다(`AI_LLM_API_KEY`가 없으면 건너뛰고, 자동 테스트는 가짜 LLM 응답만 쓴다). 기간 없는 프로젝트·긴 요구사항 같은 다양한 입력의 안정성과 프롬프트·시간 제한 조정은 남아 있다.
@@ -598,16 +628,16 @@ org.wonik
 
 ## 14. 개인 TODO (SCRUM-111)
 
-- 기준: FR-PSN-01·권한 매트릭스 3.3. 최초 구현은 원격 `develop`의 `6d39260`, 이후 `14b1322` 병합 검증은 [기록](docs/reviews/SCRUM-111-develop-merge-review.md)을 따른다.
+- 기준: FR-PSN-01·권한 매트릭스 3.3. 최초 구현은 원격 `develop`의 `6d39260`, 이후 `14b1322` 병합 검증 기록은 Confluence에 있다.
 - 개인 TODO 등록·상세·제목/마감/완료 변경·소프트 삭제와 배정 WBS 실시간 통합 조회를 구현했다. 사용자 결정에 따라 승인 요청 원천은 후속 연결, 삭제는 소프트 삭제, 마감 임박 기본값은3일이다. 이 BE 변경이 승인 원천 기능·FE 화면까지 구현한 것은 아니다.
-- API 계약(PR 전): [06. 개인 업무](docs/api/06-personal-todos-draft.md) · [Confluence API](https://jnu-team-aaptc1y6.atlassian.net/wiki/spaces/CoreviaAI/pages/21561547). ERD 보완: [개인 TODO](docs/erd/06-personal-todos-draft.md), 시퀀스: [생성·조회·소프트 삭제](docs/sequence/06-personal-todos-draft.md), [최신 보안·검수·검증 한계](docs/reviews/SCRUM-111-soft-delete-review.md). 이전 초안 검수 기록은 당시 결과를 보존한다.
+- API 계약: [Confluence 06. 개인 업무](https://jnu-team-aaptc1y6.atlassian.net/wiki/spaces/CoreviaAI/pages/21561547). ERD 원본은 `docs/erd/06-personal-todos-scrum.drawio`, 생성 시퀀스 원본은 `docs/sequence/06-1-personal-todo-create.drawio`다. 검수 기록은 Confluence에 있다.
 - 경로: `GET/POST /api/me/todos`, `GET/PATCH/DELETE /api/me/todos/{todoId}`. 소유자는 로그인 주체에서만 정한다. 기본 목록은 미삭제·미완료 개인 TODO·현재 담당 업무, 완료 개인은 `done=true`. `dueSoonDays` 기본3·명시1~365, `size` 기본20·최대100, 불투명 cursor를 사용한다.
 - 날짜: `Asia/Seoul`의 오늘을 기준으로 오늘→임박→지연→이후→마감없음 정렬, 지연은 `overdue`로 표시한다. 커서를 이어가는 동안 정렬 날짜를 고정하고 권한·행 상태는 매번 새로 확인한다.
 - 등록은 클라이언트 UUID `requestId`가 필수다. 본인 범위 같은 키·같은 입력의 재전송은 처음 응답, 다른 입력은409. 현재 할 일 내용을 바꿔도 최초 요청 해시를 보존한다.
 - DELETE는 본인 항목에 `deleted_at`을 기록하고 최소 정보의 `PERSONAL_TODO_DELETED` 감사 로그를 같은 트랜잭션에 남긴다. 최초·재요청 모두204, 감사는 최초1건이다. 타인·없는 항목과 삭제 후 GET/PATCH는404다. 삭제행의 생성 키는 보존하며 같은 생성 요청 재전송은409 `TODO_DELETED`로 부활·복제를 막는다.
 - 삭제행·멱등키의 보존 기간·물리 purge·복구는 운영 결정 미정이며 자동 작업을 도입하지 않았다. 승인 원천은 사용자 승인 후속 범위다. FE는 배정 후1분 이내 표시를 위해1분 이내 재조회해야 한다.
 - Migration V13은 `personal_todos`만 추가한다. **운영 V8~V12 예약 작업을 통합·승인하고 순서대로 적용한 뒤 V13을 migrate해야 한다. V13 단독 선적용 금지.** 기본 Flyway outOfOrder=false에서 뒤늦은 V8~V12는 적용에 실패하므로 번호 변경·outOfOrder 임의 활성화로 우회하지 않는다.
-- V14는 V13을 수정하지 않고 nullable `deleted_at`·조회 인덱스를 추가한다. V8~V12 → V13 → V14 → 새 API 순서로 배포한다. 구 API는 삭제행을 필터하지 않으므로 삭제 활성화 후 구/신 API 혼용·구 리더로 rollback하지 않는다. [소프트 삭제 보안·검수 기록](docs/reviews/SCRUM-111-soft-delete-review.md) 참고.
+- V14는 V13을 수정하지 않고 nullable `deleted_at`·조회 인덱스를 추가한다. V8~V12 → V13 → V14 → 새 API 순서로 배포한다. 구 API는 삭제행을 필터하지 않으므로 삭제 활성화 후 구/신 API 혼용·구 리더로 rollback하지 않는다. 소프트 삭제 보안·검수 기록은 Confluence에 있다.
 - 기존 표준 테스트 명령은 그대로다. 현재 오프라인 환경에는 JaCoCo agent0.8.15가 없어 표준 test/check·커버리지 증거를 확보하지 못했다. 별도 작업 공간 init으로 instrumentation만 끈 대체 테스트·빌드 증거와 기존 formatter/lint/lock/security-scan 미구축 한계는 검수 문서에 기록한다.
 
 ## 15. 회의록 (SCRUM-122)

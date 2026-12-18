@@ -14,10 +14,10 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.wonik.coreviaai_be.domain.knowledge.policy.KnowledgeHubAdminPolicy;
-import org.wonik.coreviaai_be.domain.note.entity.Note;
-import org.wonik.coreviaai_be.domain.note.entity.NoteVersion;
-import org.wonik.coreviaai_be.domain.note.repository.NoteRepository;
-import org.wonik.coreviaai_be.domain.note.repository.NoteVersionRepository;
+import org.wonik.coreviaai_be.domain.feature.note.entity.Note;
+import org.wonik.coreviaai_be.domain.feature.note.entity.NoteVersion;
+import org.wonik.coreviaai_be.domain.feature.note.repository.NoteRepository;
+import org.wonik.coreviaai_be.domain.feature.note.repository.NoteVersionRepository;
 import org.wonik.global.common.exception.CustomException;
 
 @ExtendWith(MockitoExtension.class)

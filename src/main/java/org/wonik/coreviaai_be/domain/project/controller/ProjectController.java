@@ -23,13 +23,15 @@ import org.wonik.coreviaai_be.domain.project.dto.response.ProjectDetailResponse;
 import org.wonik.coreviaai_be.domain.project.dto.response.ProjectPhaseResponse;
 import org.wonik.coreviaai_be.domain.project.dto.response.ProjectSummaryResponse;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectStatus;
+import org.wonik.coreviaai_be.domain.project.service.result.ProjectDetailSnapshot;
 import org.wonik.coreviaai_be.domain.project.service.ProjectCreationService;
 import org.wonik.coreviaai_be.domain.project.service.ProjectDeletionService;
 import org.wonik.coreviaai_be.domain.project.service.ProjectPhaseService;
 import org.wonik.coreviaai_be.domain.project.service.ProjectQueryService;
 import org.wonik.coreviaai_be.domain.project.service.ProjectTemplateService;
 import org.wonik.coreviaai_be.domain.project.service.result.ProjectPhasesResult;
-import org.wonik.coreviaai_be.domain.risk.service.OperationalRiskSettingsProvider;
+import org.wonik.coreviaai_be.domain.management.risk.service.OperationalRiskSettingsProvider;
+import org.wonik.coreviaai_be.domain.management.risk.service.RiskDashboardQueryService;
 import org.wonik.global.audit.AuditActor;
 import org.wonik.global.common.pagination.CursorPage;
 import org.wonik.global.common.pagination.CursorPageRequest;
@@ -58,6 +60,7 @@ public class ProjectController {
 	private final ProjectTemplateService projectTemplateService;
 	private final ProjectDeletionService projectDeletionService;
 	private final OperationalRiskSettingsProvider operationalRiskSettings;
+	private final RiskDashboardQueryService riskDashboard;
 
 	@GetMapping
 	public ApiResponse<CursorPage<ProjectSummaryResponse>> findPage(
@@ -71,10 +74,10 @@ public class ProjectController {
 		@RequestParam(defaultValue = "false") final boolean archived
 	) {
 		final CursorPageRequest page = CursorPageRequest.of(cursor, size);
-		return ApiResponse.success(
-			projectQueryService.findPage(loginUser.userId(), page, status, departmentId, pmUserId, archived)
-				.map(ProjectSummaryResponse::from)
-		);
+		final var visible = projectQueryService.findPage(loginUser.userId(), page, status, departmentId, pmUserId, archived);
+		final var risks = riskDashboard.summariesForVisiblePage(loginUser.userId(), visible.items());
+		return ApiResponse.success(visible.map(result ->
+			ProjectSummaryResponse.from(result, risks.get(result.project().getId()))));
 	}
 
 	/** PM이 프로젝트를 삭제한다(FR-PRJ-18, 소프트 삭제). 완료되지 않은 업무가 있으면 409. */
@@ -155,8 +158,8 @@ public class ProjectController {
 		final AuditActor actor,
 		@Valid @RequestBody final CreateProjectRequest request
 	) {
-		final Long projectId = projectCreationService.create(actor, request.toCommand());
-		return ApiResponse.success(ProjectDetailResponse.from(projectQueryService.getDetail(actor.userId(), projectId), operationalRiskSettings.inactiveProjectDays()));
+		final ProjectDetailSnapshot created = projectCreationService.createIdempotent(actor, request.requestId(), request.toCommand());
+		return ApiResponse.success(ProjectDetailResponse.from(created, operationalRiskSettings.inactiveProjectDays()));
 	}
 
 	/** 생성 화면 ②·③·④의 선택지(템플릿 기본값, 활성·필수 여부 포함). */

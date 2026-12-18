@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 /**
+ * 테스트 사이에 데이터를 초기화한다. (압축된 컨텍스트 > 대화 메시지 > 채팅 세션 > 사용자 정보순)
  * 통합 테스트 사이에 공유 H2의 업무 데이터를 FK 역순으로 비운다.
  * 여러 테스트 클래스가 같은 스프링 컨텍스트(같은 DB)를 쓰므로, 한 클래스가 남긴 행이 다른 클래스의
  * 사용자·부서 삭제를 FK 위반으로 막지 않도록 테이블을 추가하면 여기에도 추가한다.
@@ -17,7 +18,12 @@ public class DatabaseCleaner {
 	private final JdbcTemplate jdbcTemplate;
 
 	public void clearAll() {
-		jdbcTemplate.update("DELETE FROM meeting_create_requests");
+		// 챗봇 데이터는 FK 역순으로 삭제한다.
+		jdbcTemplate.update("DELETE FROM indexing_outbox");
+		jdbcTemplate.update("DELETE FROM chat_contexts");
+		jdbcTemplate.update("DELETE FROM chat_messages");
+		jdbcTemplate.update("DELETE FROM chat_sessions");
+
 		jdbcTemplate.update("DELETE FROM action_items");
 		jdbcTemplate.update("DELETE FROM meeting_decisions");
 		jdbcTemplate.update("DELETE FROM meeting_attendees");
@@ -33,6 +39,10 @@ public class DatabaseCleaner {
 		jdbcTemplate.update("DELETE FROM note_folders");
 		jdbcTemplate.update("DELETE FROM personal_todos");
 		jdbcTemplate.update("DELETE FROM personal_events");
+		jdbcTemplate.update("DELETE FROM user_file_favorites");
+		jdbcTemplate.update("DELETE FROM user_files");
+		jdbcTemplate.update("DELETE FROM user_file_folders WHERE parent_id IS NOT NULL");
+		jdbcTemplate.update("DELETE FROM user_file_folders");
 		jdbcTemplate.update("DELETE FROM project_calendar_events");
 		jdbcTemplate.update("DELETE FROM worklog_tasks");
 		jdbcTemplate.update("DELETE FROM worklogs");
@@ -42,6 +52,7 @@ public class DatabaseCleaner {
 		jdbcTemplate.update("DELETE FROM project_risk_latest");
 		jdbcTemplate.update("DELETE FROM person_load_result");
 		jdbcTemplate.update("DELETE FROM task_risk_result");
+        jdbcTemplate.update("DELETE FROM risk_scenario");
 		jdbcTemplate.update("DELETE FROM risk_snapshot");
 		jdbcTemplate.update("DELETE FROM recalc_request");
 		jdbcTemplate.update("DELETE FROM ai_drafts");
@@ -80,6 +91,7 @@ public class DatabaseCleaner {
 		// 게시글 첨부는 프로젝트 파일을 참조하므로 파일보다 먼저 지운다.
 		jdbcTemplate.update("DELETE FROM board_post_attachments");
 		jdbcTemplate.update("DELETE FROM board_posts");
+		jdbcTemplate.update("DELETE FROM file_favorites");
 		jdbcTemplate.update("DELETE FROM files");
 		jdbcTemplate.update("DELETE FROM file_folders");
 		jdbcTemplate.update("DELETE FROM notifications");
@@ -95,6 +107,8 @@ public class DatabaseCleaner {
 		jdbcTemplate.update("DELETE FROM local_credentials");
 		jdbcTemplate.update("DELETE FROM account_requests");
 		jdbcTemplate.update("DELETE FROM user_additional_roles");
+		// 멱등 응답은 users를 참조하므로 사용자 삭제 전에 지운다.
+		jdbcTemplate.update("DELETE FROM idempotency_requests");
 		jdbcTemplate.update("DELETE FROM users");
 		// 부서는 상위 참조를 먼저 끊고 지운다.
 		jdbcTemplate.update("UPDATE departments SET parent_id = NULL");
