@@ -25,6 +25,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.ai.chat.model.ToolContext;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.ToolCallCollector;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.ToolContextKeys;
+import org.wonik.coreviaai_be.domain.ai.assistant.policy.AssistantTextMasker;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.ProjectDataGuard;
 import org.wonik.coreviaai_be.domain.project.entity.Project;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
@@ -45,12 +46,25 @@ class SearchProjectsToolTest {
 
 	private final ProjectQueryService projectQueryService = mock(ProjectQueryService.class);
 	private final ProjectDataGuard projectDataGuard = mock(ProjectDataGuard.class);
-	private final SearchProjectsTool tool = new SearchProjectsTool(projectQueryService, projectDataGuard);
+	private final SearchProjectsTool tool = new SearchProjectsTool(projectQueryService, projectDataGuard,
+			new AssistantTextMasker(""));
 
 	/** 기본은 프로젝트 데이터를 볼 수 있는 사용자(USER·EXECUTIVE). 시스템 관리자 테스트만 바꾼다. */
 	@BeforeEach
 	void allowProjects() {
 		when(projectDataGuard.canReadProjects(USER_ID)).thenReturn(true);
+	}
+
+	@Test
+	@DisplayName("모델용 프로젝트명과 검색어의 등록 용어를 가린다")
+	void masksProjectFields() {
+		final SearchProjectsTool protectedTool = new SearchProjectsTool(projectQueryService, projectDataGuard,
+			new AssistantTextMasker("가상상호,OPS-01"));
+		returnsPage(FIRST_PAGE, List.of(summary(30L, "OPS-01", "가상상호 일정", List.of())), null);
+
+		final String result = protectedTool.searchProjects("가상상호", context(new ToolCallCollector()));
+
+		assertThat(result).contains("**** 일정", "\"projectId\":30").doesNotContain("가상상호", "OPS-01");
 	}
 
 	@Test
@@ -223,7 +237,7 @@ class SearchProjectsToolTest {
 		assertThat(tool.searchProjects("포털", context(new ToolCallCollector())))
 			.isEqualTo("{\"error\":\"PROJECTS_UNAVAILABLE\"}");
 
-		final SearchProjectsTool other = new SearchProjectsTool(projectQueryService, allowAll());
+		final SearchProjectsTool other = new SearchProjectsTool(projectQueryService, allowAll(), new AssistantTextMasker(""));
 		when(projectQueryService.findPage(anyLong(), any(), any(), any(), any(), anyBoolean()))
 			.thenThrow(new CustomException(ErrorCode.USER_NOT_FOUND));
 		assertThat(other.searchProjects("포털", context(new ToolCallCollector())))

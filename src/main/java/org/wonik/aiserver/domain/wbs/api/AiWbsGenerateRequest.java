@@ -15,6 +15,15 @@ public record AiWbsGenerateRequest(
 	List<AiWbsStage> existingStages,
 	List<AiWbsExistingTask> existingTasks,
 	List<AiWbsTeamMember> teamMembers,
+	List<AiWbsNote> notes,
 	String userInstruction
 ) {
+
+	/** 노트 없이 만드는 요청. 노트 첨부 이전 호출부와 맞춘다. */
+	public AiWbsGenerateRequest(Long projectId, String projectName, String projectPurpose, String requirementsText,
+		AiWbsProjectContext projectContext, List<AiWbsStage> existingStages, List<AiWbsExistingTask> existingTasks,
+		List<AiWbsTeamMember> teamMembers, String userInstruction) {
+		this(projectId, projectName, projectPurpose, requirementsText, projectContext, existingStages,
+			existingTasks, teamMembers, List.of(), userInstruction);
+	}
 }

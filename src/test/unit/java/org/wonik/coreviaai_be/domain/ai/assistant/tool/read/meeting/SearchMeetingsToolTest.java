@@ -34,6 +34,7 @@ import org.wonik.coreviaai_be.domain.ai.aiagent.service.result.AgentSource;
 import org.wonik.coreviaai_be.domain.ai.aiagent.service.result.AgentSourceType;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.ToolCallCollector;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.ToolContextKeys;
+import org.wonik.coreviaai_be.domain.ai.assistant.policy.AssistantTextMasker;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.ProjectDataGuard;
 import org.wonik.coreviaai_be.domain.feature.meeting.entity.type.ActionItemStatus;
 import org.wonik.coreviaai_be.domain.feature.meeting.entity.type.MeetingItemSource;
@@ -57,12 +58,26 @@ class SearchMeetingsToolTest {
 	private final MeetingService meetingService = mock(MeetingService.class);
 	private final ProjectDataGuard projectDataGuard = mock(ProjectDataGuard.class);
 	private final SearchMeetingsTool tool =
-		new SearchMeetingsTool(meetingService, projectDataGuard, Clock.fixed(NOW, ZoneOffset.UTC));
+		new SearchMeetingsTool(meetingService, projectDataGuard, Clock.fixed(NOW, ZoneOffset.UTC),
+			new AssistantTextMasker(""));
 
 	/** 기본은 프로젝트 데이터를 볼 수 있는 사용자. 시스템 관리자 테스트만 바꾼다. */
 	@BeforeEach
 	void allowProjects() {
 		when(projectDataGuard.canReadProjects(USER_ID)).thenReturn(true);
+	}
+
+	@Test
+	@DisplayName("회의록을 검색해도 제목, 발췌문, 결정 사항, 할 일의 값은 가린다")
+	void masksSearchDetails() {
+		returnsPage(List.of(summary(31L, "고객사: 가상업체", "2026-12-15T14:00")), null, false);
+		returnsDetail(detail(31L, "고객사: 가상업체", "2026-12-15T14:00", "검토 일정\n공정명: 가상공정",
+			List.of(decision("김서연 승인")), List.of(action("박세훈 확인", null, ActionItemStatus.OPEN, null))));
+
+		final String result = tool.searchMeetings(PROJECT_ID, "검토", null, null, null, context(new ToolCallCollector()));
+
+		assertThat(result).contains("고객사: ****", "공정명: ****", "검토 일정", "**** 승인", "**** 확인")
+			.doesNotContain("가상업체", "가상공정", "김서연", "박세훈");
 	}
 
 	@Test

@@ -306,7 +306,7 @@ class WbsDraftResultValidatorTest {
 	/** 단계 1, 2가 있고 프로젝트 기간이 start~end인 요청. */
 	private static AiWbsGenerateRequest request(final LocalDate start, final LocalDate end) {
 		return new AiWbsGenerateRequest(7L, "이름", "목적", null,
-			new AiWbsProjectContext(start, end, "WATERFALL", List.of()),
+			new AiWbsProjectContext(start, end, List.of()),
 			List.of(new AiWbsStage(1L, "요구분석", 1), new AiWbsStage(2L, "설계", 2)),
 			List.of(), List.of(), null);
 	}

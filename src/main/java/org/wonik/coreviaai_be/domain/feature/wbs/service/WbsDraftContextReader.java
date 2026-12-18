@@ -11,9 +11,12 @@ import org.wonik.coreviaai_be.domain.project.entity.ProjectMember;
 import org.wonik.coreviaai_be.domain.project.entity.ProjectPhase;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectMemberRepository;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectPhaseRepository;
+import org.wonik.coreviaai_be.domain.feature.note.entity.Note;
+import org.wonik.coreviaai_be.domain.feature.note.service.NoteService;
 import org.wonik.coreviaai_be.domain.feature.wbs.policy.WbsDraftAccessPolicy;
 import org.wonik.coreviaai_be.domain.feature.wbs.repository.WbsTaskRepository;
 import org.wonik.coreviaai_be.domain.feature.wbs.service.command.DraftExistingTask;
+import org.wonik.coreviaai_be.domain.feature.wbs.service.command.DraftNote;
 import org.wonik.coreviaai_be.domain.feature.wbs.service.command.DraftProjectPhase;
 import org.wonik.coreviaai_be.domain.feature.wbs.service.command.DraftTeamMember;
 import org.wonik.coreviaai_be.domain.feature.wbs.service.command.GenerateWbsDraftCommand;
@@ -33,11 +36,15 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class WbsDraftContextReader {
 
+	/** 노트 본문을 초안 입력에 담는 최대 글자 수. 넘으면 잘라서 truncated로 표시한다. */
+	private static final int MAX_NOTE_CHARS = 4_000;
+
 	private final WbsDraftAccessPolicy draftAccessPolicy;
 	private final ProjectPhaseRepository phaseRepository;
 	private final ProjectMemberRepository memberRepository;
 	private final UserRepository userRepository;
 	private final WbsTaskRepository taskRepository;
+	private final NoteService noteService;
 
 	@Transactional(readOnly = true)
 	public WbsDraftContext read(final Long userId, final Long projectId, final GenerateWbsDraftCommand command) {
@@ -61,13 +68,27 @@ public class WbsDraftContextReader {
 			project.getName(),
 			project.getStartDate(),
 			project.getEndDate(),
-			project.getMethodology(),
 			phaseRepository.findAllByProjectIdOrderByPhaseOrder(projectId).stream()
 				.map(phase -> new DraftProjectPhase(phase.getId(), phase.getName(), phase.getPhaseOrder()))
 				.toList(),
 			existingTasks,
 			teamMembers,
+			readNotes(userId, command.noteIds()),
 			command
 		);
+	}
+
+	/** 노트는 요청자 권한으로 읽는다. 열람할 수 없는 노트는 존재를 숨기려고 NOTE_NOT_FOUND가 난다. */
+	private List<DraftNote> readNotes(final Long userId, final List<Long> noteIds) {
+		return noteIds.stream()
+			.map(noteId -> toDraftNote(noteService.getNote(userId, noteId).note()))
+			.toList();
+	}
+
+	static DraftNote toDraftNote(final Note note) {
+		final String content = note.getContent() == null ? "" : note.getContent();
+		final boolean truncated = content.length() > MAX_NOTE_CHARS;
+		return new DraftNote(note.getId(), note.getTitle(),
+			truncated ? content.substring(0, MAX_NOTE_CHARS) : content, truncated);
 	}
 }
