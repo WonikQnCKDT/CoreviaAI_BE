@@ -19,7 +19,6 @@ import org.wonik.aiserver.domain.wbs.api.AiWbsDraftTask;
 import org.wonik.aiserver.domain.wbs.api.AiWbsFeasibility;
 import org.wonik.aiserver.domain.wbs.api.AiWbsGenerateRequest;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
-import org.wonik.coreviaai_be.domain.project.entity.type.Methodology;
 import org.wonik.coreviaai_be.domain.feature.wbs.entity.type.WbsTaskStatus;
 import org.wonik.coreviaai_be.domain.feature.wbs.service.command.DraftExistingTask;
 import org.wonik.coreviaai_be.domain.feature.wbs.service.command.DraftProjectPhase;
@@ -57,7 +56,7 @@ class WbsDraftAiClientTest {
 		assertThat(request.requirementsText()).isEqualTo("발주 등록");
 		assertThat(request.projectContext().startDate()).isNull();
 		assertThat(request.projectContext().endDate()).isNull();
-		assertThat(request.projectContext().methodology()).isEqualTo("WATERFALL");
+		assertThat(request.notes()).isEmpty();
 		assertThat(request.existingStages()).extracting("phaseId", "name", "order")
 			.startsWith(tuple(101L, "분석", 1));
 		assertThat(request.existingTasks()).singleElement()
@@ -105,8 +104,8 @@ class WbsDraftAiClientTest {
 		final WbsDraftAiClient client = new WbsDraftAiClient(request -> new AiWbsDraftResult(1L,
 			List.of(new AiWbsDraftStage(null, List.of(task))), List.of(), null, null, null, null, null));
 
-		final WbsDraftContext context = new WbsDraftContext(1L, "구매 시스템", null, null, Methodology.NONE,
-			List.of(), List.of(), List.of(), new GenerateWbsDraftCommand(null, "발주 등록", List.of(), null));
+		final WbsDraftContext context = new WbsDraftContext(1L, "구매 시스템", null, null,
+			List.of(), List.of(), List.of(), List.of(), new GenerateWbsDraftCommand(null, "발주 등록", List.of(), null, List.of()));
 
 		final WbsDraftProposal proposal = client.generate(context);
 
@@ -141,10 +140,10 @@ class WbsDraftAiClientTest {
 	}
 
 	private static WbsDraftContext context(final LocalDate startDate, final LocalDate endDate) {
-		return new WbsDraftContext(1L, "구매 시스템", startDate, endDate, Methodology.WATERFALL, PHASES,
+		return new WbsDraftContext(1L, "구매 시스템", startDate, endDate, PHASES,
 			List.of(new DraftExistingTask(10L, "기존 작업", WbsTaskStatus.TODO)),
 			List.of(new DraftTeamMember(11L, "개발자", ProjectActor.DEVELOPER)),
-			new GenerateWbsDraftCommand(null, "발주 등록", List.of(), null));
+			List.of(), new GenerateWbsDraftCommand(null, "발주 등록", List.of(), null, List.of()));
 	}
 
 	private static AiWbsDraftResult emptyResult() {
