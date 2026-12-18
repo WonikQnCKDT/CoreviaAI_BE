@@ -10,6 +10,7 @@ public final class AgentToolNames {
 	public static final String SEARCH_WORKLOGS = "search_worklogs";
 	public static final String SEARCH_PROJECTS = "search_projects";
 	public static final String SEARCH_MEETINGS = "search_meetings";
+	public static final String READ_DOCUMENT = "read_document";
 	public static final String PROPOSE_NOTE_DRAFT = "propose_note_draft";
 
 	private AgentToolNames() {

@@ -10,6 +10,7 @@ import org.wonik.aiserver.llm.tool.ToolResultLimiter;
 import org.wonik.coreviaai_be.domain.ai.assistant.audit.AuditingToolCallback;
 import org.wonik.coreviaai_be.domain.ai.assistant.audit.GuardedToolCallback;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.calendar.SearchCalendarTool;
+import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.document.ReadDocumentTool;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.knowledge.SearchKnowledgeTool;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.meeting.SearchMeetingsTool;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.note.SearchNotesTool;
@@ -32,13 +33,14 @@ public class AssistantToolSet {
 		final SearchWorklogsTool worklogs,
 		final SearchProjectsTool projects,
 		final SearchMeetingsTool meetings,
+		final ReadDocumentTool readDocument,
 		final ProposeNoteDraftTool proposeNoteDraft,
 		final ToolResultLimiter limiter,
 		final AuditingToolCallback auditing
 	) {
 		final List<ToolCallback> guarded = new ArrayList<>();
 		for (final ToolCallback callback : ToolCallbacks.from(
-			knowledge, notes, tasks, calendar, worklogs, projects, meetings, proposeNoteDraft)) {
+			knowledge, notes, tasks, calendar, worklogs, projects, meetings, readDocument, proposeNoteDraft)) {
 			guarded.add(new GuardedToolCallback(callback, limiter, auditing));
 		}
 		this.callbacks = List.copyOf(guarded);
