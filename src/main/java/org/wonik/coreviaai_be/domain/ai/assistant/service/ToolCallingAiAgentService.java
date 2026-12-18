@@ -199,6 +199,7 @@ public class ToolCallingAiAgentService implements AiAgentService {
 				case AgentToolNames.SEARCH_WORKLOGS -> AssistantIntent.WORKLOG_QUERY;
 				case AgentToolNames.SEARCH_PROJECTS -> AssistantIntent.PROJECT_QUERY;
 				case AgentToolNames.SEARCH_MEETINGS -> AssistantIntent.MEETING_QUERY;
+				case AgentToolNames.READ_DOCUMENT -> AssistantIntent.DOCUMENT_READ;
 				case AgentToolNames.PROPOSE_NOTE_DRAFT -> AssistantIntent.SAVE_NOTE;
 				default -> intent;
 			};
@@ -218,7 +219,7 @@ public class ToolCallingAiAgentService implements AiAgentService {
 			case CALENDAR_QUERY -> AgentIntent.CALENDAR_QUERY;
 			case WORKLOG_QUERY -> AgentIntent.WORKLOG_SUMMARY;
 			case SAVE_NOTE -> AgentIntent.SAVE_NOTE;
-			case PROJECT_QUERY, MEETING_QUERY, GENERAL -> AgentIntent.COMPOSITE;
+			case PROJECT_QUERY, MEETING_QUERY, DOCUMENT_READ, GENERAL -> AgentIntent.COMPOSITE;
 		};
 	}
 

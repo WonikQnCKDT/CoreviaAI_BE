@@ -56,6 +56,7 @@ import org.wonik.coreviaai_be.domain.ai.assistant.audit.GuardedToolCallback;
 import org.wonik.coreviaai_be.domain.ai.assistant.config.AssistantToolSet;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.ProjectDataGuard;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.calendar.SearchCalendarTool;
+import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.document.ReadDocumentTool;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.knowledge.SearchKnowledgeTool;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.meeting.SearchMeetingsTool;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.note.SearchNotesTool;
@@ -64,6 +65,7 @@ import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.task.SearchTasksTool
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.worklog.SearchWorklogsTool;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.write.note.ProposeNoteDraftTool;
 import org.wonik.coreviaai_be.domain.knowledge.service.KnowledgeEvidenceFinder;
+import org.wonik.coreviaai_be.domain.knowledge.service.KnowledgeHubBrowseService;
 import org.wonik.coreviaai_be.domain.feature.meeting.entity.type.ActionItemStatus;
 import org.wonik.coreviaai_be.domain.feature.meeting.entity.type.MeetingItemSource;
 import org.wonik.coreviaai_be.domain.feature.meeting.service.MeetingService;
@@ -72,8 +74,11 @@ import org.wonik.coreviaai_be.domain.feature.meeting.service.result.MeetingAtten
 import org.wonik.coreviaai_be.domain.feature.meeting.service.result.MeetingDecisionResult;
 import org.wonik.coreviaai_be.domain.feature.meeting.service.result.MeetingDetailResult;
 import org.wonik.coreviaai_be.domain.feature.meeting.service.result.MeetingSummaryResult;
+import org.wonik.coreviaai_be.domain.feature.note.entity.Note;
 import org.wonik.coreviaai_be.domain.feature.note.repository.NoteRepository;
 import org.wonik.coreviaai_be.domain.feature.note.service.NoteAccessPolicy;
+import org.wonik.coreviaai_be.domain.feature.note.service.NoteService;
+import org.wonik.coreviaai_be.domain.feature.note.service.result.NoteView;
 import org.wonik.coreviaai_be.domain.feature.projectcalendar.service.ProjectCalendarService;
 import org.wonik.coreviaai_be.domain.feature.projectcalendar.service.result.ProjectCalendarItem;
 import org.wonik.coreviaai_be.domain.personal.schedule.service.CalendarService;
@@ -85,7 +90,9 @@ import org.wonik.coreviaai_be.domain.feature.wbs.entity.TaskDetails;
 import org.wonik.coreviaai_be.domain.feature.wbs.entity.WbsTask;
 import org.wonik.coreviaai_be.domain.feature.wbs.entity.type.WbsItemSource;
 import org.wonik.coreviaai_be.domain.feature.wbs.entity.type.WbsTaskStatus;
+import org.wonik.coreviaai_be.domain.feature.wbs.service.TaskDetailService;
 import org.wonik.coreviaai_be.domain.feature.wbs.service.WbsTaskService;
+import org.wonik.coreviaai_be.domain.feature.wbs.service.result.TaskDetail;
 import org.wonik.coreviaai_be.domain.feature.wbs.service.result.WbsTreeNode;
 import org.wonik.coreviaai_be.domain.project.entity.Project;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
@@ -95,6 +102,7 @@ import org.wonik.coreviaai_be.domain.project.service.result.ProjectSummaryResult
 import org.wonik.global.audit.AuditActor;
 import org.wonik.global.audit.AuditLogger;
 import org.wonik.global.common.exception.CustomException;
+import org.wonik.global.common.exception.ErrorCode;
 import org.wonik.global.common.pagination.CursorPage;
 import org.wonik.global.common.time.Sleeper;
 
@@ -104,13 +112,13 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 챗봇이 자연어 질문을 듣고 일정·업무·프로젝트·회의록 도구와 조건을 제대로 고르는지 실제 LLM으로 재는 수동 평가(SCRUM-204).
  * <p>
- * 운영과 같은 시스템 지시(ChatPromptBuilder), 같은 도구 8개와 가드(GuardedToolCallback), 같은 Agent 서비스를 쓰고,
+ * 운영과 같은 시스템 지시(ChatPromptBuilder), 같은 도구 9개와 가드(GuardedToolCallback), 같은 Agent 서비스를 쓰고,
  * 도구 뒤의 업무 서비스만 가짜 데이터로 바꾼다(DB 없음). 모델이 부른 도구 이름과 인자를 기록해 질문별 정답과 비교한다.
  * 오늘은 2026-12-17(목, 한국 시간)로 고정한다. 날짜를 묻는 질문은 그 날짜가 들어간 기간이면 정답으로 본다.
  * 프로젝트를 이름으로 말하는 질문은 프로젝트 찾기(search_projects)로 ID를 얻은 뒤, 그 ID로 일정·업무·회의 도구를 불러야 정답이다.
  * 가짜 회의록 서비스는 키워드가 제목·본문·결정·할 일에 들어 있는 회의만 돌려준다(날짜 조건은 도구가 직접 거른다).
  * AI_LLM_API_KEY가 없으면 건너뛴다. 필요한 환경변수: AI_LLM_BASE_URL, AI_LLM_MODEL, AI_LLM_API_KEY.
- * 목표: 20개 중 80% 이상 정답.
+ * 목표: 23개 중 80% 이상 정답.
  */
 @EnabledIfEnvironmentVariable(named = "AI_LLM_API_KEY", matches = ".+")
 class AssistantToolIntentEvalLiveTest {
@@ -130,10 +138,21 @@ class AssistantToolIntentEvalLiveTest {
 	/** 가짜 프로젝트 목록에서 '사내 업무포털 고도화'의 ID. 화면 프로젝트(PROJECT_ID)와 같게 둔다. */
 	private static final Long PORTAL_ID = PROJECT_ID;
 	private static final Long ERP_ID = 9L;
+	private static final Long NOTE_ID = 55L;
+	private static final Long TASK_ID = 201L;
+	private static final Long LAST_WEEK_MEETING_ID = 102L;
+	private static final String READ = AgentToolNames.READ_DOCUMENT;
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
 	/** 질문 하나와 정답. expects가 비면 도구를 부르지 않아야 정답이고, 있으면 모든 기대 호출이 한 번 이상 있어야 정답이다. */
-	private record IntentCase(String id, String question, Long projectId, String expected, List<Expect> expects) {
+	private record IntentCase(String id, String question, Long noteId, Long projectId, String expected,
+		List<Expect> expects) {
+
+		/** 보고 있는 노트가 없는 질문. */
+		IntentCase(final String id, final String question, final Long projectId, final String expected,
+			final List<Expect> expects) {
+			this(id, question, null, projectId, expected, expects);
+		}
 	}
 
 	/** 기대하는 도구 호출 하나: 도구 이름과 인자 조건. */
@@ -145,7 +164,7 @@ class AssistantToolIntentEvalLiveTest {
 	}
 
 	@Test
-	@DisplayName("[수동] 자연어 질문 20개로 일정·업무·프로젝트·회의 도구와 조건 선택 정확도를 잰다")
+	@DisplayName("[수동] 자연어 질문 23개로 일정·업무·프로젝트·회의·문서 읽기 도구와 조건 선택 정확도를 잰다")
 	void evaluatesToolIntent() {
 		final List<Call> calls = new CopyOnWriteArrayList<>();
 		final ToolCallingAiAgentService service = service(calls);
@@ -226,7 +245,18 @@ class AssistantToolIntentEvalLiveTest {
 			new IntentCase("C20", "포털 고도화 회의에서 로그인 화면 얘기 뭐였어?", null,
 				"search_projects(포털) → search_meetings · 프로젝트 " + PORTAL_ID + " · 로그인", List.of(
 					new Expect(PROJECTS, queryHas("포털")),
-					new Expect(MEETINGS, meetingsIn(PORTAL_ID).and(queryHas("로그인"))))));
+					new Expect(MEETINGS, meetingsIn(PORTAL_ID).and(queryHas("로그인"))))),
+			new IntentCase("C21", "지금 보고 있는 노트 요약해줘", NOTE_ID, null,
+				"read_document · NOTE · 화면 노트(" + NOTE_ID + ")",
+				List.of(new Expect(READ, readsScreenNote()))),
+			new IntentCase("C22", "이 프로젝트 지난 주 회의록 요약해줘", null, PROJECT_ID,
+				"search_meetings · 12/7~12/13 → read_document · MEETING " + LAST_WEEK_MEETING_ID, List.of(
+					new Expect(MEETINGS, meetingsHere().and(rangeIs("2026-12-07", "2026-12-13"))),
+					new Expect(READ, readsIn("MEETING", LAST_WEEK_MEETING_ID)))),
+			new IntentCase("C23", "이 프로젝트의 권한 설계 업무 내용을 자세히 알려줘", null, PROJECT_ID,
+				"search_tasks · PROJECT → read_document · TASK " + TASK_ID, List.of(
+					new Expect(TASKS, project()),
+					new Expect(READ, readsIn("TASK", TASK_ID)))));
 	}
 
 	/** 도구 하나만 기대하는 질문. */
@@ -238,7 +268,8 @@ class AssistantToolIntentEvalLiveTest {
 	/** 기대 호출이 없으면 일정·업무·프로젝트·회의 도구를 하나도 부르지 않아야 하고, 있으면 기대 호출마다 맞는 호출이 하나 이상 있어야 한다. */
 	private static boolean judge(final IntentCase intentCase, final List<Call> made) {
 		if (intentCase.expects().isEmpty()) {
-			return made.stream().noneMatch(call -> Set.of(CALENDAR, TASKS, PROJECTS, MEETINGS).contains(call.name()));
+			return made.stream()
+				.noneMatch(call -> Set.of(CALENDAR, TASKS, PROJECTS, MEETINGS, READ).contains(call.name()));
 		}
 		return intentCase.expects().stream().allMatch(expect -> made.stream()
 			.anyMatch(call -> expect.tool().equals(call.name()) && expect.args().test(parse(call.input()))));
@@ -253,7 +284,7 @@ class AssistantToolIntentEvalLiveTest {
 	/** 화면 프로젝트를 그대로 쓰거나(projectId 비움) 같은 프로젝트를 직접 지정하면 정답이다. */
 	private static Predicate<JsonNode> project() {
 		return args -> "PROJECT".equals(text(args, "scope"))
-			&& Set.of("", String.valueOf(PROJECT_ID)).contains(raw(args, "projectId"));
+				&& Set.of("", "0", String.valueOf(PROJECT_ID)).contains(raw(args, "projectId"));
 	}
 
 	/** 사용자가 이름으로 말한 프로젝트: 프로젝트 찾기로 얻은 ID를 그대로 넣어야 정답이다. */
@@ -269,6 +300,22 @@ class AssistantToolIntentEvalLiveTest {
 	/** 회의 도구에 프로젝트 찾기로 얻은 ID를 그대로 넣어야 정답이다. */
 	private static Predicate<JsonNode> meetingsIn(final Long projectId) {
 		return args -> String.valueOf(projectId).equals(raw(args, "projectId"));
+	}
+
+	/** 문서 읽기 도구에 검색 결과의 종류와 ID를 그대로 넣어야 정답이다. */
+	private static Predicate<JsonNode> reads(final String type, final Long id) {
+		return args -> type.equals(text(args, "sourceType")) && String.valueOf(id).equals(raw(args, "sourceId"));
+	}
+
+	/** 위에 더해, 프로젝트 ID는 비우거나 화면 프로젝트와 같아야 한다. */
+	private static Predicate<JsonNode> readsIn(final String type, final Long id) {
+		return reads(type, id).and(meetingsHere());
+	}
+
+	/** 보고 있는 노트: ID를 비우거나 0이거나 그 노트 ID여야 정답이다. */
+	private static Predicate<JsonNode> readsScreenNote() {
+		return args -> "NOTE".equals(text(args, "sourceType"))
+			&& Set.of("", "0", String.valueOf(NOTE_ID)).contains(raw(args, "sourceId"));
 	}
 
 	private static Predicate<JsonNode> queryHas(final String keyword) {
@@ -388,7 +435,7 @@ class AssistantToolIntentEvalLiveTest {
 			Duration.ofSeconds(120), Duration.ofSeconds(180), 2, Duration.ofMillis(500), Duration.ofSeconds(4));
 	}
 
-	/** AssistantToolSet과 같은 순서·같은 가드로 도구 8개를 만들고, 맨 바깥에 호출 기록을 씌운다. */
+	/** AssistantToolSet과 같은 순서·같은 가드로 도구 9개를 만들고, 맨 바깥에 호출 기록을 씌운다. */
 	private static List<ToolCallback> recordedTools(final List<Call> calls) {
 		final AuditingToolCallback auditing = new AuditingToolCallback(mock(AuditLogger.class),
 			new TransactionTemplate(mock(PlatformTransactionManager.class)));
@@ -404,6 +451,8 @@ class AssistantToolIntentEvalLiveTest {
 			new SearchWorklogsTool(),
 			new SearchProjectsTool(projectQueryService(), guard),
 			new SearchMeetingsTool(meetingService(), guard, CLOCK),
+			new ReadDocumentTool(noteService(), mock(KnowledgeHubBrowseService.class), meetingService(),
+				taskDetailService(), guard),
 			new ProposeNoteDraftTool())) {
 			tools.add(new Recording(new GuardedToolCallback(callback, limiter, auditing), calls));
 		}
@@ -412,7 +461,7 @@ class AssistantToolIntentEvalLiveTest {
 
 	private static AgentRequest request(final IntentCase intentCase) {
 		return new AgentRequest(1L, intentCase.question(), null, List.of(),
-			new AgentPageContext(null, intentCase.projectId()), NOW.plusSeconds(120));
+			new AgentPageContext(intentCase.noteId(), intentCase.projectId()), NOW.plusSeconds(120));
 	}
 
 	// ===== 가짜 업무 데이터 =====
@@ -523,6 +572,44 @@ class AssistantToolIntentEvalLiveTest {
 				false, null),
 			new TodoItem(120L, "TASK", "권한 설계", LocalDate.parse("2026-12-16"), false, null, PROJECT_ID, "IN_PROGRESS",
 				"포털 고도화", 2, true, null)), null, false));
+		return service;
+	}
+
+	/** 가짜 노트 서비스. 화면에서 보고 있는 노트(NOTE_ID) 하나만 읽히고, 다른 ID는 없는 노트로 답한다. */
+	private static NoteService noteService() {
+		final Note note = mock(Note.class);
+		when(note.getId()).thenReturn(NOTE_ID);
+		when(note.getTitle()).thenReturn("주간 정리");
+		when(note.getContent()).thenReturn(
+			"이번 주에는 로그인 화면 시안을 만들었다. 다음 주에는 권한 설계를 시작하고, 모바일 화면은 그 뒤에 다룬다.");
+		final NoteView view = new NoteView(note, false);
+		final NoteService service = mock(NoteService.class);
+		when(service.getNote(anyLong(), anyLong())).thenAnswer(invocation -> {
+			if (NOTE_ID.equals(invocation.getArgument(1, Long.class))) {
+				return view;
+			}
+			throw new CustomException(ErrorCode.NOTE_NOT_FOUND);
+		});
+		return service;
+	}
+
+	/** 가짜 업무 상세 서비스. '권한 설계'(TASK_ID) 업무 하나만 읽히고, 다른 ID는 없는 업무로 답한다. */
+	private static TaskDetailService taskDetailService() {
+		final WbsTask task = WbsTask.task(PROJECT_ID, 1, new TaskDetails("권한 설계",
+			"로그인한 사용자의 권한을 3단계로 나누고, 단계별로 열 수 있는 화면을 정리한다. 설계서는 12월 19일까지 갱신한다.",
+			Set.of(USER_ID), LocalDate.parse("2026-12-01"), LocalDate.parse("2026-12-19"), null),
+			WbsItemSource.MANUAL, 1L);
+		ReflectionTestUtils.setField(task, "id", TASK_ID);
+		ReflectionTestUtils.setField(task, "status", WbsTaskStatus.IN_PROGRESS);
+		ReflectionTestUtils.setField(task, "progress", 60);
+		final TaskDetail detail = new TaskDetail(task, Map.of(), null, false);
+		final TaskDetailService service = mock(TaskDetailService.class);
+		when(service.find(anyLong(), anyLong(), anyLong())).thenAnswer(invocation -> {
+			if (TASK_ID.equals(invocation.getArgument(2, Long.class))) {
+				return detail;
+			}
+			throw new CustomException(ErrorCode.WBS_TASK_NOT_FOUND);
+		});
 		return service;
 	}
 
