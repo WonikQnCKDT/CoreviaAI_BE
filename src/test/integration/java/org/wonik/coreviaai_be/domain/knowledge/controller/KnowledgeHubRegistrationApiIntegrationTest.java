@@ -208,7 +208,7 @@ class KnowledgeHubRegistrationApiIntegrationTest extends ProjectApiTestSupport {
 	}
 
 	private long noteId(final Cookie cookie, final String title, final String content) throws Exception {
-		return createdResponse(postJson(NOTES, cookie, body("title", title, "content", content))).get("id").asLong();
+		return createdResponse(postJson(NOTES, cookie, body("requestId", newRequestId(), "title", title, "content", content))).get("id").asLong();
 	}
 
 	private JsonNode findRegistration(final long registrationId) throws Exception {

@@ -9,7 +9,6 @@ group = 'org.wonik'
 version = '0.0.1-SNAPSHOT'
 description = 'CoreviaAI_BE'
 
-
 java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(17)
@@ -20,20 +19,18 @@ repositories {
     mavenCentral()
 }
 
-// 테스트 폴더 구분 (src/test 아래에 단위·통합을 나눠 둔다)
-//   src/test/unit/java               : 단위 테스트. Spring 컨텍스트·DB 없이 빠르고 결정적으로 도는 테스트(domain 규칙, policy, util)
-//   src/test/integration/java        : 통합 테스트. Spring 컨텍스트·H2(PostgreSQL 모드)·MockMvc로 API·DB·보안 경계를 함께 검증
-//   src/test/integration/resources   : 통합 테스트 설정(application-test.properties)
-// 두 폴더는 별도 source set이라 `test`(단위)와 `integrationTest`(통합)를 따로 실행할 수 있다.
-// 통합 테스트는 단위 테스트의 보조 클래스(MutableClock 등)를 그대로 쓸 수 있도록 test 출력을 classpath에 둔다.
+// 테스트 폴더 구분
+// 단위 테스트와 통합 테스트를 별도로 실행한다.
 sourceSets {
     test {
         java.srcDirs = ['src/test/unit/java']
         resources.srcDirs = ['src/test/unit/resources']
     }
+
     integrationTest {
         java.srcDirs = ['src/test/integration/java']
         resources.srcDirs = ['src/test/integration/resources']
+
         compileClasspath += sourceSets.main.output + sourceSets.test.output
         runtimeClasspath += sourceSets.main.output + sourceSets.test.output
     }
@@ -47,28 +44,45 @@ configurations {
 }
 
 dependencies {
+    implementation platform('org.springframework.ai:spring-ai-bom:2.0.1')
+
+    implementation 'org.springframework.ai:spring-ai-starter-model-openai'
+
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springframework.boot:spring-boot-starter-security'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'
     implementation 'org.springframework.boot:spring-boot-starter-flyway'
+
     implementation 'org.flywaydb:flyway-database-postgresql'
+
     implementation 'io.jsonwebtoken:jjwt-api:0.13.0'
+
     runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.13.0'
     runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.13.0'
-    // KB 의미 검색 임베딩(bge-m3)을 애플리케이션 안에서 실행한다(FR-KB-03). 버전 고정, 공급망 검토 근거는 PR에 기록(security.md)
+
+    // KB 의미 검색 임베딩(bge-m3)
+    // 버전 고정 및 공급망 검토 근거는 PR에 기록한다.
     implementation 'com.microsoft.onnxruntime:onnxruntime:1.32.0'
     implementation 'ai.djl.huggingface:tokenizers:0.41.0'
+
+    // AI 리스크 분석 보고서 PDF 생성
+    implementation 'org.apache.pdfbox:pdfbox:3.0.8'
+
     runtimeOnly 'org.postgresql:postgresql'
+
     compileOnly 'org.projectlombok:lombok'
     annotationProcessor 'org.projectlombok:lombok'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-security-test'
+
     testRuntimeOnly 'com.h2database:h2'
+
     testCompileOnly 'org.projectlombok:lombok'
     testAnnotationProcessor 'org.projectlombok:lombok'
+
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
@@ -84,9 +98,12 @@ tasks.named('test') {
 def integrationTest = tasks.register('integrationTest', Test) {
     description = 'Runs integration tests (src/test/integration).'
     group = 'verification'
+
     testClassesDirs = sourceSets.integrationTest.output.classesDirs
     classpath = sourceSets.integrationTest.runtimeClasspath
+
     shouldRunAfter tasks.named('test')
+
     useJUnitPlatform()
 }
 
@@ -95,10 +112,14 @@ tasks.named('check') {
     finalizedBy tasks.named('jacocoTestReport')
 }
 
-// 커버리지는 단위·통합 테스트 결과를 합쳐 한 리포트로 만든다(CI의 PR 커버리지 코멘트가 이 XML을 읽는다).
+// 단위·통합 테스트 결과를 합쳐 커버리지 리포트를 생성한다.
 tasks.named('jacocoTestReport') {
     dependsOn tasks.named('test'), integrationTest
-    executionData.from(fileTree(layout.buildDirectory.dir('jacoco')).include('*.exec'))
+
+    executionData.from(
+        fileTree(layout.buildDirectory.dir('jacoco')).include('*.exec')
+    )
+
     reports {
         xml.required = true
         html.required = true

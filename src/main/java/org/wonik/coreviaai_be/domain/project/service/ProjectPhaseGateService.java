@@ -33,6 +33,10 @@ import org.wonik.global.user.entity.User;
 import org.wonik.global.user.repository.UserRepository;
 
 import lombok.RequiredArgsConstructor;
+import org.wonik.global.idempotency.IdempotentRequestExecutor;
+import org.wonik.global.idempotency.RequestFingerprint;
+import org.wonik.coreviaai_be.domain.project.service.result.ProjectPhaseResult;
+import java.util.UUID;
 
 /**
  * 단계 시작·완료(FR-PRJ-05, PM만)와 선택적 게이트 판정. 단계 전환은 승인 없이 가능하고,
@@ -49,11 +53,58 @@ public class ProjectPhaseGateService {
 	private final UserRepository userRepository;
 	private final AuditLogger auditLogger;
 	private final Clock clock;
+	private final IdempotentRequestExecutor idempotentRequests;
+
+	private static final String PHASE_START = "PHASE_START";
+	private static final String PHASE_COMPLETE = "PHASE_COMPLETE";
+	private static final String PHASE_GATE_DECISION = "PHASE_GATE_DECISION";
+
+	/** 같은 requestId 재전송에는 최초 시작 결과를 돌려준다. 같은 requestId에 다른 입력이면 409. */
+	@Transactional
+	public ProjectPhaseResult startIdempotent(final AuditActor actor, final UUID requestId, final Long projectId,
+		final Long phaseId) {
+		final String hash = RequestFingerprint.of(projectId, phaseId);
+		return idempotentRequests.execute(actor.userId(), PHASE_START, requestId, hash, ProjectPhaseResult.class,
+			() -> requireSettingsManager(actor, projectId), () -> ProjectPhaseResult.from(start(actor, projectId, phaseId)));
+	}
+
+	/** 같은 requestId 재전송에는 최초 완료 결과를 돌려준다. 같은 requestId에 다른 입력이면 409. */
+	@Transactional
+	public ProjectPhaseResult completeIdempotent(final AuditActor actor, final UUID requestId, final Long projectId,
+		final Long phaseId) {
+		final String hash = RequestFingerprint.of(projectId, phaseId);
+		return idempotentRequests.execute(actor.userId(), PHASE_COMPLETE, requestId, hash, ProjectPhaseResult.class,
+			() -> requireSettingsManager(actor, projectId), () -> ProjectPhaseResult.from(complete(actor, projectId, phaseId)));
+	}
+
+	/** 같은 requestId 재전송에는 최초 게이트 판정 결과를 돌려준다. 같은 requestId에 다른 입력이면 409. */
+	@Transactional
+	public ProjectPhaseResult decideGateIdempotent(final AuditActor actor, final UUID requestId, final Long projectId,
+		final Long phaseId, final PhaseGateDecision decision, final String comment) {
+		final String hash = RequestFingerprint.of(projectId, phaseId, decision, comment);
+		return idempotentRequests.execute(actor.userId(), PHASE_GATE_DECISION, requestId, hash,
+			ProjectPhaseResult.class,
+			() -> requireGateReviewer(actor, projectId), () -> ProjectPhaseResult.from(decideGate(actor, projectId, phaseId, decision, comment)));
+	}
+
+	/** 단계 시작·완료 권한: 관리 가능한 프로젝트의 PM이며 설정 변경 행위 권한이 있어야 한다. */
+	private void requireSettingsManager(final AuditActor actor, final Long projectId) {
+		accessPolicy.getManagedProjectForUpdate(actor.userId(), projectId);
+		projectActionGate.require(actor.userId(), projectId, ProjectAction.PROJECT_SETTINGS);
+	}
+
+	/** 게이트 판정 권한: 보이는 프로젝트에서 PM이 아닌 산출물 검토 권한자여야 한다. */
+	private void requireGateReviewer(final AuditActor actor, final Long projectId) {
+		accessPolicy.getVisibleProject(actor.userId(), projectId);
+		if (accessPolicy.isPm(actor.userId(), projectId)) {
+			throw new CustomException(ErrorCode.GATE_DECISION_NOT_ALLOWED);
+		}
+		projectActionGate.require(actor.userId(), projectId, ProjectAction.DELIVERABLE_REVIEW);
+	}
 
 	@Transactional
 	public ProjectPhase start(final AuditActor actor, final Long projectId, final Long phaseId) {
-		accessPolicy.getManagedProjectForUpdate(actor.userId(), projectId);
-		projectActionGate.require(actor.userId(), projectId, ProjectAction.PROJECT_SETTINGS);
+		requireSettingsManager(actor, projectId);
 		final ProjectPhase phase = getPhase(projectId, phaseId);
 		if (phase.getStatus() != PhaseStatus.NOT_STARTED) {
 			throw new CustomException(ErrorCode.PHASE_STATUS_INVALID);
@@ -68,8 +119,7 @@ public class ProjectPhaseGateService {
 
 	@Transactional
 	public ProjectPhase complete(final AuditActor actor, final Long projectId, final Long phaseId) {
-		accessPolicy.getManagedProjectForUpdate(actor.userId(), projectId);
-		projectActionGate.require(actor.userId(), projectId, ProjectAction.PROJECT_SETTINGS);
+		requireSettingsManager(actor, projectId);
 		final ProjectPhase phase = getPhase(projectId, phaseId);
 		if (phase.getStatus() != PhaseStatus.IN_PROGRESS) {
 			throw new CustomException(ErrorCode.PHASE_STATUS_INVALID);
@@ -90,11 +140,7 @@ public class ProjectPhaseGateService {
 		final PhaseGateDecision decision,
 		final String comment
 	) {
-		accessPolicy.getVisibleProject(actor.userId(), projectId);
-		if (accessPolicy.isPm(actor.userId(), projectId)) {
-			throw new CustomException(ErrorCode.GATE_DECISION_NOT_ALLOWED);
-		}
-		projectActionGate.require(actor.userId(), projectId, ProjectAction.DELIVERABLE_REVIEW);
+		requireGateReviewer(actor, projectId);
 		final ProjectPhase phase = getPhase(projectId, phaseId);
 		if (phase.getGateApproverActor() == null) {
 			throw new CustomException(ErrorCode.PHASE_GATE_NOT_CONFIGURED);

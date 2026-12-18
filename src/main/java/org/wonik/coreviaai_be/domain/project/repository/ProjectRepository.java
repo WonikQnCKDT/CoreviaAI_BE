@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.wonik.coreviaai_be.domain.project.entity.Project;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectStatus;
 
 import jakarta.persistence.LockModeType;
@@ -144,4 +145,18 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
 
 	@Query("select p.id from Project p order by p.id")
 	List<Long> findAllIds();
+
+	/**
+	 * 파일 메뉴(SCRUM-206)에 보일 프로젝트: 사용자가 멤버이고, 삭제·보관되지 않았고, 지정 기능이 켜진 프로젝트.
+	 * 이름 오름차순, 같으면 id 오름차순.
+	 */
+	@Query("""
+		select p from Project p
+		where p.deletedAt is null
+		  and p.archivedAt is null
+		  and exists (select 1 from ProjectMember m where m.projectId = p.id and m.userId = :userId)
+		  and exists (select 1 from ProjectFeatureAssignment f where f.projectId = p.id and f.feature = :feature)
+		order by p.name asc, p.id asc
+		""")
+	List<Project> findMemberProjectsWithFeature(@Param("userId") Long userId, @Param("feature") ProjectFeature feature);
 }

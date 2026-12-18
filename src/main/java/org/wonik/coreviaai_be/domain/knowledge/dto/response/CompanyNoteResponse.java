@@ -3,9 +3,9 @@ package org.wonik.coreviaai_be.domain.knowledge.dto.response;
 import java.time.Instant;
 import java.util.Set;
 
-import org.wonik.coreviaai_be.domain.note.entity.Note;
-import org.wonik.coreviaai_be.domain.note.entity.type.NoteTag;
-import org.wonik.coreviaai_be.domain.note.service.result.VersionedNote;
+import org.wonik.coreviaai_be.domain.feature.note.entity.Note;
+import org.wonik.coreviaai_be.domain.feature.note.entity.type.NoteTag;
+import org.wonik.coreviaai_be.domain.feature.note.service.result.VersionedNote;
 
 public record CompanyNoteResponse(
 	Long id, Long folderId, String title, String content, Instant createdAt, Instant updatedAt,

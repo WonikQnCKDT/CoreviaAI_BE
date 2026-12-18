@@ -58,6 +58,14 @@ public enum AuditAction {
 	/** AI 지식 허브 질문 응답 요청(FR-KB-03). 질문 내용은 기록하지 않고 길이와 건수만 남긴다. 대상은 요청한 사용자. */
 	AI_KB_QA_REQUESTED,
 	AI_NOTE_SUMMARY_REQUESTED,
+	/** 챗봇 질문 한 건(SCRUM-203). 질문 원문은 남기지 않고 길이와 결과 종류만 남긴다. */
+	AI_ASSISTANT_REQUESTED,
+	/** 챗봇 도구 호출(SCRUM-203). 도구 이름·인자 길이·결과 길이만 남기고 원문은 남기지 않는다. */
+	AI_ASSISTANT_TOOL_CALLED,
+	/** 챗봇 저장 제안 승인. 저장된 노트 ID만 남긴다. */
+	AI_ASSISTANT_ACTION_CONFIRMED,
+	/** 챗봇 저장 제안 거절. 본문은 바꾸지 않는다. */
+	AI_ASSISTANT_ACTION_REJECTED,
 	/** AI 업무 구체화 초안 요청(FR-TSK-11). 프롬프트와 초안 본문은 남기지 않고 taskId만 남긴다. */
 	AI_TASK_ELABORATION_REQUESTED,
 	/** AI 업무 구체화 초안 수락. 반영한 필드 이름만 남긴다. */
@@ -92,6 +100,10 @@ public enum AuditAction {
 	FILE_DOWNLOADED,
 	/** 프로젝트 파일 삭제(FR-DOC-09, 데이터 삭제 감사). */
 	FILE_DELETED,
+	/** 파일 폴더 삭제(SCRUM-207, 데이터 삭제 감사). 안의 파일은 폴더 없음으로 옮기고 옮긴 파일 수를 남긴다. */
+	FILE_FOLDER_DELETED,
+	/** 파일 복사(SCRUM-207). 원본 내용을 읽는 행위라 다운로드에 준해 원본 공간·ID를 남긴다. 파일명은 남기지 않는다. */
+	FILE_COPIED,
 	/** 개인 노트 공유 추가(FR-PSN-05). 대상 종류와 대상 ID를 남긴다. */
 	NOTE_SHARE_ADDED,
 	/** 개인 노트 공유 해제(FR-PSN-05). */

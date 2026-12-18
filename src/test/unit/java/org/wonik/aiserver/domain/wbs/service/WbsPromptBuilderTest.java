@@ -70,6 +70,20 @@ class WbsPromptBuilderTest {
 	}
 
 	@Test
+	@DisplayName("오늘 날짜는 서버 시계(UTC)가 아니라 한국 시간 기준이다(자정 직전·직후)")
+	void todayFollowsKoreanMidnight() {
+		AiWbsGenerateRequest request = request("목적", null, null);
+
+		clock.setInstant(Instant.parse("2026-11-26T15:00:00Z"));
+		String justAfterMidnight = parse(builder.userPrompt(request)).get("today").asString();
+		clock.setInstant(Instant.parse("2026-11-26T14:59:59Z"));
+		String justBeforeMidnight = parse(builder.userPrompt(request)).get("today").asString();
+
+		assertThat(justAfterMidnight).isEqualTo("2026-11-27");
+		assertThat(justBeforeMidnight).isEqualTo("2026-11-26");
+	}
+
+	@Test
 	@DisplayName("프로젝트 기간이 null이어도 만들어진다")
 	void nullProjectPeriod() {
 		AiWbsGenerateRequest request = request("목적", null,

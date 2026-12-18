@@ -24,6 +24,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
+import org.wonik.coreviaai_be.domain.project.dto.request.PhaseTransitionRequest;
 
 /** 단계 시작·완료와 게이트 판정·이력(FR-PRJ-05). */
 @RestController
@@ -37,20 +38,22 @@ public class ProjectPhaseGateController {
 	public ApiResponse<ProjectPhaseResponse> start(
 		final AuditActor actor,
 		@PathVariable @Positive final Long projectId,
-		@PathVariable @Positive final Long phaseId
+		@PathVariable @Positive final Long phaseId,
+		@Valid @RequestBody final PhaseTransitionRequest request
 	) {
-		return ApiResponse.success(ProjectPhaseResponse.of(
-			phaseGateService.start(actor, projectId, phaseId), 0));
+		return ApiResponse.success(ProjectPhaseResponse.from(
+			phaseGateService.startIdempotent(actor, request.requestId(), projectId, phaseId)));
 	}
 
 	@PostMapping("/{projectId}/phases/{phaseId}/complete")
 	public ApiResponse<ProjectPhaseResponse> complete(
 		final AuditActor actor,
 		@PathVariable @Positive final Long projectId,
-		@PathVariable @Positive final Long phaseId
+		@PathVariable @Positive final Long phaseId,
+		@Valid @RequestBody final PhaseTransitionRequest request
 	) {
-		return ApiResponse.success(ProjectPhaseResponse.of(
-			phaseGateService.complete(actor, projectId, phaseId), 0));
+		return ApiResponse.success(ProjectPhaseResponse.from(
+			phaseGateService.completeIdempotent(actor, request.requestId(), projectId, phaseId)));
 	}
 
 	@PostMapping("/{projectId}/phases/{phaseId}/gate-decision")
@@ -60,9 +63,8 @@ public class ProjectPhaseGateController {
 		@PathVariable @Positive final Long phaseId,
 		@Valid @RequestBody final PhaseGateDecisionRequest request
 	) {
-		return ApiResponse.success(ProjectPhaseResponse.of(
-			phaseGateService.decideGate(actor, projectId, phaseId, request.decision(), request.comment()),
-			0));
+		return ApiResponse.success(ProjectPhaseResponse.from(phaseGateService.decideGateIdempotent(actor,
+			request.requestId(), projectId, phaseId, request.decision(), request.comment())));
 	}
 
 	@GetMapping("/{projectId}/phases/{phaseId}/gate-histories")

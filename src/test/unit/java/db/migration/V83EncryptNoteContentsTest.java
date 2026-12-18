@@ -12,7 +12,7 @@ import java.util.Base64;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.wonik.coreviaai_be.domain.note.crypto.NoteContentCipher;
+import org.wonik.coreviaai_be.domain.feature.note.crypto.NoteContentCipher;
 
 class V83EncryptNoteContentsTest {
 

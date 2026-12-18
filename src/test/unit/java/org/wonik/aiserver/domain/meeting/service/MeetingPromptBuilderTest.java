@@ -57,6 +57,20 @@ class MeetingPromptBuilderTest {
 	}
 
 	@Test
+	@DisplayName("오늘 날짜는 서버 시계(UTC)가 아니라 한국 시간 기준이다(자정 직전·직후)")
+	void todayFollowsKoreanMidnight() {
+		AiMeetingSummaryRequest request = new AiMeetingSummaryRequest(7L, null, null, "회의 메모", List.of());
+
+		clock.setInstant(Instant.parse("2026-11-28T15:00:00Z"));
+		String justAfterMidnight = parse(builder.userPrompt(request)).get("today").asString();
+		clock.setInstant(Instant.parse("2026-11-28T14:59:59Z"));
+		String justBeforeMidnight = parse(builder.userPrompt(request)).get("today").asString();
+
+		assertThat(justAfterMidnight).isEqualTo("2026-11-29");
+		assertThat(justBeforeMidnight).isEqualTo("2026-11-28");
+	}
+
+	@Test
 	@DisplayName("제목·회의 날짜가 없으면 null로, 멤버 목록이 없으면 빈 배열로 넣는다")
 	void missingOptionalValuesBecomeNullOrEmpty() {
 		AiMeetingSummaryRequest request = new AiMeetingSummaryRequest(7L, null, null, "회의 메모", null);
