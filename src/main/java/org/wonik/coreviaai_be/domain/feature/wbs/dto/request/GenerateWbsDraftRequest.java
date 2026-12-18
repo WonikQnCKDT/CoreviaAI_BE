@@ -6,6 +6,8 @@ import org.wonik.coreviaai_be.domain.feature.wbs.service.command.GenerateWbsDraf
 
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 /**
@@ -23,7 +25,10 @@ public record GenerateWbsDraftRequest(
 	List<@NotBlank(message = "제약조건을 입력해 주세요") @Size(max = 200, message = "제약조건은 200자 이하로 입력해 주세요") String> constraints,
 
 	@Size(max = 1000, message = "추가 지시는 1000자 이하로 입력해 주세요")
-	String userInstruction
+	String userInstruction,
+
+	@Size(max = 5, message = "노트는 최대 5개까지 첨부할 수 있습니다")
+	List<@NotNull(message = "노트 ID를 입력해 주세요") @Positive(message = "노트 ID가 올바르지 않습니다") Long> noteIds
 ) {
 
 	@AssertTrue(message = "프로젝트 목적이나 요구사항 중 하나 이상 입력해 주세요")
@@ -36,7 +41,8 @@ public record GenerateWbsDraftRequest(
 			trimToNull(projectPurpose),
 			trimToNull(requirementsText),
 			constraints == null ? List.of() : constraints.stream().map(String::strip).toList(),
-			trimToNull(userInstruction)
+			trimToNull(userInstruction),
+			noteIds == null ? List.of() : noteIds.stream().distinct().toList()
 		);
 	}
 
