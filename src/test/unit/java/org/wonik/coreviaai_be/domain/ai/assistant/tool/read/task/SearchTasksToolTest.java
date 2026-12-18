@@ -31,6 +31,7 @@ import org.wonik.coreviaai_be.domain.ai.aiagent.service.result.AgentSource;
 import org.wonik.coreviaai_be.domain.ai.aiagent.service.result.AgentSourceType;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.ToolCallCollector;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.ToolContextKeys;
+import org.wonik.coreviaai_be.domain.ai.assistant.policy.AssistantTextMasker;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.ProjectDataGuard;
 import org.wonik.coreviaai_be.domain.personal.todo.service.TodoFeedService;
 import org.wonik.coreviaai_be.domain.personal.todo.service.result.TodoItem;
@@ -63,6 +64,16 @@ class SearchTasksToolTest {
 	}
 
 	// ===== 내 할 일(MY) =====
+
+	@Test
+	@DisplayName("내 업무 목록에서도 제목의 공정 정보를 가린다")
+	void masksTaskTitle() {
+		returnsFeed(List.of(assignedTask(120L, "공정명: 가상공정", "2026-12-16", true, "IN_PROGRESS")), false);
+
+		final String result = tool(NOW).searchTasks(null, null, null, null, null, context(new ToolCallCollector()));
+
+		assertThat(result).contains("공정명: ****").doesNotContain("가상공정");
+	}
 
 	@Test
 	@DisplayName("MY는 할 일 화면과 같은 서비스로 개인 할 일과 내 업무를 종류별 출처와 함께 돌려주고, 승인 요청·프로젝트 이름은 보내지 않는다")
@@ -373,7 +384,8 @@ class SearchTasksToolTest {
 	// ===== 도우미 =====
 
 	private SearchTasksTool tool(final Instant now) {
-		return new SearchTasksTool(todoFeedService, wbsTaskService, projectDataGuard, Clock.fixed(now, ZoneOffset.UTC));
+		return new SearchTasksTool(todoFeedService, wbsTaskService, projectDataGuard, Clock.fixed(now, ZoneOffset.UTC),
+			new AssistantTextMasker(""));
 	}
 
 	private void returnsFeed(final List<TodoItem> items, final boolean hasNext) {

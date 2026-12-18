@@ -14,6 +14,7 @@ import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.stereotype.Component;
 import org.wonik.aiserver.llm.tool.AgentToolNames;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.AssistantToolContext;
+import org.wonik.coreviaai_be.domain.ai.assistant.policy.AssistantTextMasker;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.ToolResponses;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.ProjectDataGuard;
 import org.wonik.coreviaai_be.domain.project.entity.Project;
@@ -47,10 +48,16 @@ public class SearchProjectsTool {
 
 	private final ProjectQueryService projectQueryService;
 	private final ProjectDataGuard projectDataGuard;
+	private final AssistantTextMasker masker;
 
-	public SearchProjectsTool(final ProjectQueryService projectQueryService, final ProjectDataGuard projectDataGuard) {
+	public SearchProjectsTool(
+		final ProjectQueryService projectQueryService,
+		final ProjectDataGuard projectDataGuard,
+		final AssistantTextMasker masker
+	) {
 		this.projectQueryService = projectQueryService;
 		this.projectDataGuard = projectDataGuard;
+		this.masker = masker;
 	}
 
 	@Tool(name = AgentToolNames.SEARCH_PROJECTS, description = """
@@ -111,7 +118,7 @@ public class SearchProjectsTool {
 		addEntries(partial, false, items);
 		final int matched = exact.size() + partial.size();
 		final Map<String, Object> meta = new LinkedHashMap<>();
-		meta.put("query", listAll ? null : keyword);
+		meta.put("query", listAll ? null : masker.mask(keyword));
 		meta.put("matched", matched);
 		meta.put("exactMatches", exact.size());
 		meta.put("hasMore", matched > items.size() || !complete);
@@ -120,7 +127,7 @@ public class SearchProjectsTool {
 		return ToolResponses.ok(items, meta);
 	}
 
-	private static void addEntries(
+	private void addEntries(
 		final List<ProjectSummaryResult> results,
 		final boolean exactMatch,
 		final List<Map<String, Object>> items
@@ -132,8 +139,8 @@ public class SearchProjectsTool {
 			final Project project = result.project();
 			final Map<String, Object> entry = new LinkedHashMap<>();
 			entry.put("projectId", project.getId());
-			entry.put("code", project.getCode());
-			entry.put("name", project.getName());
+			entry.put("code", project.getCode() == null ? null : masker.mask(project.getCode()));
+			entry.put("name", masker.mask(project.getName()));
 			entry.put("status", project.getStatus() == null ? null : project.getStatus().name());
 			entry.put("startDate", text(project.getStartDate()));
 			entry.put("endDate", text(project.getEndDate()));

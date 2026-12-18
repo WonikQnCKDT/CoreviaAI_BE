@@ -24,11 +24,13 @@ import org.wonik.coreviaai_be.domain.ai.aiagent.service.result.AgentSource;
 import org.wonik.coreviaai_be.domain.ai.aiagent.service.result.AgentSourceType;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.ToolCallCollector;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.ToolContextKeys;
+import org.wonik.coreviaai_be.domain.ai.assistant.policy.AssistantTextMasker;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.ProjectDataGuard;
 import org.wonik.coreviaai_be.domain.feature.meeting.entity.type.ActionItemStatus;
 import org.wonik.coreviaai_be.domain.feature.meeting.entity.type.MeetingItemSource;
 import org.wonik.coreviaai_be.domain.feature.meeting.service.MeetingService;
 import org.wonik.coreviaai_be.domain.feature.meeting.service.result.MeetingActionItemResult;
+import org.wonik.coreviaai_be.domain.feature.meeting.service.result.MeetingAttendeeResult;
 import org.wonik.coreviaai_be.domain.feature.meeting.service.result.MeetingDecisionResult;
 import org.wonik.coreviaai_be.domain.feature.meeting.service.result.MeetingDetailResult;
 import org.wonik.coreviaai_be.domain.feature.note.entity.Note;
@@ -55,7 +57,7 @@ class ReadDocumentToolTest {
 	private final TaskDetailService taskDetailService = mock(TaskDetailService.class);
 	private final ProjectDataGuard projectDataGuard = mock(ProjectDataGuard.class);
 	private final ReadDocumentTool tool = new ReadDocumentTool(
-		noteService, knowledgeService, meetingService, taskDetailService, projectDataGuard);
+		noteService, knowledgeService, meetingService, taskDetailService, projectDataGuard, new AssistantTextMasker(""));
 
 	/** 기본은 프로젝트 데이터를 볼 수 있는 사용자. 시스템 관리자 테스트만 바꾼다. */
 	@BeforeEach
@@ -64,6 +66,52 @@ class ReadDocumentToolTest {
 	}
 
 	// ---- 노트 ----
+
+	@Test
+	@DisplayName("제목과 본문 경계의 이메일을 자르기 전에 가리고, 후속 조회는 가린 본문 기준으로 이어진다")
+	void masksBeforeTruncatingAndPaging() {
+		final String prefix = "가".repeat(2993) + " ";
+		final String suffix = " 다음 업무 검토";
+		final String title = "나".repeat(94) + " title@example.invalid";
+		returnsNote(11L, title, prefix + "boundary@example.invalid" + suffix);
+		final String masked = prefix + "****" + suffix;
+
+		final String first = tool.readDocument("NOTE", 11L, null, 0, context(new ToolCallCollector()));
+		final String second = tool.readDocument("NOTE", 11L, null, 3000, context(new ToolCallCollector()));
+
+		assertThat(first).contains("\"nextOffset\":3000", "\"totalLength\":" + masked.length(),
+			masked.substring(0, 3000), "나 ****").doesNotContain("bound", " tit", "example.invalid");
+		assertThat(second).contains("\"content\":\"" + masked.substring(3000) + "\"", "\"hasMore\":false")
+			.doesNotContain("ary@", "example.invalid");
+	}
+
+	@Test
+	@DisplayName("회의록 필드에서 작성자, 참석자, 할 일 담당자를 숨기고 화면 출처는 그대로 둔다")
+	void masksMeetingDetails() {
+		final Instant at = kst("2026-12-15T14:00");
+		when(meetingService.get(USER_ID, PROJECT_ID, 31L)).thenReturn(new MeetingDetailResult(31L, PROJECT_ID,
+			"김서연 회의", at, "가상참석자가 검토", 2L, "김서연", 1L,
+			List.of(new MeetingAttendeeResult(1L, 2L, "가상참석자", false)),
+			List.of(decision("김서연 결정")), List.of(action("박세훈 확인", null, ActionItemStatus.OPEN, 77L)), at, at));
+		final ToolCallCollector collector = new ToolCallCollector();
+
+		final String result = tool.readDocument("MEETING", 31L, PROJECT_ID, 0, context(collector));
+
+		assertThat(result).contains("**** 회의", "****가 검토", "**** 결정", "**** 확인")
+			.doesNotContain("김서연", "가상참석자", "박세훈");
+		assertThat(collector.sources().get(0).title()).isEqualTo("김서연 회의");
+	}
+
+	@Test
+	@DisplayName("업무 제목, 설명, 완료 조건에서 담당자, 등록자, 고객사를 가린다")
+	void masksTaskDetails() {
+		returnsTask(77L, "박세훈 검토", "김서연 승인", "고객사: 가상업체", null, null, WbsTaskStatus.TODO, 0);
+
+		final String result = tool.readDocument("TASK", 77L, PROJECT_ID, 0, context(new ToolCallCollector()));
+
+		assertThat(result).contains("**** 검토", "**** 승인", "고객사: ****")
+			.doesNotContain("김서연", "박세훈", "가상업체");
+	}
 
 	@Test
 	@DisplayName("노트 ID로 본문을 읽고, 출처로 남기되 '조회했음'은 표시하지 않는다")

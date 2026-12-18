@@ -9,6 +9,9 @@ group = 'org.wonik'
 version = '0.0.1-SNAPSHOT'
 description = 'CoreviaAI_BE'
 
+// Spring Boot 기본 버전에 Tomcat 11.0.30 보안 수정이 포함되면 재정의를 제거한다.
+ext['tomcat.version'] = '11.0.30'
+
 java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(17)
