@@ -109,7 +109,7 @@ class LlmWbsDraftGeneratorLiveTest {
 			"사내 문서 검색 시스템",
 			"흩어져 있는 사내 문서를 한 곳에서 검색할 수 있게 한다.",
 			"문서 업로드, 키워드 검색, 접근 권한 관리, 검색 결과 하이라이트가 필요하다.",
-			new AiWbsProjectContext(LocalDate.of(2026, 12, 1), LocalDate.of(2027, 2, 26), "WATERFALL",
+			new AiWbsProjectContext(LocalDate.of(2026, 12, 1), LocalDate.of(2027, 2, 26),
 				List.of("개발 인원은 3명")),
 			List.of(new AiWbsStage(1L, "기획", 1), new AiWbsStage(2L, "설계", 2), new AiWbsStage(3L, "개발", 3),
 				new AiWbsStage(4L, "테스트", 4)),
