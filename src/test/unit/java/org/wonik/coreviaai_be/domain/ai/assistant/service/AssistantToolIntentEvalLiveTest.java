@@ -62,6 +62,7 @@ import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.document.ReadDocumen
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.knowledge.SearchKnowledgeTool;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.meeting.SearchMeetingsTool;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.note.SearchNotesTool;
+import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.note.SearchProjectNotesTool;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.project.GetProjectRisksTool;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.project.GetProjectStatusTool;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.project.SearchProjectsTool;
@@ -112,7 +113,10 @@ import org.wonik.coreviaai_be.domain.management.worklog.service.result.WorklogTa
 import org.wonik.coreviaai_be.domain.management.worklog.service.result.WorklogTaskResult;
 import org.wonik.coreviaai_be.domain.project.entity.Project;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
+import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectStatus;
+import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
+import org.wonik.coreviaai_be.domain.project.repository.ProjectFeatureAssignmentRepository;
 import org.wonik.coreviaai_be.domain.project.service.ProjectQueryService;
 import org.wonik.coreviaai_be.domain.project.service.result.ProjectSummaryResult;
 import org.wonik.global.audit.AuditActor;
@@ -128,15 +132,16 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 챗봇이 자연어 질문을 듣고 일정·업무·프로젝트·회의록 도구와 조건을 제대로 고르는지 실제 LLM으로 재는 수동 평가(SCRUM-204).
  * <p>
- * 운영과 같은 시스템 지시(ChatPromptBuilder), 같은 도구 11개와 가드(GuardedToolCallback), 같은 Agent 서비스를 쓰고,
+ * 운영과 같은 시스템 지시(ChatPromptBuilder), 같은 도구 12개와 가드(GuardedToolCallback), 같은 Agent 서비스를 쓰고,
  * 도구 뒤의 업무 서비스만 가짜 데이터로 바꾼다(DB 없음). 모델이 부른 도구 이름과 인자를 기록해 질문별 정답과 비교한다.
  * 오늘은 2026-12-17(목, 한국 시간)로 고정한다. 날짜를 묻는 질문은 그 날짜가 들어간 기간이면 정답으로 본다.
  * 프로젝트를 이름으로 말하는 질문은 프로젝트 찾기(search_projects)로 ID를 얻은 뒤, 그 ID로 일정·업무·회의 도구를 불러야 정답이다.
  * 가짜 주간 현황 서비스는 어느 프로젝트·기간이든 같은 현황을 돌려준다(기간은 모델이 보낸 인자로 비교한다).
  * 가짜 위험 분석 서비스는 어느 프로젝트든 같은 점수·지연 원인을 돌려준다.
+ * 가짜 프로젝트 노트 서비스는 어느 프로젝트든 같은 노트 3개(API 명세 정리·회의 메모·디자인 가이드)를 돌려주고, 찾는 말은 도구가 직접 거른다.
  * 가짜 회의록 서비스는 키워드가 제목·본문·결정·할 일에 들어 있는 회의만 돌려준다(날짜 조건은 도구가 직접 거른다).
  * AI_LLM_API_KEY가 없으면 건너뛴다. 필요한 환경변수: AI_LLM_BASE_URL, AI_LLM_MODEL, AI_LLM_API_KEY.
- * 목표: 35개 중 80% 이상 정답.
+ * 목표: 38개 중 80% 이상 정답.
  */
 @EnabledIfEnvironmentVariable(named = "AI_LLM_API_KEY", matches = ".+")
 class AssistantToolIntentEvalLiveTest {
@@ -164,6 +169,8 @@ class AssistantToolIntentEvalLiveTest {
 	private static final String STATUS = AgentToolNames.GET_PROJECT_STATUS;
 	private static final String WORKLOGS = AgentToolNames.SEARCH_WORKLOGS;
 	private static final String RISKS = AgentToolNames.GET_PROJECT_RISKS;
+	private static final String NOTES = AgentToolNames.SEARCH_NOTES;
+	private static final String PROJECT_NOTES = AgentToolNames.SEARCH_PROJECT_NOTES;
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
 	/** 질문 하나와 정답. expects가 비면 도구를 부르지 않아야 정답이고, 있으면 모든 기대 호출이 한 번 이상 있어야 정답이다. */
@@ -186,7 +193,7 @@ class AssistantToolIntentEvalLiveTest {
 	}
 
 	@Test
-	@DisplayName("[수동] 자연어 질문 35개로 일정·업무·프로젝트·회의·문서 읽기·노트 저장·프로젝트 현황·업무일지·위험 분석 도구와 조건 선택 정확도를 잰다")
+	@DisplayName("[수동] 자연어 질문 38개로 일정·업무·프로젝트·회의·문서 읽기·노트 저장·프로젝트 현황·업무일지·위험 분석·프로젝트 노트 도구와 조건 선택 정확도를 잰다")
 	void evaluatesToolIntent() {
 		final List<Call> calls = new CopyOnWriteArrayList<>();
 		final ToolCallingAiAgentService service = service(calls);
@@ -314,7 +321,16 @@ class AssistantToolIntentEvalLiveTest {
 					new Expect(PROJECTS, queryHas("포털")),
 					new Expect(RISKS, meetingsIn(PORTAL_ID)))),
 			one("C35", "이대로 가면 종료일에 영향이 있을까?", PROJECT_ID, "get_project_risks · 이 프로젝트",
-				RISKS, meetingsHere()));
+				RISKS, meetingsHere()),
+			one("C36", "이 프로젝트 노트에서 로그인 관련 내용 찾아줘", PROJECT_ID,
+				"search_project_notes · 이 프로젝트 · 찾을 말 로그인",
+				PROJECT_NOTES, meetingsHere().and(queryHas("로그인"))),
+			new IntentCase("C37", "사내 업무포털 고도화 프로젝트 노트에 디자인 가이드 있어?", null,
+				"search_projects(포털) → search_project_notes · 프로젝트 " + PORTAL_ID + " · 찾을 말 디자인", List.of(
+					new Expect(PROJECTS, queryHas("포털")),
+					new Expect(PROJECT_NOTES, meetingsIn(PORTAL_ID).and(queryHas("디자인"))))),
+			one("C38", "내 개인 노트에서 로그인 내용 찾아줘", null, "search_notes · 찾을 말 로그인",
+				NOTES, queryHas("로그인")));
 	}
 
 	/** 도구 하나만 기대하는 질문. */
@@ -327,7 +343,7 @@ class AssistantToolIntentEvalLiveTest {
 	private static boolean judge(final IntentCase intentCase, final List<Call> made) {
 		if (intentCase.expects().isEmpty()) {
 			return made.stream()
-				.noneMatch(call -> Set.of(CALENDAR, TASKS, PROJECTS, MEETINGS, READ, SAVE, STATUS, WORKLOGS, RISKS).contains(call.name()));
+				.noneMatch(call -> Set.of(CALENDAR, TASKS, PROJECTS, MEETINGS, READ, SAVE, STATUS, WORKLOGS, RISKS, PROJECT_NOTES).contains(call.name()));
 		}
 		return intentCase.expects().stream().allMatch(expect -> made.stream()
 			.anyMatch(call -> expect.tool().equals(call.name()) && expect.args().test(parse(call.input()))));
@@ -527,7 +543,7 @@ class AssistantToolIntentEvalLiveTest {
 			Duration.ofSeconds(120), Duration.ofSeconds(180), 2, Duration.ofMillis(500), Duration.ofSeconds(4));
 	}
 
-	/** AssistantToolSet과 같은 순서·같은 가드로 도구 11개를 만들고, 맨 바깥에 호출 기록을 씌운다. */
+	/** AssistantToolSet과 같은 순서·같은 가드로 도구 12개를 만들고, 맨 바깥에 호출 기록을 씌운다. */
 	private static List<ToolCallback> recordedTools(final List<Call> calls) {
 		final AuditingToolCallback auditing = new AuditingToolCallback(mock(AuditLogger.class),
 			new TransactionTemplate(mock(PlatformTransactionManager.class)));
@@ -539,6 +555,8 @@ class AssistantToolIntentEvalLiveTest {
 		for (final ToolCallback callback : ToolCallbacks.from(
 			new SearchKnowledgeTool(mock(KnowledgeEvidenceFinder.class), masker),
 			new SearchNotesTool(mock(NoteRepository.class), mock(NoteAccessPolicy.class), masker),
+			new SearchProjectNotesTool(projectNoteService(), readableNotePolicy(), mock(ProjectAccessPolicy.class),
+				noteFeatureRepository(), guard, masker),
 			new SearchTasksTool(todoFeedService(), wbsTaskService(), guard, CLOCK, masker),
 			new SearchCalendarTool(calendarService(), projectCalendarService(), guard, CLOCK, masker),
 			new SearchWorklogsTool(worklogRepository(), worklogTaskService(), CLOCK, masker),
@@ -707,6 +725,39 @@ class AssistantToolIntentEvalLiveTest {
 		when(service.draft(anyLong(), anyLong(), any(LocalDate.class), any(LocalDate.class), any(AuditActor.class)))
 			.thenReturn(response);
 		return service;
+	}
+
+	/** 가짜 프로젝트 노트 서비스. 어느 프로젝트든 노트 3개를 돌려준다. 노트를 먼저 만든다(thenReturn 안에서 만들면 Mockito가 멈춘다). */
+	private static NoteService projectNoteService() {
+		final List<Note> notes = List.of(
+			projectNote(901L, "API 명세 정리", "로그인 API의 요청과 응답 형식을 정리했다. 오류 코드는 표로 관리한다."),
+			projectNote(902L, "회의 메모", "주간 회의에서 일정 변경을 논의했다."),
+			projectNote(903L, "디자인 가이드", "버튼과 색상 규칙을 정리한 문서이다."));
+		final NoteService service = mock(NoteService.class);
+		when(service.listProjectNotes(anyLong())).thenReturn(notes);
+		return service;
+	}
+
+	private static Note projectNote(final Long id, final String title, final String content) {
+		final Note note = mock(Note.class);
+		when(note.getId()).thenReturn(id);
+		when(note.getTitle()).thenReturn(title);
+		when(note.getContent()).thenReturn(content);
+		return note;
+	}
+
+	/** 모든 노트를 읽을 수 있다고 답하는 가짜 노트 접근 정책. */
+	private static NoteAccessPolicy readableNotePolicy() {
+		final NoteAccessPolicy policy = mock(NoteAccessPolicy.class);
+		when(policy.canRead(any(Note.class), anyLong())).thenReturn(true);
+		return policy;
+	}
+
+	/** 노트 기능이 켜진 프로젝트로 답하는 가짜 저장소. */
+	private static ProjectFeatureAssignmentRepository noteFeatureRepository() {
+		final ProjectFeatureAssignmentRepository repository = mock(ProjectFeatureAssignmentRepository.class);
+		when(repository.existsByProjectIdAndFeature(anyLong(), any(ProjectFeature.class))).thenReturn(true);
+		return repository;
 	}
 
 	/** 가짜 위험 점수 서비스. 어느 프로젝트든 같은 분석 결과를 돌려준다. 응답을 먼저 만든다. */

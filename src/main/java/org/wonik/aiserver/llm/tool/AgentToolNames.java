@@ -5,6 +5,7 @@ public final class AgentToolNames {
 
 	public static final String SEARCH_KNOWLEDGE = "search_knowledge";
 	public static final String SEARCH_NOTES = "search_notes";
+	public static final String SEARCH_PROJECT_NOTES = "search_project_notes";
 	public static final String SEARCH_TASKS = "search_tasks";
 	public static final String SEARCH_CALENDAR = "search_calendar";
 	public static final String SEARCH_WORKLOGS = "search_worklogs";
