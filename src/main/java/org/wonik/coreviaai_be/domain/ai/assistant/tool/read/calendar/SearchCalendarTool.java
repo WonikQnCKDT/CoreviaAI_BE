@@ -26,6 +26,7 @@ import org.wonik.coreviaai_be.domain.ai.aiagent.service.result.AgentSourceType;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.AssistantToolContext;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.ToolCallCollector;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.ToolContextKeys;
+import org.wonik.coreviaai_be.domain.ai.assistant.policy.AssistantTextMasker;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.ToolResponses;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.ProjectDataGuard;
 import org.wonik.coreviaai_be.domain.feature.projectcalendar.service.ProjectCalendarService;
@@ -63,17 +64,20 @@ public class SearchCalendarTool {
 	private final ProjectCalendarService projectCalendarService;
 	private final ProjectDataGuard projectDataGuard;
 	private final Clock clock;
+	private final AssistantTextMasker masker;
 
 	public SearchCalendarTool(
 		final CalendarService calendarService,
 		final ProjectCalendarService projectCalendarService,
 		final ProjectDataGuard projectDataGuard,
-		final Clock clock
+		final Clock clock,
+		final AssistantTextMasker masker
 	) {
 		this.calendarService = calendarService;
 		this.projectCalendarService = projectCalendarService;
 		this.projectDataGuard = projectDataGuard;
 		this.clock = clock;
+		this.masker = masker;
 	}
 
 	@Tool(name = AgentToolNames.SEARCH_CALENDAR, description = """
@@ -234,7 +238,7 @@ public class SearchCalendarTool {
 		return null;
 	}
 
-	private static Map<String, Object> entry(
+	private Map<String, Object> entry(
 		final AgentSourceType type,
 		final Long id,
 		final String title,
@@ -245,7 +249,7 @@ public class SearchCalendarTool {
 		final Map<String, Object> entry = new LinkedHashMap<>();
 		entry.put("kind", type.name());
 		entry.put("id", id);
-		entry.put("title", shorten(title));
+		entry.put("title", shorten(masker.mask(title)));
 		entry.put("allDay", allDay);
 		if (allDay) {
 			entry.put("start", date(startAt).toString());

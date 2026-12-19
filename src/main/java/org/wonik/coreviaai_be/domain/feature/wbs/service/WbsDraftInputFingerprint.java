@@ -6,6 +6,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
 
+import org.wonik.coreviaai_be.domain.feature.wbs.service.command.DraftNote;
 import org.wonik.coreviaai_be.domain.feature.wbs.service.command.GenerateWbsDraftCommand;
 
 /**
@@ -22,6 +23,11 @@ public final class WbsDraftInputFingerprint {
 	}
 
 	public static String of(final GenerateWbsDraftCommand command) {
+		return of(command, List.of());
+	}
+
+	/** 노트 ID·제목·본문(잘린 뒤 값)을 지문에 넣어, 노트 내용이 바뀌면 다른 입력으로 본다. */
+	public static String of(final GenerateWbsDraftCommand command, final List<DraftNote> notes) {
 		final StringBuilder material = new StringBuilder();
 		appendValue(material, command.projectPurpose());
 		appendValue(material, command.requirementsText());
@@ -31,6 +37,12 @@ public final class WbsDraftInputFingerprint {
 			appendValue(material, constraint);
 		}
 		appendValue(material, command.userInstruction());
+		material.append(notes.size()).append(';');
+		for (final DraftNote note : notes) {
+			material.append(note.noteId()).append(';');
+			appendValue(material, note.title());
+			appendValue(material, note.content());
+		}
 		return digest(material.toString());
 	}
 

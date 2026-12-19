@@ -19,6 +19,8 @@ import org.wonik.coreviaai_be.domain.ai.aiagent.service.result.AgentSource;
 import org.wonik.coreviaai_be.domain.ai.aiagent.service.result.AgentSourceType;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.AssistantToolContext;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.ToolCallCollector;
+import org.wonik.coreviaai_be.domain.ai.assistant.policy.AssistantTextMasker;
+import org.wonik.coreviaai_be.domain.ai.assistant.policy.AssistantTextMasker;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.ToolResponses;
 import org.wonik.coreviaai_be.domain.feature.note.entity.Note;
 import org.wonik.coreviaai_be.domain.feature.note.repository.NoteRepository;
@@ -43,15 +45,18 @@ public class SearchNotesTool {
 	private final NoteRepository noteRepository;
 	private final NoteAccessPolicy noteAccessPolicy;
 	private final DocumentChunkIndex chunkIndex;
+	private final AssistantTextMasker masker;
 
 	public SearchNotesTool(
 		final NoteRepository noteRepository,
 		final NoteAccessPolicy noteAccessPolicy,
-		final DocumentChunkIndex chunkIndex
+		final DocumentChunkIndex chunkIndex,
+		final AssistantTextMasker masker
 	) {
 		this.noteRepository = noteRepository;
 		this.noteAccessPolicy = noteAccessPolicy;
 		this.chunkIndex = chunkIndex;
+		this.masker = masker;
 	}
 
 	@Tool(name = AgentToolNames.SEARCH_NOTES, description = "현재 사용자가 소유한 개인 노트에서 검색합니다.")
@@ -121,8 +126,8 @@ public class SearchNotesTool {
 			collector.addSource(new AgentSource(AgentSourceType.NOTE, note.getId(), note.getTitle(), null, null));
 			final Map<String, Object> item = new LinkedHashMap<>();
 			item.put("id", note.getId());
-			item.put("title", note.getTitle());
-			item.put("excerpt", ToolResponses.excerpt(note.getContent()));
+			item.put("title", masker.mask(note.getTitle()));
+			item.put("excerpt", ToolResponses.excerpt(masker.mask(note.getContent())));
 			items.add(item);
 		}
 		return items;

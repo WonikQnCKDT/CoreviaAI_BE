@@ -30,6 +30,7 @@ import org.wonik.coreviaai_be.domain.ai.aiagent.service.result.AgentResult;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.ToolCallCollector;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.ToolContextKeys;
 import org.wonik.coreviaai_be.domain.ai.assistant.config.AssistantToolSet;
+import org.wonik.coreviaai_be.domain.ai.assistant.policy.AssistantTextMasker;
 import org.wonik.global.audit.AuditActor;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
@@ -50,19 +51,22 @@ public class ToolCallingAiAgentService implements AiAgentService {
 	private final AssistantToolSet toolSet;
 	private final AiLlmProperties llmProperties;
 	private final Clock clock;
+	private final AssistantTextMasker masker;
 
 	public ToolCallingAiAgentService(
 		final GovernedChatModel chatModel,
 		final ChatPromptBuilder promptBuilder,
 		final AssistantToolSet toolSet,
 		final AiLlmProperties llmProperties,
-		final Clock clock
+		final Clock clock,
+		final AssistantTextMasker masker
 	) {
 		this.chatModel = chatModel;
 		this.promptBuilder = promptBuilder;
 		this.toolSet = toolSet;
 		this.llmProperties = llmProperties;
 		this.clock = clock;
+		this.masker = masker;
 	}
 
 	@Override
@@ -115,12 +119,12 @@ public class ToolCallingAiAgentService implements AiAgentService {
 		for (final AgentMessage message : request.recentMessages()) {
 			turns.add(new AiChatRequest.AiChatTurn(
 				message.role() == AgentMessage.Role.ASSISTANT ? "assistant" : "user",
-				message.content()));
+				masker.mask(message.content())));
 		}
 		return new AiChatRequest(
-			request.contextSummary(),
+			masker.mask(request.contextSummary()),
 			turns,
-			request.question(),
+			masker.mask(request.question()),
 			request.pageContext().noteId(),
 			request.pageContext().projectId());
 	}
@@ -200,6 +204,7 @@ public class ToolCallingAiAgentService implements AiAgentService {
 				case AgentToolNames.SEARCH_PROJECTS -> AssistantIntent.PROJECT_QUERY;
 				case AgentToolNames.SEARCH_MEETINGS -> AssistantIntent.MEETING_QUERY;
 				case AgentToolNames.READ_DOCUMENT -> AssistantIntent.DOCUMENT_READ;
+				case AgentToolNames.GET_PROJECT_STATUS -> AssistantIntent.PROJECT_QUERY;
 				case AgentToolNames.PROPOSE_NOTE_DRAFT -> AssistantIntent.SAVE_NOTE;
 				default -> intent;
 			};

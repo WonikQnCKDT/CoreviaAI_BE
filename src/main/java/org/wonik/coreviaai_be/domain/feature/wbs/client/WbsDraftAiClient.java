@@ -11,6 +11,7 @@ import org.wonik.aiserver.domain.wbs.api.AiWbsDraftSubtask;
 import org.wonik.aiserver.domain.wbs.api.AiWbsDraftTask;
 import org.wonik.aiserver.domain.wbs.api.AiWbsExistingTask;
 import org.wonik.aiserver.domain.wbs.api.AiWbsGenerateRequest;
+import org.wonik.aiserver.domain.wbs.api.AiWbsNote;
 import org.wonik.aiserver.domain.wbs.api.AiWbsProjectContext;
 import org.wonik.aiserver.domain.wbs.api.AiWbsStage;
 import org.wonik.aiserver.domain.wbs.api.AiWbsTeamMember;
@@ -57,8 +58,7 @@ public class WbsDraftAiClient {
 			context.projectName(),
 			command.projectPurpose(),
 			command.requirementsText(),
-			new AiWbsProjectContext(context.startDate(), context.endDate(), context.methodology().name(),
-				command.constraints()),
+			new AiWbsProjectContext(context.startDate(), context.endDate(), command.constraints()),
 			phases.stream()
 				.map(phase -> new AiWbsStage(phase.phaseId(), phase.name(), phase.order()))
 				.toList(),
@@ -67,6 +67,9 @@ public class WbsDraftAiClient {
 				.toList(),
 			context.members().stream()
 				.map(member -> new AiWbsTeamMember(member.userId(), member.name(), member.actor().name()))
+				.toList(),
+			context.notes().stream()
+				.map(note -> new AiWbsNote(note.noteId(), note.title(), note.content(), note.truncated()))
 				.toList(),
 			command.userInstruction()
 		);
