@@ -24,6 +24,8 @@ import org.wonik.aiserver.rag.api.DocumentChunkIndex;
 import org.wonik.coreviaai_be.domain.ai.aiagent.service.result.AgentSourceType;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.ToolCallCollector;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.ToolContextKeys;
+import org.wonik.coreviaai_be.domain.ai.assistant.policy.AssistantTextMasker;
+import org.wonik.coreviaai_be.domain.ai.assistant.policy.AssistantTextMasker;
 import org.wonik.coreviaai_be.domain.feature.note.entity.Note;
 import org.wonik.coreviaai_be.domain.feature.note.repository.NoteRepository;
 import org.wonik.coreviaai_be.domain.feature.note.service.NoteAccessPolicy;
@@ -35,7 +37,24 @@ class SearchNotesToolTest {
 	private final NoteRepository noteRepository = mock(NoteRepository.class);
 	private final NoteAccessPolicy noteAccessPolicy = mock(NoteAccessPolicy.class);
 	private final DocumentChunkIndex chunkIndex = mock(DocumentChunkIndex.class);
-	private final SearchNotesTool tool = new SearchNotesTool(noteRepository, noteAccessPolicy, chunkIndex);
+	private final AssistantTextMasker masker = new AssistantTextMasker("");
+	private final SearchNotesTool tool = new SearchNotesTool(noteRepository, noteAccessPolicy, chunkIndex, masker);
+
+	@Test
+	@DisplayName("노트 제목과 발췌문을 자르기 전에 가린다")
+	void masksNoteBeforeExcerpt() {
+		final Note note = Note.of(4L, 1L, "담당 가상담당자", "가".repeat(390) + " sample@example.invalid");
+		setId(note, 11L);
+		when(chunkIndex.isAvailable()).thenReturn(true);
+		when(chunkIndex.search(eq("담당"), eq(Set.of(AiChunkSourceType.NOTE)), eq(SearchNotesTool.CANDIDATES)))
+			.thenReturn(List.of(hit(AiChunkSourceType.NOTE, 11L, 0.9)));
+		when(noteRepository.findOwnedPersonalByIds(eq(4L), anyCollection())).thenReturn(List.of(note));
+		when(noteAccessPolicy.canRead(note, 4L)).thenReturn(true);
+
+		final String result = tool.searchNotes("담당", context(4L, new ToolCallCollector()));
+
+		assertThat(result).contains("담당 ****", "가 ****").doesNotContain("가상담당자", "sample");
+	}
 
 	@Test
 	@DisplayName("의미 검색 점수 순서를 유지하고, 소유 개인 노트 중 읽을 수 있는 것만 출처로 남긴다")

@@ -6,6 +6,7 @@ import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.wonik.coreviaai_be.domain.feature.wbs.service.command.DraftNote;
 import org.wonik.coreviaai_be.domain.feature.wbs.service.command.GenerateWbsDraftCommand;
 
 class WbsDraftInputFingerprintTest {
@@ -60,6 +61,33 @@ class WbsDraftInputFingerprintTest {
 		final List<String> constraints,
 		final String instruction
 	) {
-		return new GenerateWbsDraftCommand(purpose, requirements, constraints, instruction);
+		return new GenerateWbsDraftCommand(purpose, requirements, constraints, instruction, List.of());
+	}
+
+	@Test
+	@DisplayName("노트 본문이 바뀌면 다른 입력으로 본다")
+	void noteContentChangesFingerprint() {
+		final GenerateWbsDraftCommand command = command("목적", "요구", List.of(), null);
+		final String before = WbsDraftInputFingerprint.of(command, List.of(new DraftNote(1L, "회의", "A", false)));
+		final String after = WbsDraftInputFingerprint.of(command, List.of(new DraftNote(1L, "회의", "B", false)));
+		assertThat(before).isNotEqualTo(after);
+	}
+
+	@Test
+	@DisplayName("노트 순서가 바뀌면 다른 입력으로 본다")
+	void noteOrderMatters() {
+		final GenerateWbsDraftCommand command = command("목적", "요구", List.of(), null);
+		final DraftNote first = new DraftNote(1L, "가", "a", false);
+		final DraftNote second = new DraftNote(2L, "나", "b", false);
+		assertThat(WbsDraftInputFingerprint.of(command, List.of(first, second)))
+			.isNotEqualTo(WbsDraftInputFingerprint.of(command, List.of(second, first)));
+	}
+
+	@Test
+	@DisplayName("노트가 없으면 기존 지문과 같다")
+	void noNotesKeepsOldFingerprint() {
+		final GenerateWbsDraftCommand command = command("목적", "요구", List.of(), null);
+		assertThat(WbsDraftInputFingerprint.of(command, List.of()))
+			.isEqualTo(WbsDraftInputFingerprint.of(command));
 	}
 }
