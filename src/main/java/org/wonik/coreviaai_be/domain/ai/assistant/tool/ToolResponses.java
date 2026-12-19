@@ -62,12 +62,4 @@ public final class ToolResponses {
 		final String stripped = content.strip();
 		return stripped.length() <= EXCERPT_LENGTH ? stripped : stripped.substring(0, EXCERPT_LENGTH);
 	}
-
-	public static String likePattern(final String query) {
-		final String escaped = query.toLowerCase(java.util.Locale.ROOT)
-			.replace("\\", "\\\\")
-			.replace("%", "\\%")
-			.replace("_", "\\_");
-		return "%" + escaped + "%";
-	}
 }
