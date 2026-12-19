@@ -37,43 +37,40 @@ final class RiskReportPdfLayout implements AutoCloseable {
     static final Color WHITE = Color.WHITE;
 
     static final Color INK =
-            Color.decode("#182437");
+            Color.decode("#252525");
 
     static final Color MUTED =
-            Color.decode("#536278");
+            Color.decode("#606060");
 
     static final Color BORDER =
-            Color.decode("#DFE6ED");
+            Color.decode("#DEDEDE");
 
     static final Color BACKGROUND =
-            Color.decode("#F5F8FB");
+            Color.decode("#F7F7F7");
 
-    static final Color BLUE =
-            Color.decode("#2964E8");
-
-    static final Color LIGHT_BLUE =
-            Color.decode("#EDF5FF");
+    static final Color TABLE_HEADER =
+            Color.decode("#EEEEEE");
 
     static final Color RED =
-            Color.decode("#AD2846");
+            Color.decode("#A62B2B");
 
     static final Color LIGHT_RED =
-            Color.decode("#FFF0F2");
+            Color.decode("#FDEEEE");
 
     static final Color AMBER =
-            Color.decode("#A45A08");
+            Color.decode("#946300");
 
     static final Color LIGHT_AMBER =
-            Color.decode("#FFF9E7");
+            Color.decode("#FFF6D9");
 
     static final Color GREEN =
-            Color.decode("#107960");
+            Color.decode("#20734A");
 
     static final Color LIGHT_GREEN =
-            Color.decode("#E8F8F2");
+            Color.decode("#E9F5EC");
 
     private static final float CELL_FONT_SIZE = 9;
-    private static final float CELL_LINE_HEIGHT = 13;
+    private static final float CELL_LINE_HEIGHT = 12;
     private static final float CELL_PADDING = 6;
 
     private final PDDocument document;
@@ -88,9 +85,11 @@ final class RiskReportPdfLayout implements AutoCloseable {
 
     private float cursor;
 
-    private String currentTitle;
-
-    private String currentSubtitle;
+    private static final float BODY_TOP = 76;
+    private record ContentsEntry(String title, int page, boolean chapter) {}
+    private final List<ContentsEntry> contents = new ArrayList<>();
+    private PDPage contentsPage;
+    private boolean cover;
 
     RiskReportPdfLayout(
             final PDDocument document,
@@ -111,8 +110,7 @@ final class RiskReportPdfLayout implements AutoCloseable {
 
         finishPage();
 
-        currentTitle = title;
-        currentSubtitle = subtitle;
+        cover = false;
 
         final PDPage page =
                 new PDPage(PDRectangle.A4);
@@ -130,7 +128,7 @@ final class RiskReportPdfLayout implements AutoCloseable {
                 0,
                 PAGE_WIDTH,
                 PAGE_HEIGHT,
-                BACKGROUND);
+                WHITE);
 
         fillRect(
                 0,
@@ -145,7 +143,7 @@ final class RiskReportPdfLayout implements AutoCloseable {
                 26,
                 26,
                 6,
-                BLUE,
+                INK,
                 null);
 
         drawCenteredText(
@@ -181,23 +179,92 @@ final class RiskReportPdfLayout implements AutoCloseable {
                 BORDER,
                 0.7f);
 
-        drawText(
-                MARGIN,
-                89,
-                fit(title, 19, true, CONTENT_WIDTH),
-                19,
-                true,
-                INK);
-
-        drawText(
-                MARGIN,
-                111,
-                fit(subtitle, 9, false, CONTENT_WIDTH),
-                9,
-                false,
-                MUTED);
-
+        if (title == null || title.isBlank()) {
+            cursor = BODY_TOP;
+            return;
+        }
+        drawCenteredText(PAGE_WIDTH / 2, 89,
+                fit(title, 19, true, CONTENT_WIDTH), 19, true, INK);
+        if (subtitle != null && !subtitle.isBlank()) {
+            drawCenteredText(PAGE_WIDTH / 2, 111,
+                    fit(subtitle, 9, false, CONTENT_WIDTH), 9, false, MUTED);
+        }
         cursor = 130;
+    }
+
+    void cover(String subtitle, String period, String snapshot) throws IOException {
+        newPage(null, null);
+        cover = true;
+        drawCenteredText(PAGE_WIDTH / 2, 295, "AI 리스크 분석 보고서", 30, true, INK);
+        float y = 338;
+        var nameLines = wrap(projectName, 22, true, CONTENT_WIDTH - 32);
+        for (int i = 0; i < Math.min(4, nameLines.size()); i++) {
+            String row = i == 3 && nameLines.size() > 4
+                    ? fit(String.join(" ", nameLines.subList(i, nameLines.size())), 22, true, CONTENT_WIDTH - 32)
+                    : nameLines.get(i);
+            drawCenteredText(PAGE_WIDTH / 2, y, row, 22, true, INK);
+            y += 30;
+        }
+        float top = Math.max(460, y + 22);
+        card(MARGIN + 40, top, CONTENT_WIDTH - 80, 133, BACKGROUND);
+        drawText(MARGIN + 57, top + 27, "분석 기준", 10, true, MUTED);
+        drawText(MARGIN + 57, top + 49, fit(subtitle, 11, true, CONTENT_WIDTH - 114), 11, true, INK);
+        drawText(MARGIN + 57, top + 76, fit(period, 11, false, CONTENT_WIDTH - 114), 11, false, INK);
+        drawText(MARGIN + 57, top + 103, fit(snapshot, 10, false, CONTENT_WIDTH - 114), 10, false, MUTED);
+        drawCenteredText(PAGE_WIDTH / 2, 755, "프로젝트 의사결정 지원 자료", 10, false, MUTED);
+    }
+
+    void reserveContents() throws IOException {
+        newPage("목차", null);
+        contentsPage = document.getPage(pageNumber - 1);
+    }
+
+    void chapter(String title, String subtitle) throws IOException {
+        newPage(title, subtitle);
+        contents.add(new ContentsEntry(title, pageNumber, true));
+    }
+
+    void writeContents() throws IOException {
+        finishPage();
+        if (contentsPage == null) return;
+        try (PDPageContentStream append = new PDPageContentStream(document, contentsPage,
+                PDPageContentStream.AppendMode.APPEND, true, true)) {
+            stream = append;
+            float y = 132;
+            for (ContentsEntry entry : contents) {
+                boolean major = entry.chapter();
+                if (major) y += 10;
+                float left = MARGIN + (major ? 12 : 28);
+                float size = major ? 12 : 10;
+                if (y + 14 > CONTENT_BOTTOM)
+                    throw new IllegalStateException("목차 항목이 한 페이지 범위를 초과했습니다.");
+                drawText(left, y, fit(entry.title(), size, major, PAGE_WIDTH - MARGIN - 62 - left),
+                        size, major, INK);
+                drawRightText(PAGE_WIDTH - MARGIN - 12, y, String.format("%02d", entry.page()),
+                        10, major, MUTED, 45);
+                if (major) line(left, y + 8, PAGE_WIDTH - MARGIN - 12, y + 8, BORDER, .6f);
+                y += major ? 28 : 25;
+            }
+        } finally {
+            stream = null;
+        }
+    }
+
+    private void continuation() throws IOException {
+        newPage(null, null);
+    }
+
+    float paragraphHeight(String value) throws IOException {
+        return wrap(value, 10, false, CONTENT_WIDTH).size() * 14 + 4;
+    }
+
+    float sectionHeight(String value) throws IOException {
+        return wrap(value, 13, true, CONTENT_WIDTH).size() * 18 + 7;
+    }
+
+    void keepBlock(float height) throws IOException {
+        // Larger than a fresh page: use the normal individual paragraph/row flow.
+        if (height <= CONTENT_BOTTOM - BODY_TOP) ensureSpace(height);
     }
 
     /**
@@ -208,10 +275,55 @@ final class RiskReportPdfLayout implements AutoCloseable {
 
         if (cursor + height > CONTENT_BOTTOM) {
 
-            newPage(
-                    currentTitle,
-                    currentSubtitle);
+            continuation();
         }
+    }
+
+    /**
+     * 대단원은 새 페이지에 시작하고 목차에 실제 페이지 번호를 기록한다.
+     */
+    void beginGroup(final String title, final String subtitle) throws IOException {
+        beginGroup(title, subtitle, 170);
+    }
+
+    void beginGroup(String title, String subtitle, float minimumSpace) throws IOException {
+        if (remainingSpace() < minimumSpace) {
+            continuation();
+        } else {
+            gap(14);
+            line(MARGIN, cursor, PAGE_WIDTH - MARGIN, cursor, BORDER, .6f);
+            gap(10);
+        }
+        subsection(title);
+    }
+
+    float tableStartHeight(String[] headers, float[] widths, List<String[]> rows) throws IOException {
+        validateTable(headers, widths);
+        int headerLines = 1;
+        for (int i = 0; i < headers.length; i++) {
+            headerLines = Math.max(headerLines, wrap(headers[i], 8.5f, true, widths[i] - 12).size());
+        }
+        float header = Math.max(26, headerLines * 12 + 14);
+        if (rows.isEmpty()) return header + 30;
+        float total = header;
+        float firstTwo = header;
+        for (int r = 0; r < rows.size(); r++) {
+            String[] row = rows.get(r);
+            int lines = 1;
+            for (int c = 0; c < row.length; c++) {
+                lines = Math.max(lines, wrap(row[c], CELL_FONT_SIZE,
+                        c == 0 || isStatusColumn(headers[c]), widths[c] - 12).size());
+            }
+            float height = Math.max(28, lines * CELL_LINE_HEIGHT + 12);
+            total += height;
+            if (r < 2) firstTwo += height;
+        }
+        float fresh = CONTENT_BOTTOM - BODY_TOP;
+        return total + 6 <= Math.min(fresh, 335) ? total + 6 : Math.min(firstTwo, fresh);
+    }
+
+    float calloutHeight(String description) throws IOException {
+        return 50 + wrap(description, 10, false, CONTENT_WIDTH - 32).size() * 15;
     }
 
     float cursor() {
@@ -236,19 +348,27 @@ final class RiskReportPdfLayout implements AutoCloseable {
     void section(
             final String title) throws IOException {
 
-        // 제목만 페이지 하단에 남지 않도록
-        // 본문 출력 공간까지 고려한다.
-        ensureSpace(90);
+        section(title, false);
+    }
 
-        drawText(
-                MARGIN,
-                cursor + 15,
-                fit(title, 13, true, CONTENT_WIDTH),
-                13,
-                true,
-                INK);
+    void subsection(String title) throws IOException {
+        section(title, true);
+    }
 
-        cursor += 28;
+    void recordSubsection(String title) {
+        contents.add(new ContentsEntry(title, pageNumber, false));
+    }
+
+    private void section(String title, boolean includeInContents) throws IOException {
+        final List<String> lines = wrap(title, 13, true, CONTENT_WIDTH);
+        keepBlock(lines.size() * 18 + 67);
+        if (includeInContents) recordSubsection(title);
+        for (String line : lines) {
+            ensureSpace(18);
+            drawText(MARGIN, cursor + 15, line, 13, true, INK);
+            cursor += 18;
+        }
+        cursor += 7;
     }
 
     /**
@@ -265,9 +385,14 @@ final class RiskReportPdfLayout implements AutoCloseable {
                         false,
                         CONTENT_WIDTH);
 
+        // 짧은 문단은 한 페이지 안에 유지한다. 긴 문단만 줄 단위 분할한다.
+        final float paragraphHeight = lines.size() * 14 + 4;
+        if (paragraphHeight <= CONTENT_BOTTOM - BODY_TOP) {
+            ensureSpace(paragraphHeight);
+        }
         for (String row : lines) {
 
-            ensureSpace(17);
+            ensureSpace(14);
 
             drawText(
                     MARGIN,
@@ -277,10 +402,10 @@ final class RiskReportPdfLayout implements AutoCloseable {
                     false,
                     color);
 
-            cursor += 16;
+            cursor += 14;
         }
 
-        cursor += 6;
+        cursor += 4;
     }
 
     /**
@@ -303,7 +428,7 @@ final class RiskReportPdfLayout implements AutoCloseable {
                 38 + lines.size() * 15;
 
         // 긴 안내문은 일반 본문으로 분할 출력한다.
-        if (height > CONTENT_BOTTOM - 130) {
+        if (height > CONTENT_BOTTOM - BODY_TOP) {
 
             section(title);
             paragraph(description, accent);
@@ -720,7 +845,7 @@ final class RiskReportPdfLayout implements AutoCloseable {
                     centerY,
                     radius,
                     Math.max(0, Math.min(100, score)),
-                    AMBER);
+                    RiskReportPdfRenderer.gradeColor(score));
         }
 
         drawCenteredText(
@@ -731,7 +856,7 @@ final class RiskReportPdfLayout implements AutoCloseable {
                         : String.valueOf(score),
                 32,
                 true,
-                INK);
+                score != null && score == 0 ? GREEN : INK);
 
         drawCenteredText(
                 centerX,
@@ -858,7 +983,7 @@ final class RiskReportPdfLayout implements AutoCloseable {
         final Color color =
                 value > 100
                         ? RED
-                        : BLUE;
+                        : GREEN;
 
         progressBar(
                 x,
@@ -931,13 +1056,36 @@ final class RiskReportPdfLayout implements AutoCloseable {
                         headerLines * 12 + 14);
 
         if (headerHeight + 28
-                > CONTENT_BOTTOM - 130) {
+                > CONTENT_BOTTOM - BODY_TOP) {
 
             throw new IllegalArgumentException(
                     "표의 헤더 높이가 너무 큽니다.");
         }
 
-        ensureSpace(headerHeight + 30);
+        final List<Float> rowHeights = new ArrayList<>();
+        for (String[] row : rows) {
+            if (row.length != widths.length) {
+                throw new IllegalArgumentException("표 데이터의 열 수가 올바르지 않습니다.");
+            }
+            int lines = 1;
+            for (int col = 0; col < row.length; col++) {
+                lines = Math.max(lines, wrap(row[col], CELL_FONT_SIZE,
+                        col == 0 || isStatusColumn(headers[col]), widths[col] - 12).size());
+            }
+            rowHeights.add(Math.max(28f, lines * CELL_LINE_HEIGHT + 12));
+        }
+        final float fresh = CONTENT_BOTTOM - BODY_TOP;
+        float reserve = headerHeight + (rowHeights.isEmpty() ? 30 : rowHeights.get(0));
+        if (rowHeights.size() > 1 && reserve + rowHeights.get(1) <= fresh) {
+            reserve += rowHeights.get(1);
+        }
+        // Keep compact tables intact where possible; larger tables still repeat headers.
+        float totalHeight = headerHeight;
+        for (float rowHeight : rowHeights) totalHeight += rowHeight;
+        if (!rowHeights.isEmpty() && totalHeight + 6 <= Math.min(fresh, 335)) {
+            reserve = totalHeight + 6;
+        }
+        ensureSpace(Math.min(fresh, reserve));
 
         drawTableHeader(
                 headerCells,
@@ -962,12 +1110,13 @@ final class RiskReportPdfLayout implements AutoCloseable {
                     false,
                     MUTED);
 
-            cursor += 42;
+            cursor += 36;
 
             return;
         }
 
-        for (String[] row : rows) {
+        for (int rowIndex = 0; rowIndex < rows.size(); rowIndex++) {
+            final String[] row = rows.get(rowIndex);
 
             if (row.length != widths.length) {
 
@@ -1013,20 +1162,21 @@ final class RiskReportPdfLayout implements AutoCloseable {
 
             final float freshPageSpace =
                     CONTENT_BOTTOM
-                            - 130
+                            - BODY_TOP
                             - headerHeight;
 
             /*
              * 한 페이지에 들어가는 데이터 행은
              * 가능하면 중간에 분할하지 않는다.
              */
-            if (wholeRowHeight <= freshPageSpace
+            final boolean keepLastPair = rowIndex > 0 && rowIndex == rows.size() - 2
+                    && wholeRowHeight + rowHeights.get(rowIndex + 1) <= freshPageSpace
+                    && wholeRowHeight + rowHeights.get(rowIndex + 1) > remainingSpace();
+            if (keepLastPair || (wholeRowHeight <= freshPageSpace
                     && cursor + wholeRowHeight
-                            > CONTENT_BOTTOM) {
+                            > CONTENT_BOTTOM)) {
 
-                newPage(
-                        currentTitle,
-                        currentSubtitle);
+                continuation();
 
                 drawTableHeader(
                         headerCells,
@@ -1041,9 +1191,7 @@ final class RiskReportPdfLayout implements AutoCloseable {
 
                 if (remainingSpace() < 28) {
 
-                    newPage(
-                            currentTitle,
-                            currentSubtitle);
+                    continuation();
 
                     drawTableHeader(
                             headerCells,
@@ -1059,9 +1207,7 @@ final class RiskReportPdfLayout implements AutoCloseable {
 
                 if (capacity < 1) {
 
-                    newPage(
-                            currentTitle,
-                            currentSubtitle);
+                    continuation();
 
                     drawTableHeader(
                             headerCells,
@@ -1086,9 +1232,7 @@ final class RiskReportPdfLayout implements AutoCloseable {
 
                 if (cursor + height > CONTENT_BOTTOM) {
 
-                    newPage(
-                            currentTitle,
-                            currentSubtitle);
+                    continuation();
 
                     drawTableHeader(
                             headerCells,
@@ -1115,7 +1259,7 @@ final class RiskReportPdfLayout implements AutoCloseable {
             }
         }
 
-        cursor += 12;
+        cursor += 7;
     }
 
     private float validateTable(
@@ -1166,7 +1310,7 @@ final class RiskReportPdfLayout implements AutoCloseable {
                 cursor,
                 totalWidth,
                 height,
-                LIGHT_BLUE);
+                TABLE_HEADER);
 
         float x = MARGIN;
 
@@ -1322,15 +1466,16 @@ final class RiskReportPdfLayout implements AutoCloseable {
 
             case "지연 발생",
                  "과부하 위험",
-                 "프로젝트 종료" -> RED;
+                 "프로젝트 종료", "종료일" -> RED;
 
             case "지연 위험",
-                 "마일스톤" -> AMBER;
+                 "마일스톤",
+                 "진행 부진",
+                 "후행 업무" -> AMBER;
 
-            case "진행 부진",
-                 "후행 업무" -> BLUE;
-
-            case "완료",
+            case "정상",
+                 "없음",
+                 "완료",
                  "목표 내" -> GREEN;
 
             default -> MUTED;
@@ -1349,10 +1494,6 @@ final class RiskReportPdfLayout implements AutoCloseable {
 
         if (AMBER.equals(color)) {
             return LIGHT_AMBER;
-        }
-
-        if (BLUE.equals(color)) {
-            return LIGHT_BLUE;
         }
 
         if (GREEN.equals(color)) {
@@ -1618,7 +1759,7 @@ final class RiskReportPdfLayout implements AutoCloseable {
         }
 
         try {
-
+            if (cover) return;
             final float footerY =
                     PAGE_HEIGHT - 38;
 
@@ -1637,6 +1778,9 @@ final class RiskReportPdfLayout implements AutoCloseable {
                     8,
                     false,
                     MUTED);
+
+            drawRightText(PAGE_WIDTH - MARGIN - 32, footerY + 17,
+                    "가상 결과 · 실제 변경은 PM 결정 후 반영", 8, false, MUTED, 265);
 
             drawRightText(
                     PAGE_WIDTH - MARGIN,

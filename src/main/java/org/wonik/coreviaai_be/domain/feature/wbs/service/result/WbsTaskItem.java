@@ -37,8 +37,35 @@ public record WbsTaskItem(
 	WbsItemSource source,
 	long version,
 	List<Long> predecessorTaskIds,
-	List<WbsTaskItem> subtasks
+	List<WbsTaskItem> subtasks,
+	BigDecimal estimatedHours
 ) {
+	/** 기존 MD 기반 호출부 호환용. */
+	public WbsTaskItem(
+		Long id,
+		Long phaseId,
+		Long parentTaskId,
+		int sortOrder,
+		String name,
+		String description,
+		Assignee assignee,
+		List<Assignee> assignees,
+		LocalDate startDate,
+		LocalDate endDate,
+		boolean scheduleDerived,
+		BigDecimal estimatedEffort,
+		TaskType taskType,
+		TaskPriority priority,
+		int progress,
+		WbsTaskStatus status,
+		WbsItemSource source,
+		long version,
+		List<Long> predecessorTaskIds,
+		List<WbsTaskItem> subtasks
+	) {
+		this(id, phaseId, parentTaskId, sortOrder, name, description, assignee, assignees, startDate, endDate, scheduleDerived, estimatedEffort, taskType, priority, progress, status, source, version, predecessorTaskIds, subtasks, null);
+	}
+
 
 	public static WbsTaskItem from(final WbsTreeNode node) {
 		final WbsTask task = node.task();
@@ -49,7 +76,7 @@ public record WbsTaskItem(
 			task.getName(), task.getDescription(), assignee, assignees, task.getStartDate(), task.getEndDate(),
 			node.scheduleDerived(), task.getEstimatedEffort(), task.getTaskType(), task.getPriority(),
 			task.getProgress(), task.getStatus(), task.getSource(), task.getVersion(), node.predecessorTaskIds(),
-			node.subtasks().stream().map(WbsTaskItem::from).toList());
+			node.subtasks().stream().map(WbsTaskItem::from).toList(), task.getEstimatedHours());
 	}
 
 	/** 담당자 ID·이름. 사용자를 찾지 못하면 name이 null이다. */

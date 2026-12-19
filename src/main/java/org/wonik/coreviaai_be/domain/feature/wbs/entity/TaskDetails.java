@@ -16,14 +16,34 @@ public record TaskDetails(
 	Set<Long> assigneeUserIds,
 	LocalDate startDate,
 	LocalDate endDate,
-	BigDecimal estimatedEffort
+	BigDecimal estimatedEffort,
+	BigDecimal estimatedHours
 ) {
+	/** 기존 MD 기반 호출부 호환용. */
+	public TaskDetails(
+		String name,
+		String description,
+		Set<Long> assigneeUserIds,
+		LocalDate startDate,
+		LocalDate endDate,
+		BigDecimal estimatedEffort
+	) {
+		this(name, description, assigneeUserIds, startDate, endDate, estimatedEffort, null);
+	}
+
 	public TaskDetails(final String name, final String description, final Long assigneeUserId,
 		final LocalDate startDate, final LocalDate endDate, final BigDecimal estimatedEffort) {
 		this(name, description, assigneeUserId == null ? Set.of() : Set.of(assigneeUserId), startDate, endDate, estimatedEffort);
 	}
 
 	public TaskDetails {
+		if (estimatedHours != null) {
+			if (estimatedEffort != null) {
+				throw new IllegalArgumentException("estimatedHours and estimatedEffort are mutually exclusive");
+			}
+			estimatedHours = EffortHours.normalize(estimatedHours);
+			estimatedEffort = EffortHours.toMd(estimatedHours);
+		}
 		assigneeUserIds = assigneeUserIds == null ? Set.of() : Set.copyOf(assigneeUserIds);
 	}
 }

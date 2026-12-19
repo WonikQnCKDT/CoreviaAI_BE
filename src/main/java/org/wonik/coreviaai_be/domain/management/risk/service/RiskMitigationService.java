@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.wonik.aiserver.domain.risk.service.RiskMitigationGenerator;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
 import org.wonik.coreviaai_be.domain.management.risk.dto.response.RiskTaskDetailResponse;
+import org.wonik.coreviaai_be.domain.management.risk.engine.input.RiskAnalysisPeriod;
 import org.wonik.coreviaai_be.domain.management.risk.engine.result.PersonLoadResult;
 import org.wonik.coreviaai_be.domain.management.risk.repository.RiskPersonLoadResultRepository;
 
@@ -158,6 +159,12 @@ public class RiskMitigationService {
                             i + 1));
         }
 
+        // Use the selected snapshot's period, not the current date or default window.
+        final RiskAnalysisPeriod overloadPeriod = overloadCandidates.isEmpty()
+                ? null
+                : scoreQueryService.findAnalysisPeriod(
+                        viewerId, projectId, selectedSnapshotId);
+
         // 업무 과부하 대응 후보
         for (int i = 0;
 
@@ -170,7 +177,7 @@ public class RiskMitigationService {
             candidates.add(
                     overloadCandidate(
                             overloadCandidates.get(i),
-                            i + 1));
+                            i + 1, overloadPeriod, score.baseDate()));
         }
 
         // 일정 영향도 대응 후보
@@ -268,8 +275,11 @@ public class RiskMitigationService {
                         + ", 계획 대비 진척률 차이(D05): "
                         + task.d05() + "%p"
 
-                        + ", 실제 진척률(D06): "
-                        + task.d06() + "%"
+                        + ", 실제 진척률: "
+                        + task.d04().add(task.d05()).stripTrailingZeros().toPlainString() + "%"
+
+                        + ", 완료 환산 공수(D06): "
+                        + task.d06().stripTrailingZeros().toPlainString() + "MD"
 
                         + ", 남은 공수(D07): "
                         + task.d07() + "MD"
@@ -325,7 +335,9 @@ public class RiskMitigationService {
      */
     private Candidate overloadCandidate(
             final PersonLoadResult person,
-            final int priority) {
+            final int priority,
+            final RiskAnalysisPeriod period,
+            final LocalDate baseDate) {
 
         final String loadRate =
                 person.w04() == null
@@ -335,7 +347,8 @@ public class RiskMitigationService {
                         : person.w04() + "%";
 
         final String evidence =
-                "분석 범위: 기준일 다음 영업일부터 5영업일"
+                "분석 범위: " + period.startDate() + " ~ " + period.endDate()
+                        + " (" + period.workdayCount(baseDate) + "영업일)"
 
                         + ", 참여 프로젝트 업무 합산"
 

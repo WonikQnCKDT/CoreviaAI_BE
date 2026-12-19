@@ -24,6 +24,7 @@ import org.wonik.coreviaai_be.domain.management.risk.report.RiskReportData;
 import org.wonik.coreviaai_be.domain.management.risk.report.RiskReportPdfRenderer;
 
 import org.wonik.coreviaai_be.domain.management.risk.service.RiskReportService;
+import org.wonik.coreviaai_be.domain.management.risk.service.RiskMitigationExplanationService;
 
 import org.wonik.global.jwt.LoginUser;
 
@@ -41,6 +42,8 @@ public class RiskReportController {
     private final RiskReportService reportService;
 
     private final RiskReportPdfRenderer pdfRenderer;
+
+    private final RiskMitigationExplanationService explanationService;
 
     /**
      * 프로젝트 리스크 분석 보고서를 다운로드한다.
@@ -68,9 +71,10 @@ public class RiskReportController {
                         projectId,
                         snapshotId);
 
-        // 메모리에서 PDF 생성
-        final byte[] pdf =
-                pdfRenderer.render(data);
+        // 동일 사용자의 동일 정량 추천 결과에서 이미 생성된 의견만 사용한다.
+        // 재조회/LLM 호출은 하지 않으며, 미생성 또는 만료 시 정형 보고서를 생성한다.
+        final var advisory = explanationService.cachedAdvice(viewer.userId(), data.recommendations());
+        final byte[] pdf = pdfRenderer.render(data, advisory);
 
         // 프로젝트명 대신 검증된 식별자를 사용하여
         // 파일명 충돌 및 특수문자 문제를 방지한다.
