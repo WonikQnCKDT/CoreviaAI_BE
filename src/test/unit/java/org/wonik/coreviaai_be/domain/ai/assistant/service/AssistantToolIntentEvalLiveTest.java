@@ -49,6 +49,7 @@ import org.wonik.aiserver.llm.GovernedChatModel;
 import org.wonik.aiserver.llm.PromptGovernance;
 import org.wonik.aiserver.llm.tool.AgentToolNames;
 import org.wonik.aiserver.llm.tool.ToolResultLimiter;
+import org.wonik.aiserver.rag.api.DocumentChunkIndex;
 import org.wonik.coreviaai_be.domain.ai.aiagent.service.command.AgentPageContext;
 import org.wonik.coreviaai_be.domain.ai.aiagent.service.command.AgentRequest;
 import org.wonik.coreviaai_be.domain.ai.aiagent.service.result.AgentResult;
@@ -554,7 +555,8 @@ class AssistantToolIntentEvalLiveTest {
 		final AssistantTextMasker masker = new AssistantTextMasker("");
 		for (final ToolCallback callback : ToolCallbacks.from(
 			new SearchKnowledgeTool(mock(KnowledgeEvidenceFinder.class), masker),
-			new SearchNotesTool(mock(NoteRepository.class), mock(NoteAccessPolicy.class), masker),
+			new SearchNotesTool(mock(NoteRepository.class), mock(NoteAccessPolicy.class),
+				mock(DocumentChunkIndex.class), masker),
 			new SearchProjectNotesTool(projectNoteService(), readableNotePolicy(), mock(ProjectAccessPolicy.class),
 				noteFeatureRepository(), guard, masker),
 			new SearchTasksTool(todoFeedService(), wbsTaskService(), guard, CLOCK, masker),
