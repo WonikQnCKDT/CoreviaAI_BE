@@ -174,19 +174,34 @@ public class NoteService {
 	@Transactional
 	public NoteResult createPersonalNoteIdempotent(final Long userId, final UUID requestId, final Long folderId,
 		final String title, final String content, final LocalDate calendarDate) {
-		final String hash = RequestFingerprint.of(folderId, title, content, calendarDate);
+		return createPersonalNoteIdempotent(userId, requestId, folderId, title, content, calendarDate, null);
+	}
+
+	@Transactional
+	public NoteResult createPersonalNoteIdempotent(final Long userId, final UUID requestId, final Long folderId,
+		final String title, final String content, final LocalDate calendarDate, final NoteTag tag) {
+		final String hash = tag == null ? RequestFingerprint.of(folderId, title, content, calendarDate)
+			: RequestFingerprint.of(folderId, title, content, calendarDate, tag.name());
 		return idempotentRequests.execute(userId, NOTE_CREATE, requestId, hash, NoteResult.class,
-			IdempotentRequestExecutor.NO_REPLAY_GUARD, () -> NoteResult.from(createNote(userId, folderId, title, content, java.util.Set.of(), calendarDate)));
+			IdempotentRequestExecutor.NO_REPLAY_GUARD, () -> NoteResult.from(createNote(userId, folderId, title, content, tag == null ? java.util.Set.of() : java.util.Set.of(tag), calendarDate)));
 	}
 
 	/** 프로젝트 노트 생성과 공유를 한 멱등 단위로 묶는다. 재전송에 공유를 다시 만들지 않는다. */
 	@Transactional
 	public NoteResult createProjectNoteIdempotent(final AuditActor actor, final Long userId, final Long projectId,
 		final UUID requestId, final Long folderId, final String title, final String content) {
-		final String hash = RequestFingerprint.of(projectId, folderId, title, content);
+		return createProjectNoteIdempotent(actor, userId, projectId, requestId, folderId, title, content, null);
+	}
+
+	@Transactional
+	public NoteResult createProjectNoteIdempotent(final AuditActor actor, final Long userId, final Long projectId,
+		final UUID requestId, final Long folderId, final String title, final String content, final NoteTag tag) {
+		final String hash = tag == null ? RequestFingerprint.of(projectId, folderId, title, content)
+			: RequestFingerprint.of(projectId, folderId, title, content, tag.name());
 		return idempotentRequests.execute(userId, PROJECT_NOTE_CREATE, requestId, hash, NoteResult.class,
 			IdempotentRequestExecutor.NO_REPLAY_GUARD, () -> {
 			final Note note = createProjectNote(userId, projectId, folderId, title, content);
+			if (tag != null) note.setTags(java.util.Set.of(tag));
 			shareService.share(actor, userId, note.getId(), NoteShareType.PROJECT, projectId);
 			return NoteResult.from(note);
 		});

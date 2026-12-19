@@ -18,7 +18,7 @@ public record UpdateNoteRequest(
 	String content,
 
 	Long folderId,
-	Set<NoteTag> tags,
+	@Size(max = 1) Set<@jakarta.validation.constraints.NotNull NoteTag> tags,
 	JsonNode calendarDate
 ) {
 	public boolean calendarDateProvided() {
