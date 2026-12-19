@@ -26,6 +26,7 @@ import org.wonik.coreviaai_be.domain.ai.aiagent.service.result.AgentSource;
 import org.wonik.coreviaai_be.domain.ai.aiagent.service.result.AgentSourceType;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.ToolCallCollector;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.ToolContextKeys;
+import org.wonik.coreviaai_be.domain.ai.assistant.policy.AssistantTextMasker;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.ProjectDataGuard;
 import org.wonik.coreviaai_be.domain.management.report.dto.response.WeeklyReportResponse;
 import org.wonik.coreviaai_be.domain.management.report.dto.response.WeeklyReportResponse.IssueLine;
@@ -47,7 +48,8 @@ class GetProjectStatusToolTest {
 	private final WeeklyReportService weeklyReportService = mock(WeeklyReportService.class);
 	private final ProjectDataGuard projectDataGuard = mock(ProjectDataGuard.class);
 	private final GetProjectStatusTool tool =
-		new GetProjectStatusTool(weeklyReportService, projectDataGuard, Clock.fixed(NOW, ZoneOffset.UTC));
+		new GetProjectStatusTool(weeklyReportService, projectDataGuard, Clock.fixed(NOW, ZoneOffset.UTC),
+			new AssistantTextMasker(""));
 
 	/** 기본은 프로젝트 데이터를 볼 수 있는 사용자. 시스템 관리자 테스트만 바꾼다. */
 	@BeforeEach
@@ -85,6 +87,27 @@ class GetProjectStatusToolTest {
 			new AgentSource(AgentSourceType.TASK, 12L, "알림 템플릿 정의", null, LocalDate.parse("2026-12-18")),
 			new AgentSource(AgentSourceType.TASK, 13L, "검색 결과 정렬 오류", null, LocalDate.parse("2026-12-23")),
 			new AgentSource(AgentSourceType.MILESTONE, 21L, "1차 오픈", null, LocalDate.parse("2026-12-24")));
+	}
+
+	@Test
+	@DisplayName("모델에 보내는 업무·마일스톤·이슈·초안·요청 문장에서 공정·담당자·고객 정보를 가리고, 출처 제목은 그대로 둔다")
+	void masksTextSentToModel() {
+		returnsReport(report(
+			List.of(task(11L, "공정명: 가상공정", 100, "DONE", "2026-12-15")),
+			List.of(),
+			List.of(),
+			List.of(new MilestoneLine(21L, "담당자: 가상이름", LocalDate.parse("2026-12-24"))),
+			List.of(new IssueLine(31L, "고객사: 가상고객", "MAJOR", "OPEN")),
+			"담당자: 가상이름", List.of("공정명: 가상공정 확인")));
+		final ToolCallCollector collector = new ToolCallCollector();
+
+		final String result = tool.getProjectStatus(PROJECT_ID, "THIS_WEEK", null, null, context(collector));
+
+		assertThat(result)
+			.contains("공정명: ****", "담당자: ****", "고객사: ****")
+			.doesNotContain("가상공정", "가상이름", "가상고객");
+		assertThat(collector.sources()).first()
+			.isEqualTo(new AgentSource(AgentSourceType.TASK, 11L, "공정명: 가상공정", null, LocalDate.parse("2026-12-15")));
 	}
 
 	@Test
