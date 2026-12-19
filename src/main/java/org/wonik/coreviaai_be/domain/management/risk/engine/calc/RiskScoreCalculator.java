@@ -22,6 +22,17 @@ public final class RiskScoreCalculator {
     private RiskScoreCalculator() {
     }
 
+    /** 스냅샷 NUMERIC 저장 정밀도와 모든 조회/시뮬레이션 표시 기준을 통일한다. */
+    public static BigDecimal storageScore(final BigDecimal score) {
+        return score == null ? null : score.setScale(30, RoundingMode.HALF_UP);
+    }
+
+    /** 원점수/순위 산정에는 관여하지 않는 공통 표시용 반올림. */
+    public static Integer displayScore(final BigDecimal score) {
+        final BigDecimal normalized = storageScore(score);
+        return normalized == null ? null : normalized.setScale(0, RoundingMode.HALF_UP).intValueExact();
+    }
+
     public record Input(
             int approvedTasks,
             int approvedAssignees,
@@ -50,7 +61,7 @@ public final class RiskScoreCalculator {
                         BigDecimal total) {
 
         public int displayScore() {
-            return total.setScale(0, RoundingMode.HALF_UP).intValueExact();
+            return RiskScoreCalculator.displayScore(total);
         }
     }
 
