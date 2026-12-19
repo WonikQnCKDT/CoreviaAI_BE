@@ -22,6 +22,7 @@ import org.wonik.coreviaai_be.domain.ai.aiagent.service.result.AgentSourceType;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.AssistantToolContext;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.ToolCallCollector;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.ToolContextKeys;
+import org.wonik.coreviaai_be.domain.ai.assistant.policy.AssistantTextMasker;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.ToolResponses;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.ProjectDataGuard;
 import org.wonik.coreviaai_be.domain.personal.todo.service.TodoFeedService;
@@ -68,17 +69,20 @@ public class SearchTasksTool {
 	private final WbsTaskService wbsTaskService;
 	private final ProjectDataGuard projectDataGuard;
 	private final Clock clock;
+	private final AssistantTextMasker masker;
 
 	public SearchTasksTool(
 		final TodoFeedService todoFeedService,
 		final WbsTaskService wbsTaskService,
 		final ProjectDataGuard projectDataGuard,
-		final Clock clock
+		final Clock clock,
+		final AssistantTextMasker masker
 	) {
 		this.todoFeedService = todoFeedService;
 		this.wbsTaskService = wbsTaskService;
 		this.projectDataGuard = projectDataGuard;
 		this.clock = clock;
+		this.masker = masker;
 	}
 
 	@Tool(name = AgentToolNames.SEARCH_TASKS, description = """
@@ -160,7 +164,7 @@ public class SearchTasksTool {
 			final Map<String, Object> entry = new LinkedHashMap<>();
 			entry.put("kind", type.name());
 			entry.put("id", item.id());
-			entry.put("title", shorten(item.title()));
+			entry.put("title", shorten(masker.mask(item.title())));
 			entry.put("due", text(item.dueDate()));
 			entry.put("overdue", item.overdue());
 			if (type == AgentSourceType.TASK) {
@@ -204,7 +208,7 @@ public class SearchTasksTool {
 		matched.sort(BY_DUE);
 		final List<Map<String, Object>> items = new ArrayList<>();
 		for (final ProjectTask task : matched.subList(0, Math.min(LIMIT, matched.size()))) {
-			items.add(task.toEntry());
+			items.add(task.toEntry(masker));
 			addSource(collector, AgentSourceType.TASK, task.id(), task.title(), task.due());
 		}
 		final Map<String, Object> meta = meta(PROJECT, today, due);
@@ -331,11 +335,11 @@ public class SearchTasksTool {
 		boolean assignedToMe
 	) {
 
-		Map<String, Object> toEntry() {
+		Map<String, Object> toEntry(final AssistantTextMasker masker) {
 			final Map<String, Object> entry = new LinkedHashMap<>();
 			entry.put("kind", AgentSourceType.TASK.name());
 			entry.put("id", id);
-			entry.put("title", shorten(title));
+			entry.put("title", shorten(masker.mask(title)));
 			entry.put("subtask", subtask);
 			entry.put("start", text(start));
 			entry.put("due", text(due));
