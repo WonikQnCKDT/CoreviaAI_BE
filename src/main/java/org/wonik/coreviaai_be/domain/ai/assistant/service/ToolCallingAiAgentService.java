@@ -207,6 +207,7 @@ public class ToolCallingAiAgentService implements AiAgentService {
 				case AgentToolNames.READ_DOCUMENT -> AssistantIntent.DOCUMENT_READ;
 				case AgentToolNames.GET_PROJECT_STATUS -> AssistantIntent.PROJECT_QUERY;
 				case AgentToolNames.GET_PROJECT_RISKS -> AssistantIntent.PROJECT_QUERY;
+				case AgentToolNames.GET_RISK_RECOMMENDATIONS -> AssistantIntent.PROJECT_QUERY;
 				case AgentToolNames.PROPOSE_NOTE_DRAFT -> AssistantIntent.SAVE_NOTE;
 				default -> intent;
 			};
