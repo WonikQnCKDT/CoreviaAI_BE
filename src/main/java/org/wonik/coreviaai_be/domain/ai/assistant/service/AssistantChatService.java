@@ -15,6 +15,7 @@ import org.wonik.coreviaai_be.domain.ai.aiagent.service.AiAgentService;
 import org.wonik.coreviaai_be.domain.ai.aiagent.service.command.AgentMessage;
 import org.wonik.coreviaai_be.domain.ai.aiagent.service.command.AgentPageContext;
 import org.wonik.coreviaai_be.domain.ai.aiagent.service.command.AgentRequest;
+import org.wonik.coreviaai_be.domain.ai.aiagent.service.result.AgentNavigation;
 import org.wonik.coreviaai_be.domain.ai.aiagent.service.result.AgentResult;
 import org.wonik.coreviaai_be.domain.ai.aiagent.service.result.AgentSource;
 import org.wonik.coreviaai_be.domain.ai.assistant.action.PendingAction;
@@ -154,7 +155,8 @@ public class AssistantChatService {
 			result.aiGenerated(),
 			result.intent().name(),
 			toSources(result.sources()),
-			pending));
+			pending,
+			toNavigation(result.navigation())));
 		stream.send(ChatSseEventType.DONE, new ChatSsePayload.Done(requestId, sessionId));
 	}
 
@@ -177,6 +179,13 @@ public class AssistantChatService {
 			mapped.add(new ChatSsePayload.Source(source.type().name(), source.sourceId(), source.title()));
 		}
 		return mapped;
+	}
+
+	private static ChatSsePayload.Navigation toNavigation(final AgentNavigation navigation) {
+		if (navigation == null) {
+			return null;
+		}
+		return new ChatSsePayload.Navigation(navigation.target().name(), navigation.projectId());
 	}
 
 	private static AgentProgressListener listener(final ChatSseStream stream) {

@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import org.wonik.aiserver.llm.tool.ToolResultLimiter;
 import org.wonik.coreviaai_be.domain.ai.assistant.audit.AuditingToolCallback;
 import org.wonik.coreviaai_be.domain.ai.assistant.audit.GuardedToolCallback;
+import org.wonik.coreviaai_be.domain.ai.assistant.tool.navigation.OpenRiskReportTool;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.calendar.SearchCalendarTool;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.document.ReadDocumentTool;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.knowledge.SearchKnowledgeTool;
@@ -42,13 +43,14 @@ public class AssistantToolSet {
 		final GetProjectStatusTool projectStatus,
 		final GetProjectRisksTool projectRisks,
 		final GetRiskRecommendationsTool riskRecommendations,
+		final OpenRiskReportTool openRiskReport,
 		final ProposeNoteDraftTool proposeNoteDraft,
 		final ToolResultLimiter limiter,
 		final AuditingToolCallback auditing
 	) {
 		final List<ToolCallback> guarded = new ArrayList<>();
 		for (final ToolCallback callback : ToolCallbacks.from(
-			knowledge, notes, projectNotes, tasks, calendar, worklogs, projects, meetings, readDocument, projectStatus, projectRisks, riskRecommendations, proposeNoteDraft)) {
+			knowledge, notes, projectNotes, tasks, calendar, worklogs, projects, meetings, readDocument, projectStatus, projectRisks, riskRecommendations, openRiskReport, proposeNoteDraft)) {
 			guarded.add(new GuardedToolCallback(callback, limiter, auditing));
 		}
 		this.callbacks = List.copyOf(guarded);
