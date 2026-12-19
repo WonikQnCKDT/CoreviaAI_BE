@@ -102,6 +102,10 @@ public class TaskHistoryRecorder {
 			detailsBefore.put("estimatedEffort", before.estimatedEffort());
 			detailsAfter.put("estimatedEffort", after.estimatedEffort());
 		}
+		if (!sameEffort(before.estimatedHours(), after.estimatedHours())) {
+			detailsBefore.put("estimatedHours", before.estimatedHours());
+			detailsAfter.put("estimatedHours", after.estimatedHours());
+		}
 		diff("taskType", before.taskType().name(), after.taskType().name(), detailsBefore, detailsAfter);
 		diff("priority", before.priority().name(), after.priority().name(), detailsBefore, detailsAfter);
 		diff("completionCriteria", before.completionCriteria(), after.completionCriteria(), detailsBefore,
@@ -159,6 +163,9 @@ public class TaskHistoryRecorder {
 		values.put("assigneeUserIds", task.assigneeUserIds());
 		values.putAll(schedule(task));
 		values.put("estimatedEffort", task.estimatedEffort());
+		if (task.estimatedHours() != null) {
+			values.put("estimatedHours", task.estimatedHours());
+		}
 		values.put("taskType", task.taskType().name());
 		values.put("priority", task.priority().name());
 		values.put("source", task.source().name());

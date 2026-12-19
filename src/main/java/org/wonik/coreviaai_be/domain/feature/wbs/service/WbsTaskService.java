@@ -151,6 +151,12 @@ public class WbsTaskService {
 			.collect(Collectors.joining(","));
 		final String effort = details.estimatedEffort() == null ? null
 			: details.estimatedEffort().stripTrailingZeros().toPlainString();
+		if (details.estimatedHours() != null) {
+			return RequestFingerprint.of(projectId, fromCalendar, command.phaseId(), command.parentTaskId(),
+				details.name(), details.description(), assignees, details.startDate(), details.endDate(), effort,
+				attributes.taskType(), attributes.priority(), attributes.completionCriteria(),
+				"hours", details.estimatedHours().stripTrailingZeros().toPlainString());
+		}
 		return RequestFingerprint.of(projectId, fromCalendar, command.phaseId(), command.parentTaskId(),
 			details.name(), details.description(), assignees, details.startDate(), details.endDate(), effort,
 			attributes.taskType(), attributes.priority(), attributes.completionCriteria());

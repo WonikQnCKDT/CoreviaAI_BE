@@ -12,6 +12,7 @@ import org.wonik.coreviaai_be.domain.feature.wbs.service.command.UpdateWbsTaskCo
 
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -53,12 +54,36 @@ public record UpdateWbsTaskRequest(
 
 	@NotNull(message = "수정할 작업의 version을 입력해 주세요")
 	@PositiveOrZero(message = "version은 0 이상이어야 합니다")
-	Long version
+	Long version,
+	@Positive(message = "예상 시간은 0보다 커야 합니다")
+	@DecimalMax(value = "799999.2", message = "예상 시간은 799999.2시간 이하로 입력해 주세요")
+	@Digits(integer = 6, fraction = 30, message = "예상 시간은 소수 30자리까지 입력해 주세요")
+	BigDecimal estimatedHours
 ) {
+	/** 기존 MD 기반 호출부 호환용. */
+	public UpdateWbsTaskRequest(
+		Long phaseId,
+		String name,
+		String description,
+		Long assigneeUserId,
+		List<@NotNull @Positive(message = "담당자 ID를 확인해 주세요") Long> assigneeUserIds,
+		LocalDate startDate,
+		LocalDate endDate,
+		BigDecimal estimatedEffort,
+		Long version
+	) {
+		this(phaseId, name, description, assigneeUserId, assigneeUserIds, startDate, endDate, estimatedEffort, version, null);
+	}
+
 
 	public UpdateWbsTaskCommand toCommand() {
 		return new UpdateWbsTaskCommand(phaseId, new TaskDetails(name.strip(), DraftText.trimToNull(description),
-			assignees(), startDate, endDate, estimatedEffort), version);
+			assignees(), startDate, endDate, estimatedEffort, estimatedHours), version);
+	}
+
+	@AssertTrue(message = "예상 시간과 예상 MD는 동시에 입력할 수 없습니다")
+	public boolean isEffortInputExclusive() {
+		return estimatedHours == null || estimatedEffort == null;
 	}
 
 	@AssertTrue(message = "담당자 ID를 중복 지정할 수 없습니다")
