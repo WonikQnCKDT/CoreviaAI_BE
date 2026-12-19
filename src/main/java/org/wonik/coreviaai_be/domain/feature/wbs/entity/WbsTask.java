@@ -101,6 +101,10 @@ public class WbsTask extends BaseTimeEntity {
 	@Column(name = "estimated_effort", precision = 6, scale = 1)
 	private BigDecimal estimatedEffort;
 
+	/** 직접 입력한 시간 원본. 기존 MD 입력 작업에서는 null. */
+	@Column(name = "estimated_hours", precision = 36, scale = 30)
+	private BigDecimal estimatedHours;
+
 	@Column(name = "progress", nullable = false)
 	private int progress;
 
@@ -165,6 +169,7 @@ public class WbsTask extends BaseTimeEntity {
 		this.startDate = details.startDate();
 		this.endDate = details.endDate();
 		this.estimatedEffort = details.estimatedEffort();
+		this.estimatedHours = details.estimatedHours();
 		this.progress = 0;
 		this.status = WbsTaskStatus.TODO;
 		this.source = source;
@@ -221,7 +226,8 @@ public class WbsTask extends BaseTimeEntity {
 			&& Objects.equals(description, details.description())
 			&& Objects.equals(assigneeUserIds, details.assigneeUserIds())
 			&& hasSameSchedule(details.startDate(), details.endDate())
-			&& sameEffort(estimatedEffort, details.estimatedEffort());
+			&& sameEffort(estimatedEffort, details.estimatedEffort())
+			&& sameEffort(estimatedHours, resolvedHours(details));
 	}
 
 	public boolean hasSameSchedule(final LocalDate start, final LocalDate end) {
@@ -236,7 +242,15 @@ public class WbsTask extends BaseTimeEntity {
 		this.assigneeUserIds.addAll(details.assigneeUserIds());
 		this.startDate = details.startDate();
 		this.endDate = details.endDate();
+		this.estimatedHours = resolvedHours(details);
 		this.estimatedEffort = details.estimatedEffort();
+	}
+
+	private BigDecimal resolvedHours(final TaskDetails details) {
+		if (details.estimatedHours() != null) {
+			return details.estimatedHours();
+		}
+		return sameEffort(estimatedEffort, details.estimatedEffort()) ? estimatedHours : null;
 	}
 
 	/** 최상위 작업의 단계를 바꾼다. 하위작업 단계는 서비스가 함께 동기화한다. */
