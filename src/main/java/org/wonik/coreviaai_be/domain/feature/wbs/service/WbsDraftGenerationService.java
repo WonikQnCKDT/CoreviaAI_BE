@@ -68,7 +68,7 @@ public class WbsDraftGenerationService {
 	public GeneratedWbsDraft generate(final AuditActor actor, final Long projectId, final GenerateWbsDraftCommand command) {
 		final WbsDraftContext context = contextReader.read(actor.userId(), projectId, command);
 		final Instant startedAt = clock.instant();
-		final String inputHash = WbsDraftInputFingerprint.of(command);
+		final String inputHash = WbsDraftInputFingerprint.of(command, context.notes());
 		final Optional<GeneratedWbsDraft> reused = reuseRecentDraft(actor, projectId, command, inputHash, startedAt);
 		if (reused.isPresent()) {
 			return reused.get();
@@ -163,6 +163,7 @@ public class WbsDraftGenerationService {
 			.value("aiDraftId", aiDraftId)
 			.value("purposeLength", lengthOf(command.projectPurpose()))
 			.value("requirementsLength", lengthOf(command.requirementsText()))
+			.value("noteCount", command.noteIds().size())
 			.value("outcome", outcome);
 		if (proposal != null) {
 			changes.value("proposedTaskCount", proposal.taskCount())

@@ -20,6 +20,7 @@ import org.wonik.coreviaai_be.domain.ai.aiagent.service.result.AgentSource;
 import org.wonik.coreviaai_be.domain.ai.aiagent.service.result.AgentSourceType;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.AssistantToolContext;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.ToolContextKeys;
+import org.wonik.coreviaai_be.domain.ai.assistant.policy.AssistantTextMasker;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.ToolResponses;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.ProjectDataGuard;
 import org.wonik.coreviaai_be.domain.feature.meeting.service.MeetingService;
@@ -30,6 +31,7 @@ import org.wonik.coreviaai_be.domain.feature.note.entity.Note;
 import org.wonik.coreviaai_be.domain.feature.note.service.NoteService;
 import org.wonik.coreviaai_be.domain.feature.wbs.entity.WbsTask;
 import org.wonik.coreviaai_be.domain.feature.wbs.service.TaskDetailService;
+import org.wonik.coreviaai_be.domain.feature.wbs.service.result.TaskDetail;
 import org.wonik.coreviaai_be.domain.knowledge.service.KnowledgeHubBrowseService;
 import org.wonik.coreviaai_be.domain.knowledge.service.result.KnowledgeHubEntryView;
 import org.wonik.global.common.exception.CustomException;
@@ -51,7 +53,8 @@ import org.wonik.global.common.time.BusinessCalendar;
  * 결과 전체 길이가 {@value #RESULT_LIMIT}자를 넘으면 본문 조각을 줄인다. 남은 본문이 있으면 hasMore와 nextOffset으로 알려
  * 모델이 앞부분만 읽은 것을 밝히거나 이어서 읽게 한다. 회의록의 결정 사항·할 일과 업무의 완료 조건·기간은 첫 조각(offset 0)에만 담는다.
  * <p>
- * 작성자·참석자·담당자·등록자 이름과 업무 댓글은 모델에 보내지 않는다(NFR-09). 단, 본문 안에 적힌 이름까지는 거르지 못한다.
+ * 작성자·참석자·담당자·등록자 이름과 업무 댓글은 모델에 보내지 않는다(NFR-09). 모델용 텍스트는 길이를 재거나 자르기 전에
+ * {@link AssistantTextMasker}로 가린다. 화면의 출처 제목과 저장된 원문은 변경하지 않는다.
  * 문서가 없는 경우와 볼 권한이 없는 경우는 같은 NOT_FOUND로 알려 존재 여부를 드러내지 않는다.
  * 읽어도 "조회했음"({@code markSearched})은 표시하지 않고, 읽은 문서는 출처로 남긴다.
  */
@@ -91,19 +94,22 @@ public class ReadDocumentTool {
 	private final MeetingService meetingService;
 	private final TaskDetailService taskDetailService;
 	private final ProjectDataGuard projectDataGuard;
+	private final AssistantTextMasker masker;
 
 	public ReadDocumentTool(
 		final NoteService noteService,
 		final KnowledgeHubBrowseService knowledgeService,
 		final MeetingService meetingService,
 		final TaskDetailService taskDetailService,
-		final ProjectDataGuard projectDataGuard
+		final ProjectDataGuard projectDataGuard,
+		final AssistantTextMasker masker
 	) {
 		this.noteService = noteService;
 		this.knowledgeService = knowledgeService;
 		this.meetingService = meetingService;
 		this.taskDetailService = taskDetailService;
 		this.projectDataGuard = projectDataGuard;
+		this.masker = masker;
 	}
 
 	@Tool(name = AgentToolNames.READ_DOCUMENT, description = """
@@ -145,6 +151,7 @@ public class ReadDocumentTool {
 			return ToolResponses.error(loaded.error());
 		}
 
+		// offset과 nextOffset은 모두 가린 결과를 기준으로 한다. 조각 경계에서 원문 일부가 새지 않게 한다.
 		final String content = loaded.content();
 		final int total = content.length();
 		if (start > 0 && start >= total) {
@@ -181,10 +188,10 @@ public class ReadDocumentTool {
 		final Map<String, Object> head = new LinkedHashMap<>();
 		head.put("kind", AgentSourceType.NOTE.name());
 		head.put("id", note.getId());
-		head.put("title", shorten(note.getTitle(), TITLE_LENGTH));
+		head.put("title", shorten(masker.mask(note.getTitle()), TITLE_LENGTH));
 		return new Loaded(null,
 			new AgentSource(AgentSourceType.NOTE, note.getId(), sourceTitle(note.getTitle(), "노트"), null, null),
-			head, Map.of(), note.getContent() == null ? "" : note.getContent());
+			head, Map.of(), masker.mask(note.getContent()));
 	}
 
 	private Loaded loadKnowledge(final Long userId, final @Nullable Long sourceId) {
@@ -201,12 +208,12 @@ public class ReadDocumentTool {
 		final Map<String, Object> head = new LinkedHashMap<>();
 		head.put("kind", AgentSourceType.KB.name());
 		head.put("id", entry.registrationId());
-		head.put("title", shorten(entry.title(), TITLE_LENGTH));
+		head.put("title", shorten(masker.mask(entry.title()), TITLE_LENGTH));
 		head.put("versionNo", entry.versionNo());
 		return new Loaded(null,
 			new AgentSource(AgentSourceType.KB, entry.registrationId(), sourceTitle(entry.title(), "지식 허브 문서"),
 				entry.versionNo(), null),
-			head, Map.of(), entry.content() == null ? "" : entry.content());
+			head, Map.of(), masker.mask(entry.content()));
 	}
 
 	private Loaded loadMeeting(
@@ -233,16 +240,17 @@ public class ReadDocumentTool {
 			return Loaded.failed(projectError(exception.getErrorCode(), ErrorCode.MEETING_NOT_FOUND, "MEETINGS_DISABLED",
 				"MEETINGS_UNAVAILABLE"));
 		}
+		final AssistantTextMasker documentMasker = masker.forMeeting(detail);
 		final Map<String, Object> head = new LinkedHashMap<>();
 		head.put("kind", AgentSourceType.MEETING.name());
 		head.put("id", detail.id());
-		head.put("title", shorten(detail.title(), TITLE_LENGTH));
+		head.put("title", shorten(documentMasker.mask(detail.title()), TITLE_LENGTH));
 		head.put("heldAt", LocalDateTime.ofInstant(detail.heldAt(), BusinessCalendar.ZONE)
 			.truncatedTo(ChronoUnit.MINUTES).toString());
 		return new Loaded(null,
 			new AgentSource(AgentSourceType.MEETING, detail.id(), sourceTitle(detail.title(), "회의록"), null,
 				LocalDate.ofInstant(detail.heldAt(), BusinessCalendar.ZONE)),
-			head, meetingExtras(detail), detail.content() == null ? "" : detail.content());
+			head, meetingExtras(detail, documentMasker), documentMasker.mask(detail.content()));
 	}
 
 	private Loaded loadTask(
@@ -262,17 +270,19 @@ public class ReadDocumentTool {
 		if (target == null) {
 			return Loaded.failed("PROJECT_REQUIRED");
 		}
-		final WbsTask task;
+		final TaskDetail detail;
 		try {
-			task = taskDetailService.find(userId, target, sourceId).task();
+			detail = taskDetailService.find(userId, target, sourceId);
 		} catch (CustomException exception) {
 			return Loaded.failed(projectError(exception.getErrorCode(), ErrorCode.WBS_TASK_NOT_FOUND, "TASKS_DISABLED",
 				"TASKS_UNAVAILABLE"));
 		}
+		final WbsTask task = detail.task();
+		final AssistantTextMasker documentMasker = masker.forTask(detail);
 		final Map<String, Object> head = new LinkedHashMap<>();
 		head.put("kind", AgentSourceType.TASK.name());
 		head.put("id", task.getId());
-		head.put("title", shorten(task.getName(), TITLE_LENGTH));
+		head.put("title", shorten(documentMasker.mask(task.getName()), TITLE_LENGTH));
 		head.put("status", task.getStatus() == null ? null : task.getStatus().name());
 		head.put("progress", task.getProgress());
 
@@ -280,14 +290,17 @@ public class ReadDocumentTool {
 		final Map<String, Object> extras = new LinkedHashMap<>();
 		extras.put("start", task.getStartDate() == null ? null : task.getStartDate().toString());
 		extras.put("due", task.getEndDate() == null ? null : task.getEndDate().toString());
-		extras.put("completionCriteria", shorten(task.getCompletionCriteria(), CRITERIA_LENGTH));
+		extras.put("completionCriteria", shorten(documentMasker.mask(task.getCompletionCriteria()), CRITERIA_LENGTH));
 		return new Loaded(null,
 			new AgentSource(AgentSourceType.TASK, task.getId(), sourceTitle(task.getName(), "업무"), null, null),
-			head, extras, task.getDescription() == null ? "" : task.getDescription());
+			head, extras, documentMasker.mask(task.getDescription()));
 	}
 
 	/** 결정 사항과 할 일. 담당자 이름·ID는 보내지 않는다(NFR-09). */
-	private static Map<String, Object> meetingExtras(final MeetingDetailResult detail) {
+	private static Map<String, Object> meetingExtras(
+		final MeetingDetailResult detail,
+		final AssistantTextMasker documentMasker
+	) {
 		final Map<String, Object> extras = new LinkedHashMap<>();
 		final List<MeetingDecisionResult> decisions = detail.decisions() == null ? List.of() : detail.decisions();
 		final List<String> decisionTexts = new ArrayList<>();
@@ -295,7 +308,7 @@ public class ReadDocumentTool {
 			if (decisionTexts.size() == MAX_DECISIONS) {
 				break;
 			}
-			decisionTexts.add(shorten(decision.content(), TEXT_LENGTH));
+			decisionTexts.add(shorten(documentMasker.mask(decision.content()), TEXT_LENGTH));
 		}
 		extras.put("decisions", decisionTexts);
 		extras.put("decisionsTruncated", decisions.size() > decisionTexts.size());
@@ -307,7 +320,7 @@ public class ReadDocumentTool {
 				break;
 			}
 			final Map<String, Object> action = new LinkedHashMap<>();
-			action.put("content", shorten(item.content(), TEXT_LENGTH));
+			action.put("content", shorten(documentMasker.mask(item.content()), TEXT_LENGTH));
 			action.put("dueDate", item.dueDate() == null ? null : item.dueDate().toString());
 			action.put("status", item.status() == null ? null : item.status().name());
 			action.put("linkedTaskId", item.taskId());

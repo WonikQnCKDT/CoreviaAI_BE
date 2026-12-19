@@ -17,6 +17,7 @@ import org.springframework.data.domain.Pageable;
 import org.wonik.coreviaai_be.domain.ai.aiagent.service.result.AgentSourceType;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.ToolCallCollector;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.ToolContextKeys;
+import org.wonik.coreviaai_be.domain.ai.assistant.policy.AssistantTextMasker;
 import org.wonik.coreviaai_be.domain.feature.note.entity.Note;
 import org.wonik.coreviaai_be.domain.feature.note.repository.NoteRepository;
 import org.wonik.coreviaai_be.domain.feature.note.service.NoteAccessPolicy;
@@ -25,7 +26,21 @@ class SearchNotesToolTest {
 
 	private final NoteRepository noteRepository = mock(NoteRepository.class);
 	private final NoteAccessPolicy noteAccessPolicy = mock(NoteAccessPolicy.class);
-	private final SearchNotesTool tool = new SearchNotesTool(noteRepository, noteAccessPolicy);
+	private final SearchNotesTool tool = new SearchNotesTool(noteRepository, noteAccessPolicy,
+			new AssistantTextMasker(""));
+
+	@Test
+	@DisplayName("노트 제목과 발췌문을 자르기 전에 가린다")
+	void masksNoteBeforeExcerpt() {
+		final Note note = Note.of(4L, 1L, "담당 가상담당자", "가".repeat(390) + " sample@example.invalid");
+		setId(note, 11L);
+		when(noteRepository.searchOwnedPersonal(eq(4L), eq("%담당%"), any(Pageable.class))).thenReturn(List.of(note));
+		when(noteAccessPolicy.canRead(note, 4L)).thenReturn(true);
+
+		final String result = tool.searchNotes("담당", context(4L, new ToolCallCollector()));
+
+		assertThat(result).contains("담당 ****", "가 ****").doesNotContain("가상담당자", "sample");
+	}
 
 	@Test
 	@DisplayName("소유 노트 중 읽을 수 있는 것만 출처로 남긴다")

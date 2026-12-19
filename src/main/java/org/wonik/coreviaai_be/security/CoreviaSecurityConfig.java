@@ -2,12 +2,15 @@ package org.wonik.coreviaai_be.security;
 
 import java.util.List;
 
+import jakarta.servlet.DispatcherType;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.wonik.coreviaai_be.domain.organization.account.controller.AccountRequestController;
 import org.wonik.coreviaai_be.domain.organization.department.controller.DepartmentController;
 import org.wonik.coreviaai_be.domain.system.i18n.controller.LabelController;
@@ -37,6 +40,13 @@ public class CoreviaSecurityConfig {
 		new AllowedRequest(HttpMethod.GET, LabelController.PATH)
 	);
 
+	/** 최초 요청은 인증 필수이며, 그 요청이 연 SSE의 완료 재디스패치만 허용한다. */
+	static RequestMatcher assistantStreamAsyncDispatchMatcher() {
+		return request -> request.getDispatcherType() == DispatcherType.ASYNC
+			&& HttpMethod.POST.matches(request.getMethod())
+			&& "/api/ai/assistant/stream".equals(request.getServletPath());
+	}
+
 	@Bean
 	@Order(2)
 	public SecurityFilterChain coreviaSecurityFilterChain(
@@ -46,6 +56,7 @@ public class CoreviaSecurityConfig {
 		http.securityMatcher("/api/**");
 		apiSecuritySupport.applyCommon(http, ALLOWED_DURING_PASSWORD_CHANGE);
 		http.authorizeHttpRequests(auth -> auth
+			.requestMatchers(assistantStreamAsyncDispatchMatcher()).permitAll()
 			.requestMatchers(HttpMethod.GET, LabelController.PATH).permitAll()
 			.requestMatchers(HttpMethod.POST, AccountRequestController.PATH).permitAll()
 			.requestMatchers(HttpMethod.GET, AccountRequestController.STATUS_PATH).permitAll()

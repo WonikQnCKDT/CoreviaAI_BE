@@ -15,6 +15,7 @@ import org.wonik.aiserver.domain.answer.api.AiKbAnswerRequest;
 import org.wonik.aiserver.domain.answer.api.AiKbAnswerResult;
 import org.wonik.aiserver.domain.answer.api.AiKbDocument;
 import org.wonik.aiserver.domain.answer.api.KbAnswerGenerator;
+import org.wonik.coreviaai_be.domain.ai.assistant.policy.AssistantTextMasker;
 import org.wonik.coreviaai_be.domain.knowledge.service.KnowledgeEvidenceFinder;
 import org.wonik.coreviaai_be.domain.knowledge.service.result.KnowledgeEvidence;
 import org.wonik.coreviaai_be.domain.ai.assistant.service.result.AssistantQaResult;
@@ -47,6 +48,7 @@ public class AssistantQaService {
 	private final AuditLogger auditLogger;
 	private final TransactionTemplate transactionTemplate;
 	private final Clock clock;
+	private final AssistantTextMasker masker;
 
 	public AssistantQaResult ask(final AuditActor actor, final String question) {
 		final List<KnowledgeEvidence> evidences = evidenceFinder.find(actor.userId(), question);
@@ -78,9 +80,10 @@ public class AssistantQaService {
 		return AssistantQaResult.answered(answer.answer(), sources);
 	}
 
-	private static AiKbAnswerRequest toRequest(final String question, final List<KnowledgeEvidence> evidences) {
-		return new AiKbAnswerRequest(question, evidences.stream()
-			.map(evidence -> new AiKbDocument(evidence.registrationId(), evidence.title(), evidence.content()))
+	private AiKbAnswerRequest toRequest(final String question, final List<KnowledgeEvidence> evidences) {
+		return new AiKbAnswerRequest(masker.mask(question), evidences.stream()
+			.map(evidence -> new AiKbDocument(evidence.registrationId(),
+				masker.mask(evidence.title()), masker.mask(evidence.content())))
 			.toList());
 	}
 
