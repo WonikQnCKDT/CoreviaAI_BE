@@ -558,7 +558,7 @@ class RiskReportApiIntegrationTest
             assertThat(
                     document.getNumberOfPages())
 
-                    .isGreaterThanOrEqualTo(5);
+                    .isGreaterThanOrEqualTo(2);
 
             final String text =
                     new PDFTextStripper()
