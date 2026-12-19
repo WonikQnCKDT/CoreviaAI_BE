@@ -1,7 +1,8 @@
 package org.wonik.coreviaai_be.domain.management.risk.engine.simulation;
 
+import org.wonik.coreviaai_be.domain.management.risk.engine.calc.RiskScoreCalculator;
+
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
@@ -133,6 +134,11 @@ public final class RiskMitigationEvaluator {
                         original,
                         candidate.changes());
 
+        return assess(candidate, evaluation);
+    }
+
+    // Reuse the same simulation when the generator also checks personnel safety.
+    static Assessment assess(Candidate candidate, RiskSimulationEngine.Evaluation evaluation) {
         final RiskResult before =
                 evaluation.before();
 
@@ -208,6 +214,10 @@ public final class RiskMitigationEvaluator {
     public static List<RankedResponse> rank(
             final List<Assessment> assessments) {
 
+        return rank(assessments, (a, b) -> 0);
+    }
+
+    static List<RankedResponse> rank(List<Assessment> assessments, Comparator<Assessment> tieBreaker) {
         final List<Assessment> ordered =
                 assessments.stream()
 
@@ -227,6 +237,10 @@ public final class RiskMitigationEvaluator {
                                 .thenComparingInt(assessment ->
                                         impactRank(
                                                 assessment.impactScope()))
+
+                                .thenComparingInt(Assessment::afterDelayDays)
+                                .thenComparing(Assessment::afterExpectedEnd, Comparator.nullsLast(Comparator.naturalOrder()))
+                                .thenComparing(tieBreaker)
 
                                 // 동률이면 대응 방안 ID 순
                                 .thenComparing(assessment ->
@@ -262,12 +276,7 @@ public final class RiskMitigationEvaluator {
     private static Integer displayScore(
             final BigDecimal score) {
 
-        return score == null
-                ? null
-                : score.setScale(
-                                0,
-                                RoundingMode.HALF_UP)
-                        .intValueExact();
+        return RiskScoreCalculator.displayScore(score);
     }
 
     /**

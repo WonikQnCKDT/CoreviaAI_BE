@@ -1,5 +1,7 @@
 package org.wonik.coreviaai_be.domain.management.risk.report;
 
+import org.wonik.coreviaai_be.domain.management.risk.engine.input.RiskAnalysisPeriod;
+
 import static org.wonik.coreviaai_be.domain.management.risk.report.RiskReportPdfLayout.*;
 
 import java.awt.Color;
@@ -28,6 +30,9 @@ import org.wonik.coreviaai_be.domain.management.risk.engine.RiskSimulationEngine
 import org.wonik.coreviaai_be.domain.management.risk.report.RiskReportData.TaskRow;
 
 import org.wonik.coreviaai_be.domain.management.risk.service.RiskMitigationPriority;
+import org.wonik.coreviaai_be.domain.management.risk.service.RiskMitigationDecisionSupport;
+import org.wonik.coreviaai_be.domain.management.risk.service.RiskMitigationCombination;
+import org.wonik.coreviaai_be.domain.management.risk.service.RiskMitigationProjectAdvisory;
 
 /**
  * AI 리스크 분석 PDF 보고서 생성.
@@ -49,6 +54,11 @@ public class RiskReportPdfRenderer {
      */
     public byte[] render(
             final RiskReportData data) throws IOException {
+        return render(data, null);
+    }
+
+    public byte[] render(final RiskReportData data,
+            final RiskMitigationProjectAdvisory.View advisory) throws IOException {
 
         Objects.requireNonNull(data, "data");
 
@@ -74,15 +84,17 @@ public class RiskReportPdfRenderer {
                             fonts,
                             data.projectName())) {
 
+                pdf.cover(subtitle(data),
+                        "공수 분석 기간 " + period(data.analysisStartDate(), data.analysisEndDate()),
+                        "분석 스냅샷 ID: " + data.snapshotId() + " / 규칙 " + value(data.score().ruleVersion()));
+                pdf.reserveContents();
                 renderOverview(pdf, data);
-
-                renderMemberActions(pdf, data);
-
                 renderDetails(pdf, data);
-
-                renderRecommendations(pdf, data);
-
+                renderMemberActions(pdf, data);
+                renderRecommendations(pdf, data, matchingAdvisory(data, advisory));
                 renderScenarios(pdf, data);
+                renderConclusion(pdf, data, matchingAdvisory(data, advisory));
+                pdf.writeContents();
             }
 
             document.save(output);
@@ -98,9 +110,9 @@ public class RiskReportPdfRenderer {
             final RiskReportPdfLayout pdf,
             final RiskReportData data) throws IOException {
 
-        pdf.newPage(
-                "AI 리스크 분석 보고서",
-                subtitle(data));
+        pdf.chapter("I. 서론 - 프로젝트 종합 현황", subtitle(data));
+        pdf.drawCenteredText(PAGE_WIDTH / 2, 125,
+                "공수 분석 기간 " + period(data.analysisStartDate(), data.analysisEndDate()), 9, false, MUTED);
 
         final var summary =
                 data.score().summary();
@@ -121,57 +133,41 @@ public class RiskReportPdfRenderer {
         metricCard(
                 pdf,
                 MARGIN,
-                130,
+                138,
                 cardWidth,
                 "지연 신호",
                 delayCount + "건",
-                delayCount > 0 ? RED : INK);
+                delayCount > 0 ? RED : GREEN);
 
         metricCard(
                 pdf,
                 MARGIN + cardWidth + 8,
-                130,
+                138,
                 cardWidth,
                 "업무 과부하",
                 count(summary.overloadedCount(), "명"),
-                summary.overloadedCount() != null
-                        && summary.overloadedCount() > 0
-                        ? AMBER
-                        : INK);
+                summary.overloadedCount() == null ? MUTED
+                        : summary.overloadedCount() > 0 ? RED : GREEN);
 
         metricCard(
                 pdf,
                 MARGIN + (cardWidth + 8) * 2,
-                130,
+                138,
                 cardWidth,
                 "일정 영향도",
                 impactCount + "건",
-                impactCount > 0 ? AMBER : INK);
+                impactCount > 0 ? AMBER : GREEN);
 
+        pdf.recordSubsection("1. 프로젝트 위험 점수");
         renderScoreCard(pdf, data);
 
+        pdf.recordSubsection("2. 대응 우선순위");
         renderPriorityCard(pdf, data);
 
+        pdf.recordSubsection("3. 프로젝트 위험 점수 추이");
         renderHistoryChart(pdf, data);
 
-        pdf.moveTo(659);
-
-        pdf.section("분석 기준 및 참고 사항");
-
-        pdf.paragraph(
-                "분석 기간: "
-                        + period(
-                                data.analysisStartDate(),
-                                data.analysisEndDate())
-                        + " / 승인 계획: "
-                        + value(data.planVersion()),
-                MUTED);
-
-        pdf.paragraph(
-                "선택한 분석 스냅샷의 저장 결과를 사용합니다. "
-                        + "대응 방안과 개선 효과는 가상 조건에 대한 "
-                        + "예상값이며 실제 업무 변경을 의미하지 않습니다.",
-                MUTED);
+        pdf.moveTo(782);
     }
 
     private void metricCard(
@@ -215,30 +211,31 @@ public class RiskReportPdfRenderer {
             final RiskReportData data) throws IOException {
 
         final float x = MARGIN;
-        final float y = 192;
-        final float width = 195;
+        final float y = 207;
+        final float width = 232;
 
         pdf.card(
                 x,
                 y,
                 width,
-                258,
+                322,
                 WHITE);
 
         pdf.drawText(
                 x + 12,
                 y + 20,
-                "프로젝트 위험 점수",
+                "1. 프로젝트 위험 점수",
                 12,
                 true,
                 INK);
 
         pdf.gauge(
                 x + width / 2,
-                y + 95,
-                55,
+                y + 136,
+                72,
                 data.score().riskScore());
 
+        gradeBadge(pdf, x + width / 2, y + 158, data.score().riskScore());
         renderScoreDelta(pdf, data, x, y, width);
 
         final var basis =
@@ -247,7 +244,7 @@ public class RiskReportPdfRenderer {
         scoreBar(
                 pdf,
                 x + 12,
-                y + 156,
+                y + 221,
                 width - 24,
                 "일정 지연",
                 basis == null
@@ -258,7 +255,7 @@ public class RiskReportPdfRenderer {
         scoreBar(
                 pdf,
                 x + 12,
-                y + 185,
+                y + 250,
                 width - 24,
                 "업무 과부하",
                 basis == null
@@ -269,7 +266,7 @@ public class RiskReportPdfRenderer {
         scoreBar(
                 pdf,
                 x + 12,
-                y + 214,
+                y + 279,
                 width - 24,
                 "일정 영향도",
                 basis == null
@@ -279,8 +276,8 @@ public class RiskReportPdfRenderer {
 
         pdf.drawText(
                 x + 12,
-                y + 249,
-                "점수가 높을수록 위험",
+                y + 310,
+                "0 안전 / 1~29 주의 / 30~100 위험",
                 8,
                 false,
                 MUTED);
@@ -315,7 +312,7 @@ public class RiskReportPdfRenderer {
             final var previous = rows.get(selected - 1);
             if (previous.item().riskScore() != null
                     && Objects.equals(current.item().riskScore(), data.score().riskScore())
-                    && comparable(previous, current)) {
+                    && comparable(previous, current, data.manualAnalysis())) {
                 final int delta = data.score().riskScore() - previous.item().riskScore();
                 if (delta > 0) {
                     label = "직전 분석 대비 " + delta + "점 증가";
@@ -332,7 +329,7 @@ public class RiskReportPdfRenderer {
         }
 
         final float badgeWidth = Math.min(width - 24, pdf.width(label, 8.5f, true) + 12);
-        pdf.badge(x + (width - badgeWidth) / 2, y + 119, label,
+        pdf.badge(x + (width - badgeWidth) / 2, y + 186, label,
                 width - 24, foreground, background);
     }
 
@@ -356,7 +353,7 @@ public class RiskReportPdfRenderer {
         pdf.drawRightText(
                 x + width,
                 y,
-                decimal(value)
+                (value == null ? "-" : value.setScale(0, RoundingMode.HALF_UP).toPlainString())
                         + " / "
                         + maximum
                         + "점",
@@ -374,7 +371,8 @@ public class RiskReportPdfRenderer {
                         ? Double.NaN
                         : value.doubleValue(),
                 maximum,
-                BLUE);
+                value == null ? MUTED : value.signum() == 0 ? GREEN
+                        : value.doubleValue() >= maximum * .5 ? RED : AMBER);
     }
 
     /**
@@ -387,65 +385,37 @@ public class RiskReportPdfRenderer {
             final RiskReportPdfLayout pdf,
             final RiskReportData data) throws IOException {
 
-        final float x = MARGIN + 207;
-        final float y = 192;
+        final float x = MARGIN + 243;
+        final float y = 207;
 
         final float width =
-                CONTENT_WIDTH - 207;
+                CONTENT_WIDTH - 243;
 
         pdf.card(
                 x,
                 y,
                 width,
-                258,
+                322,
                 WHITE);
 
         pdf.drawText(
                 x + 12,
                 y + 20,
-                "대응 우선순위",
+                "2. 대응 우선순위",
                 12,
                 true,
                 INK);
 
-        final boolean delayed =
-                data.projectDelayDays() > 0;
-
-        pdf.fillRect(
-                x + 12,
-                y + 31,
-                width - 24,
-                43,
-                data.projectExpectedEnd() == null ? BACKGROUND
-                        : delayed ? LIGHT_AMBER : LIGHT_GREEN);
-
-        final String forecast =
-                data.projectExpectedEnd() == null
-                        ? "예상 종료일 산정 불가"
-                        : delayed
-                                ? "프로젝트 종료 "
-                                        + data.projectDelayDays()
-                                        + "영업일 지연 전망"
-                                : "프로젝트 종료일 초과 없음";
-
-        pdf.drawText(
-                x + 21,
-                y + 48,
-                forecast,
-                10,
-                true,
-                data.projectExpectedEnd() == null ? MUTED : delayed ? AMBER : GREEN);
-
-        pdf.drawText(
-                x + 21,
-                y + 64,
-                "계획 "
-                        + date(data.projectPlannedEnd())
-                        + " / 예상 "
-                        + date(data.projectExpectedEnd()),
-                9,
-                false,
-                MUTED);
+        final boolean delayed = data.projectDelayDays() > 0;
+        final Color accent = data.projectExpectedEnd() == null ? MUTED : delayed ? RED : GREEN;
+        pdf.roundedRect(x + 12, y + 34, width - 24, 87, 7,
+                data.projectExpectedEnd() == null ? BACKGROUND : delayed ? LIGHT_RED : LIGHT_GREEN, null);
+        pdf.drawText(x + 22, y + 51, "프로젝트 종료 전망", 10, true, accent);
+        pdf.drawText(x + 22, y + 80, data.projectExpectedEnd() == null ? "미산정"
+                : delayed ? data.projectDelayDays() + "일 지연" : "목표 내", 23, true, accent);
+        pdf.drawRightText(x + width - 22, y + 77, "영업일 기준", 8, false, MUTED, 75);
+        pdf.drawText(x + 22, y + 98, "계획 마감일 " + date(data.projectPlannedEnd()), 9, false, MUTED);
+        pdf.drawText(x + 22, y + 112, "예상 종료일 " + date(data.projectExpectedEnd()), 9, false, MUTED);
 
         final var recommendations =
                 data.recommendations();
@@ -453,10 +423,21 @@ public class RiskReportPdfRenderer {
         if (recommendations != null
                 && !recommendations.recommendations().isEmpty()) {
 
-            final var top =
-                    recommendations.recommendations()
-                            .stream()
-                            .limit(3)
+            // Show one best returned option per task group on the overview.
+            // The detailed table retains every original ranked alternative.
+            final var groups = recommendations.decisionSupport().taskGroups();
+            final var combinations = recommendations.decisionSupport().combinationSearch().options();
+            final var combination = combinations.stream()
+                    .filter(o -> o.objectives().contains(RiskMitigationCombination.Objective.SCORE_REDUCTION))
+                    .findFirst().orElse(null);
+            final int overviewLimit = combination == null ? 3 : 2;
+            final var top = groups.isEmpty()
+                    ? recommendations.recommendations().stream().limit(overviewLimit).toList()
+                    : groups.stream().limit(overviewLimit)
+                            .map(group -> group.alternatives().get(0).candidateId())
+                            .map(id -> recommendations.recommendations().stream()
+                                    .filter(r -> r.assessment().candidate().candidateId().equals(id))
+                                    .findFirst().orElseThrow())
                             .toList();
 
             for (int i = 0; i < top.size(); i++) {
@@ -468,22 +449,22 @@ public class RiskReportPdfRenderer {
                         ranked.assessment();
 
                 final float rowY =
-                        y + 92 + i * 43;
+                        y + 144 + i * 43;
 
                 pdf.fillRect(
                         x + 12,
                         rowY - 11,
                         20,
                         18,
-                        LIGHT_BLUE);
+                        TABLE_HEADER);
 
                 pdf.drawCenteredText(
                         x + 22,
                         rowY + 2,
-                        String.valueOf(ranked.priority()),
+                        String.valueOf(i + 1),
                         9,
                         true,
-                        BLUE);
+                        INK);
 
                 final String target =
                         assessment.candidate().changes()
@@ -544,10 +525,24 @@ public class RiskReportPdfRenderer {
                         0.6f);
             }
 
-            if (top.size() == 1) {
+            if (combination != null) {
+                final float boxX = x + 12;
+                final float boxY = y + 231;
+                final float boxWidth = width - 24;
+                pdf.roundedRect(boxX, boxY, boxWidth, 68, 6, LIGHT_GREEN, BORDER);
+                pdf.drawText(boxX + 10, boxY + 15, "복합 대응안 (가상 동시 적용)", 9, true, GREEN);
+                pdf.drawText(boxX + 10, boxY + 34,
+                        score(combination.beforeScore()) + " -> " + score(combination.afterScore()), 15, true, INK);
+                pdf.drawRightText(boxX + boxWidth - 10, boxY + 34,
+                        reduction(combination.displayRiskReduction()), 9, true, GREEN, 82);
+                pdf.drawText(boxX + 10, boxY + 49,
+                        "종료 지연 " + data.projectDelayDays() + "일 -> "
+                                + combination.after().projectDelayDays() + "일", 9, false, INK);
+                pdf.drawText(boxX + 10, boxY + 61, "지원 가능 공수 및 역할 확인 필요", 8, false, AMBER);
+            } else if (top.size() == 1) {
                 final var best = top.get(0).assessment();
                 final float boxX = x + 12;
-                final float boxY = y + 126;
+                final float boxY = y + 181;
                 final float boxWidth = width - 24;
                 pdf.roundedRect(boxX, boxY, boxWidth, 104, 6, BACKGROUND, BORDER);
                 pdf.drawText(boxX + 12, boxY + 18, "최우선 대응안 적용 시",
@@ -568,8 +563,12 @@ public class RiskReportPdfRenderer {
 
             pdf.drawText(
                     x + 12,
-                    y + 249,
-                    "예상 감소량은 대응안별 단독 적용 기준",
+                    y + 311,
+                    pdf.fit(groups.size() > overviewLimit
+                                    ? "개선 효과 상위 " + overviewLimit + "개 업무 / 상세 대안은 본문"
+                                    : combination == null ? "개선 효과 기준 / 예상 감소량은 단독 적용 기준"
+                                            : "개선 효과 기준 / 복합 대안은 동시 적용",
+                            8, false, width - 24),
                     8,
                     false,
                     MUTED);
@@ -586,104 +585,40 @@ public class RiskReportPdfRenderer {
         }
     }
 
-    private void renderFallbackPriorities(
-            final RiskReportPdfLayout pdf,
-            final RiskReportData data,
-            final float x,
-            final float y,
-            final float width) throws IOException {
-
-        final var tasks =
-                data.tasks()
-                        .stream()
-                        .map(TaskRow::result)
-                        .toList();
-
-        final var delay =
-                RiskMitigationPriority.delay(tasks);
-
-        final var impact =
-                RiskMitigationPriority.impact(tasks);
-
-        final var overload =
-                RiskMitigationPriority.overload(
-                        data.persons()
-                                .stream()
-                                .map(
-                                        RiskReportData.PersonRow::result)
-                                .toList());
-
-        final List<String> checks =
-                new ArrayList<>();
-
+    private void renderFallbackPriorities(RiskReportPdfLayout pdf, RiskReportData data,
+            float x, float y, float width) throws IOException {
+        var tasks = data.tasks().stream().map(TaskRow::result).toList();
+        var delay = RiskMitigationPriority.delay(tasks);
+        var impact = RiskMitigationPriority.impact(tasks);
+        var overload = RiskMitigationPriority.overload(data.persons().stream().map(RiskReportData.PersonRow::result).toList());
+        List<String[]> checks = new ArrayList<>();
         if (!delay.isEmpty()) {
-
-            checks.add(
-                    "일정 지연: "
-                            + taskName(
-                                    data,
-                                    delay.get(0).taskId()));
+            var t = delay.get(0);
+            checks.add(new String[]{"일정 지연", taskName(data,t.taskId()),
+                    t.d09() != null && t.d09().signum() > 0 ? "부족 공수 " + md(t.d09()) : delayLabel(t.delayJudgment())});
         }
-
         if (!overload.isEmpty()) {
-
-            checks.add(
-                    "업무 과부하: "
-                            + personName(
-                                    data,
-                                    overload.get(0).personId()));
+            var t = overload.get(0);
+            checks.add(new String[]{"업무 과부하", personName(data,t.personId()), "부하율 " + percent(t.w04())});
         }
-
         if (!impact.isEmpty()) {
-
-            checks.add(
-                    "일정 영향: "
-                            + taskName(
-                                    data,
-                                    impact.get(0).taskId()));
+            var t = impact.get(0);
+            checks.add(new String[]{"일정 영향", taskName(data,t.taskId()),
+                    "후행 " + t.i06() + "건 / 마일스톤 " + t.i07() + "건"});
         }
-
-        pdf.drawText(
-                x + 12,
-                y + 94,
-                "유형별 우선 확인 대상",
-                9,
-                true,
-                MUTED);
-
+        pdf.drawText(x + 12, y + 141, "유형별 우선 확인 대상", 10, true, INK);
         for (int i = 0; i < checks.size(); i++) {
-
-            pdf.drawText(
-                    x + 12,
-                    y + 116 + i * 24,
-                    pdf.fit(
-                            checks.get(i),
-                            10,
-                            false,
-                            width - 24),
-                    10,
-                    false,
-                    INK);
+            var row = checks.get(i);
+            float top = y + 150 + i * 44;
+            pdf.roundedRect(x + 12, top, width - 24, 39, 4, BACKGROUND, null);
+            boolean delayType = row[0].equals("일정 지연");
+            pdf.badge(x + 19, top + 10, row[0], 72, delayType ? AMBER : RED, delayType ? LIGHT_AMBER : LIGHT_RED);
+            pdf.drawText(x + 100, top + 15, pdf.fit(row[1], 10, true, width - 112), 10, true, INK);
+            pdf.drawText(x + 100, top + 30, pdf.fit(row[2], 9, false, width - 112), 9, false, MUTED);
         }
-
-        if (checks.isEmpty()) {
-
-            pdf.drawText(
-                    x + 12,
-                    y + 116,
-                    "우선 대응 대상 없음",
-                    10,
-                    false,
-                    MUTED);
-        }
-
-        pdf.drawText(
-                x + 12,
-                y + 249,
-                recommendationsMessage(data),
-                8,
-                false,
-                MUTED);
+        if (checks.isEmpty()) pdf.drawText(x + 12, y + 168, "우선 대응 대상 없음", 10, false, MUTED);
+        pdf.drawText(x + 12, y + 305, pdf.fit(recommendationsMessage(data), 10, true, width - 24),
+                10, true, checks.isEmpty() ? GREEN : AMBER);
     }
 
     /**
@@ -696,8 +631,8 @@ public class RiskReportPdfRenderer {
             final RiskReportPdfLayout pdf,
             final RiskReportData data) throws IOException {
 
-        final float top = 462;
-        final float height = 184;
+        final float top = 544;
+        final float height = 238;
 
         pdf.card(
                 MARGIN,
@@ -709,7 +644,7 @@ public class RiskReportPdfRenderer {
         pdf.drawText(
                 MARGIN + 12,
                 top + 22,
-                "프로젝트 위험 점수 추이",
+                "3. 프로젝트 위험 점수 추이",
                 12,
                 true,
                 INK);
@@ -732,7 +667,7 @@ public class RiskReportPdfRenderer {
                 PAGE_WIDTH - MARGIN - 22;
 
         final float chartTop = top + 48;
-        final float chartBottom = top + 145;
+        final float chartBottom = top + (data.history().size() == 1 ? 161 : 194);
 
         for (int tick = 0;
                 tick <= 100;
@@ -799,14 +734,15 @@ public class RiskReportPdfRenderer {
                         && previousY != null
                         && comparable(
                                 previousRow,
-                                row)) {
+                                row,
+                                data.manualAnalysis())) {
 
                     pdf.line(
                             previousX,
                             previousY,
                             x,
                             y,
-                            BLUE,
+                            MUTED,
                             1.8f);
                 }
 
@@ -814,7 +750,7 @@ public class RiskReportPdfRenderer {
                         x,
                         y,
                         3.5f,
-                        BLUE);
+                        gradeColor(score));
 
                 pdf.drawCenteredText(
                         x,
@@ -845,18 +781,36 @@ public class RiskReportPdfRenderer {
                     MUTED);
         }
 
+        if (rows.size() == 1) {
+            // One observation has no trend. Preserve all detail on the overview card itself.
+            final var row = rows.get(0);
+            pdf.drawText(MARGIN + 12, top + 205,
+                    "분석 기간 " + period(row.analysisStartDate(), row.analysisEndDate())
+                            + " / 승인 계획 " + value(row.item().planVersion()),
+                    8, false, MUTED);
+            pdf.drawText(MARGIN + 12, top + 220,
+                    "규칙 " + value(row.item().ruleVersion())
+                            + " / 위험 점수 " + score(row.item().riskScore())
+                            + " (" + grade(row.item().riskScore()) + ")",
+                    8, false, MUTED);
+            return;
+        }
+
         pdf.drawText(
                 MARGIN + 12,
-                top + 175,
-                "기준 계획, 분석 기간 또는 산정 규칙이 다른 구간은 연결하지 않음",
+                top + 230,
+                data.manualAnalysis()
+                        ? "승인 계획, 분석 기간 또는 산정 규칙이 다른 수동 분석은 연결하지 않음"
+                        : "동일 승인 계획·산정 규칙의 기본 분석 기간(이동 구간)만 연결",
                 8,
                 false,
                 MUTED);
     }
 
-    private boolean comparable(
+    static boolean comparable(
             final RiskReportData.HistoryRow first,
-            final RiskReportData.HistoryRow second) {
+            final RiskReportData.HistoryRow second,
+            final boolean manualAnalysis) {
 
         return first != null
                 && Objects.equals(
@@ -868,12 +822,17 @@ public class RiskReportPdfRenderer {
                 && Objects.equals(
                         first.item().ruleVersion(),
                         second.item().ruleVersion())
-                && Objects.equals(
-                        first.analysisStartDate(),
-                        second.analysisStartDate())
-                && Objects.equals(
-                        first.analysisEndDate(),
-                        second.analysisEndDate());
+                && (manualAnalysis
+                        ? first.analysisStartDate() != null && first.analysisEndDate() != null
+                                && Objects.equals(first.analysisStartDate(), second.analysisStartDate())
+                                && Objects.equals(first.analysisEndDate(), second.analysisEndDate())
+                        : defaultPeriod(first) && defaultPeriod(second));
+    }
+
+    private static boolean defaultPeriod(final RiskReportData.HistoryRow row) {
+        final var period = RiskAnalysisPeriod.defaultFor(row.item().baseDate());
+        return Objects.equals(period.startDate(), row.analysisStartDate())
+                && Objects.equals(period.endDate(), row.analysisEndDate());
     }
 
     /**
@@ -883,9 +842,14 @@ public class RiskReportPdfRenderer {
             final RiskReportPdfLayout pdf,
             final RiskReportData data) throws IOException {
 
-        pdf.newPage(
-                "구성원별 확인 사항",
-                subtitle(data));
+        if (data.tasks().stream().noneMatch(row -> needsAttention(row.result()))
+                && data.persons().stream().noneMatch(row ->
+                        row.result().judgment() == OverloadJudge.Judgment.OVERLOAD_RISK)) {
+            pdf.beginGroup("4. 구성원별 확인 사항", subtitle(data), 125);
+            pdf.paragraph("현재 분석에서 추가 확인이 필요한 일정 위험 또는 과부하가 없습니다.", GREEN);
+            return;
+        }
+        pdf.beginGroup("4. 구성원별 확인 사항", subtitle(data), 400);
 
         pdf.section("위험 업무 및 담당자별 확인 사항");
 
@@ -949,22 +913,6 @@ public class RiskReportPdfRenderer {
                 },
                 workload);
 
-        pdf.section("일정 영향 업무");
-
-        final var impactPriority = RiskMitigationPriority.impact(
-                data.tasks().stream().map(TaskRow::result).toList());
-        if (!impactPriority.isEmpty()) {
-            final var main = impactPriority.get(0);
-            pdf.callout(
-                    "일정 영향 우선 확인: " + taskName(data, main.taskId()),
-                    "영향 범위 " + impactLabel(main.impactStatus())
-                            + " / 후행 업무 " + count(main.i06(), "건")
-                            + " / 마일스톤 " + count(main.i07(), "건")
-                            + " / 해당 업무 분석의 종료 초과 " + main.i12() + "영업일"
-                            + " / 자체 추가 지연 " + main.i14() + "영업일",
-                    LIGHT_AMBER, AMBER);
-        }
-
         final List<String[]> impacts =
                 data.tasks()
                         .stream()
@@ -982,34 +930,32 @@ public class RiskReportPdfRenderer {
                         })
                         .toList();
 
-        pdf.table(
-                new String[]{
-                        "업무",
-                        "계획 완료",
-                        "예상 완료",
-                        "후행 영향",
-                        "마일스톤",
-                        "영향 범위"
-                },
-                new float[]{
-                        CONTENT_WIDTH - 342,
-                        72,
-                        72,
-                        62,
-                        62,
-                        74
-                },
-                impacts);
+        final String[] memberImpactHeaders = {"업무", "계획 완료", "예상 완료", "후행 영향", "마일스톤", "영향 범위"};
+        final float[] memberImpactWidths = {CONTENT_WIDTH - 342, 72, 72, 62, 62, 74};
+        final var impactPriority = RiskMitigationPriority.impact(
+                data.tasks().stream().map(TaskRow::result).toList());
+        String impactTitle = null;
+        String impactText = null;
+        if (!impactPriority.isEmpty()) {
+            final var main = impactPriority.get(0);
+            impactTitle = "일정 영향 우선 확인: " + taskName(data, main.taskId());
+            impactText = "자체 추가 지연 " + main.i14() + "일 / 후행 업무 " + count(main.i06(), "건")
+                    + " / 마일스톤 " + count(main.i07(), "건")
+                    + " / 종료 초과 " + main.i12() + "일 (영업일 기준)";
+        }
+        pdf.keepBlock(pdf.sectionHeight("일정 영향 업무")
+                + (impactText == null ? 0 : pdf.calloutHeight(impactText))
+                + pdf.tableStartHeight(memberImpactHeaders, memberImpactWidths, impacts));
+        pdf.section("일정 영향 업무");
+        if (impactText != null) pdf.callout(impactTitle, impactText, LIGHT_AMBER, AMBER);
+        pdf.table(memberImpactHeaders, memberImpactWidths, impacts);
 
         pdf.paragraph(
                 "영향 업무와 마일스톤 수는 저장된 업무별 "
                         + "분석 결과이며, 업무 간 중복 영향이 있을 수 있습니다.",
                 MUTED);
 
-        pdf.paragraph(
-                "최종 업무 배정 및 일정 변경은 프로젝트 관리자가 "
-                        + "구성원과 협의한 뒤 결정합니다.",
-                MUTED);
+        // Approval and simulation notice is printed in the page footer, not as an orphan paragraph.
     }
 
     private boolean needsAttention(
@@ -1030,8 +976,8 @@ public class RiskReportPdfRenderer {
                 || task.delayJudgment()
                         == DelayJudgment.PROGRESS_BEHIND
 
-                || task.impactStatus()
-                        != ImpactStatus.NONE;
+                || task.impactStatus() != ImpactStatus.NONE
+                || task.i03() > 0;
     }
 
     private String taskAction(
@@ -1064,6 +1010,11 @@ public class RiskReportPdfRenderer {
             }
         }
 
+        if (task.delayJudgment() == DelayJudgment.NORMAL && task.i03() > 0) {
+            actions.add("개별 지연 판정은 정상이나 예상 완료일이 계획보다 "
+                    + task.i03() + "영업일 늦음");
+        }
+
         if (task.i14() > 0) {
 
             actions.add(
@@ -1086,7 +1037,7 @@ public class RiskReportPdfRenderer {
 
         return actions.isEmpty()
                 ? "업무 진행 상황 확인"
-                : String.join(" / ", actions);
+                : String.join("\n", actions);
     }
 
     /**
@@ -1096,15 +1047,14 @@ public class RiskReportPdfRenderer {
             final RiskReportPdfLayout pdf,
             final RiskReportData data) throws IOException {
 
-        pdf.newPage(
-                "세부 리스크 분석 결과",
+        pdf.chapter(
+                "II. 본론 - 세부 리스크 분석 결과",
                 subtitle(data));
 
         final var summary =
                 data.score().summary();
 
-        pdf.section(
-                "일정 지연 감지");
+        pdf.subsection("1. 일정 지연 감지");
 
         pdf.paragraph(
                 "지연 발생 "
@@ -1128,7 +1078,7 @@ public class RiskReportPdfRenderer {
                                     row.taskName(),
                                     assignees(row),
                                     date(row.plannedEnd()),
-                                    percent(task.d06()),
+                                    percent(task.d04().add(task.d05())),
                                     decimal(task.d05()) + "%p",
                                     md(task.d09()),
                                     task.d11() + "일",
@@ -1161,12 +1111,8 @@ public class RiskReportPdfRenderer {
                 },
                 delayRows);
 
-        pdf.paragraph(
-                "공수 차이(D09)는 잔여 필요 공수와 가용 공수의 차이입니다. "
-                        + "양수는 부족 공수이며 음수는 여유 공수입니다.",
-                MUTED);
-
-        pdf.section("업무 과부하 감지");
+        pdf.ensureSpace(25 + 25 + 67 + Math.min(5, data.persons().size()) * 23 + 12);
+        pdf.subsection("2. 업무 과부하 감지");
 
         pdf.paragraph(
                 "공수 분석 기간: "
@@ -1185,7 +1131,7 @@ public class RiskReportPdfRenderer {
                                 row.personName(),
                                 md(row.result().w01()),
                                 md(row.result().w02()),
-                                md(row.result().w03()),
+                                md(row.result().w03() == null ? null : row.result().w03().max(BigDecimal.ZERO)),
                                 percent(row.result().w04()),
                                 row.result().judgment()
                                         == OverloadJudge.Judgment.OVERLOAD_RISK
@@ -1194,13 +1140,15 @@ public class RiskReportPdfRenderer {
                         })
                         .toList();
 
+        pdf.keepBlock(94);
+        pdf.section("담당자별 공수 상세");
         pdf.table(
                 new String[]{
                         "담당자",
-                        "W01 필요",
-                        "W02 가용",
-                        "W03 차이",
-                        "W04 부하율",
+                        "필요 공수",
+                        "가용 공수",
+                        "초과 공수",
+                        "부하율",
                         "판정"
                 },
                 new float[]{
@@ -1212,13 +1160,6 @@ public class RiskReportPdfRenderer {
                         78
                 },
                 overloadRows);
-
-        pdf.paragraph(
-                "담당자별 공수는 기존 과부하 분석과 동일한 범위를 사용합니다. "
-                        + "타 프로젝트의 개별 업무 목록은 보고서에 포함하지 않습니다.",
-                MUTED);
-
-        pdf.section("일정 영향도 분석");
 
         final List<String[]> impactRows =
                 data.tasks()
@@ -1237,42 +1178,20 @@ public class RiskReportPdfRenderer {
                                     task.i06() + "건",
                                     task.i07() + "건",
                                     task.i12() + "일",
-                                    impactLabel(
-                                            task.impactStatus())
+                                    task.impactStatus() == ImpactStatus.PROJECT_END ? "종료일" : impactLabel(task.impactStatus())
                             };
                         })
                         .toList();
 
-        pdf.table(
-                new String[]{
-                        "업무",
-                        "예상 완료",
-                        "예상 지연",
-                        "전달 지연",
-                        "자체 추가",
-                        "후행",
-                        "마일스톤",
-                        "종료 초과",
-                        "영향 범위"
-                },
-                new float[]{
-                        CONTENT_WIDTH - 393,
-                        70,
-                        47,
-                        47,
-                        47,
-                        36,
-                        36,
-                        46,
-                        64
-                },
-                impactRows);
+        final String[] impactHeaders = {"업무", "예상 완료", "예상 지연", "선행 영향", "자체 추가",
+                "후행", "마일스톤", "종료 초과", "영향 범위"};
+        final float[] impactWidths = {CONTENT_WIDTH - 411, 70, 49, 49, 49, 36, 50, 46, 62};
+        pdf.keepBlock(pdf.sectionHeight("3. 일정 영향도 분석")
+                + pdf.tableStartHeight(impactHeaders, impactWidths, impactRows));
+        pdf.subsection("3. 일정 영향도 분석");
+        pdf.table(impactHeaders, impactWidths, impactRows);
 
-        pdf.paragraph(
-                "예상 지연(I03), 전달 지연(I05), 자체 추가 지연(I14), "
-                        + "영향 후행 업무(I06), 마일스톤(I07), "
-                        + "종료 초과(I12)를 저장된 결과 그대로 표시합니다.",
-                MUTED);
+        // Indicator key is collected in the final report interpretation section.
     }
 
     /**
@@ -1289,9 +1208,7 @@ public class RiskReportPdfRenderer {
 
         final var people = data.persons().stream()
                 .sorted(java.util.Comparator
-                        .comparingInt((RiskReportData.PersonRow row) ->
-                                row.result().judgment() == OverloadJudge.Judgment.OVERLOAD_RISK ? 0 : 1)
-                        .thenComparing(row -> row.result().w04(),
+                        .comparing((RiskReportData.PersonRow row) -> row.result().w04(),
                                 java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder()))
                         .thenComparingLong(row -> row.result().personId()))
                 .limit(5)
@@ -1353,7 +1270,7 @@ public class RiskReportPdfRenderer {
         }
 
         pdf.drawText(MARGIN + 12, top + height - 8,
-                "기준선 100% / 과부하 위험 우선 표시 / 전체 담당자는 아래 표 참조",
+                "부하율 상위 5명까지 표시 / 기준선 100% / 전체 담당자는 상세 표 참고",
                 8, false, MUTED);
         pdf.moveTo(top + height + 12);
     }
@@ -1363,29 +1280,67 @@ public class RiskReportPdfRenderer {
      */
     private void renderRecommendations(
             final RiskReportPdfLayout pdf,
-            final RiskReportData data) throws IOException {
+            final RiskReportData data,
+            final RiskMitigationProjectAdvisory.View advisory) throws IOException {
 
-        pdf.newPage(
-                "리스크 개선 방안",
-                subtitle(data));
+        final var groups = data.recommendations() == null
+                ? List.<RiskMitigationDecisionSupport.TaskGroup>of()
+                : data.recommendations().decisionSupport().taskGroups();
+        if (!groups.isEmpty()) {
+            pdf.newPage(null, null);
+            pdf.subsection("5. 리스크 개선 방안");
+            renderGroupedRecommendations(pdf, data);
+            if (advisory != null) {
+                String priorityReason = advisoryText(data, advisory, advisory.advice().priorityReason());
+                pdf.keepBlock(Math.max(pdf.sectionHeight("AI 대응안 비교 및 선정 근거") + 67,
+                        pdf.sectionHeight("AI 대응안 비교 및 선정 근거") + pdf.paragraphHeight(priorityReason)));
+                pdf.section("AI 대응안 비교 및 선정 근거");
+                pdf.paragraph(priorityReason, INK);
+                pdf.paragraph(advisoryText(data, advisory, advisory.advice().alternativeTradeoffs()), INK);
+                pdf.section("AI 분석 의견 (LLM)");
+                pdf.paragraph(advisoryText(data, advisory, advisory.advice().rootCause()), INK);
+                renderDependencyEvidence(pdf, data);
+                pdf.paragraph(advisoryText(data, advisory, advisory.advice().decisionBasis()), INK);
+                pdf.paragraph(advisoryText(data, advisory, advisory.advice().preconditions()), INK);
+            }
+            return;
+        }
+        pdf.beginGroup("5. 리스크 개선 방안", subtitle(data));
 
         final var recommendation =
                 data.recommendations();
 
-        pdf.section("대응 방안별 예상 효과");
-
         if (recommendation == null
                 || recommendation.recommendations().isEmpty()) {
 
-            pdf.paragraph(
-                    recommendationsMessage(data),
-                    MUTED);
-
-            pdf.paragraph(
-                    "정량적 감소 효과가 확인되지 않은 대응안을 "
-                            + "임의의 개선 점수로 표시하지 않습니다.",
-                    MUTED);
-
+            pdf.callout(recommendationsMessage(data),
+                    recommendation != null && recommendation.scoreAvailable() && recommendation.riskScore() != null
+                            && recommendation.riskScore() == 0 ? "현재 정량 개선 조치 불필요" : "정량 개선 효과가 확인된 대응안 없음",
+                    recommendation != null && recommendation.riskScore() != null && recommendation.riskScore() == 0
+                            ? LIGHT_GREEN : LIGHT_AMBER,
+                    recommendation != null && recommendation.riskScore() != null && recommendation.riskScore() == 0 ? GREEN : AMBER);
+            if (recommendation != null && !recommendation.decisionSupport().reviewTasks().isEmpty()) {
+                var d = recommendation.decisionSupport().diagnostics();
+                pdf.paragraph("평가 " + d.evaluatedCount() + "건 / 개선 효과 미확인 "
+                        + d.noImprovementCount() + "건 / 조건 불충족 " + d.invalidCount()
+                        + "건 / 종료일 악화 " + d.laterEndCount() + "건 / 신규 과부하 "
+                        + d.overloadTransferCount() + "건", MUTED);
+                if (!d.invalidReasons().isEmpty()) {
+                    String reasons = d.invalidReasons().entrySet().stream()
+                            .sorted(java.util.Map.Entry.comparingByKey())
+                            .map(e -> e.getKey().label() + " " + e.getValue() + "건")
+                            .collect(Collectors.joining(" / "));
+                    pdf.paragraph("조건 불충족 사유: " + reasons, MUTED);
+                }
+                pdf.section("검토해야 할 사항");
+                pdf.paragraph("· 남은 업무와 부족 공수, 선행 업무 완료 일정 확인", INK);
+                pdf.paragraph("· 추가 인력 확보, 업무 범위 조정 또는 일정 재협의 검토", INK);
+                if (recommendation.searchLimited()) {
+                    pdf.paragraph("후보 평가 한도에 도달하여 추가 대안이 존재할 수 있습니다.", AMBER);
+                }
+            }
+            renderReviewTasks(pdf, data);
+            renderAdvisoryDetails(pdf, data, advisory);
             return;
         }
 
@@ -1502,15 +1457,252 @@ public class RiskReportPdfRenderer {
                         new String[]{"종료 지연", best.beforeDelayDays() + "영업일",
                                 best.afterDelayDays() + "영업일"}));
 
+        var bestDetails = recommendation.decisionSupport().taskGroups().stream()
+                .flatMap(group -> group.alternatives().stream())
+                .filter(alt -> alt.candidateId().equals(best.candidate().candidateId()))
+                .findFirst();
+        if (bestDetails.isPresent()) {
+            var alt = bestDetails.get();
+            var before = alt.before();
+            var after = alt.after();
+            pdf.ensureSpace(185);
+            pdf.section("적용 후 남는 위험");
+            pdf.table(new String[]{"비교 항목", "적용 전", "적용 후"},
+                    new float[]{CONTENT_WIDTH - 252, 126, 126},
+                    List.of(
+                            new String[]{"지연 발생", before.delayedCount() + "건", after.delayedCount() + "건"},
+                            new String[]{"지연 위험", before.delayRiskCount() + "건", after.delayRiskCount() + "건"},
+                            new String[]{"진행 부진", before.progressBehindCount() + "건", after.progressBehindCount() + "건"},
+                            new String[]{"과부하", before.overloadedCount() + "명", after.overloadedCount() + "명"},
+                            new String[]{"영향 마일스톤", count(before.affectedMilestones(), "건"), count(after.affectedMilestones(), "건")},
+                            new String[]{"영향 후행 업무", count(before.affectedSuccessors(), "건"), count(after.affectedSuccessors(), "건")},
+                            new String[]{"최고 확인 부하율", percent(alt.beforeWorkload().highestKnownLoadPct()),
+                                    percent(alt.afterWorkload().highestKnownLoadPct())}));
+            if (!alt.countIncreases().isEmpty()) {
+                pdf.paragraph("일부 판정별 건수가 증가했습니다. 상태 전환 및 추가 확인 사항을 확인하세요.", AMBER);
+            }
+            if (!alt.currentMembersConfirmed()) {
+                pdf.paragraph("추천 인력의 현재 프로젝트 멤버 여부 확인 필요", AMBER);
+            }
+        }
+
         pdf.callout("적용 전 확인 사항",
-                "변경 조건의 실현 가능성, 실제 인력 가용 여부 및 업무 인수인계 조건을 "
+                "액터는 현재 프로젝트 역할이며 업무 역량을 보장하지 않습니다. "
+                        + "변경 조건의 실현 가능성, 실제 인력 가용 여부 및 업무 인수인계 조건을 "
                         + "구성원과 확인한 후 프로젝트 관리자가 적용 여부를 결정합니다.",
-                LIGHT_BLUE, BLUE);
+                LIGHT_AMBER, AMBER);
 
         pdf.paragraph(
                 "각 대응 방안은 동일한 기준 분석에 독립적으로 적용한 "
                         + "결과입니다. 예상 감소량을 단순 합산해서는 안 됩니다.",
                 MUTED);
+        renderAdvisoryDetails(pdf, data, advisory);
+    }
+
+    /** Keep the task and its alternatives together visually. All values are replayed engine results. */
+    private void renderGroupedRecommendations(RiskReportPdfLayout pdf, RiskReportData data) throws IOException {
+        var recommendation = data.recommendations();
+        var decision = recommendation.decisionSupport();
+        pdf.paragraph("대응 방안별 예상 효과 / 평가 후보 " + recommendation.evaluatedCount()
+                + "건, 반환 " + recommendation.recommendations().size() + "건"
+                + (recommendation.searchLimited() ? " / 검색 한도 적용" : ""), MUTED);
+        boolean firstGroup = true;
+        for (var group : decision.taskGroups()) {
+            if (!firstGroup) pdf.newPage(null, null);
+            firstGroup = false;
+            pdf.ensureSpace(210);
+            String tasks = group.taskIds().stream().map(id -> taskName(data, id)).collect(Collectors.joining(", "));
+            pdf.section("개선 효과 우선순위 " + group.priority() + ". " + tasks);
+            for (var task : group.tasks()) {
+                String evidence = "부족 공수 " + md(task.shortageMd().max(BigDecimal.ZERO))
+                        + " / 후행 업무 " + task.affectedSuccessors() + "건 / 마일스톤 "
+                        + task.affectedMilestones() + "건";
+                if (task.assigneeOverloaded()) evidence += " / 담당자 과부하";
+                pdf.paragraph(taskName(data, task.taskId()) + " : " + evidence, MUTED);
+            }
+            int optionNumber = 0;
+            for (var alt : group.alternatives()) {
+                var item = recommendation.recommendations().stream()
+                        .filter(r -> r.assessment().candidate().candidateId().equals(alt.candidateId()))
+                        .findFirst().orElseThrow().assessment();
+                String title = "대안 " + (++optionNumber) + " - " + item.candidate().title()
+                        + " / 전체 후보 순위 " + alt.originalPriority();
+                var changes = item.candidate().changes().stream()
+                        .map(change -> changeDescription(data, change)).toList();
+                String effects = "예상 종료 " + date(item.beforeExpectedEnd()) + " -> " + date(item.afterExpectedEnd())
+                        + " / 종료 지연 " + alt.before().projectDelayDays() + "일 -> "
+                        + alt.after().projectDelayDays() + "일 / 최고 부하율 "
+                        + percent(alt.beforeWorkload().highestKnownLoadPct()) + " -> "
+                        + percent(alt.afterWorkload().highestKnownLoadPct());
+                var warnings = new ArrayList<String>();
+                if (alt.personnel().stream().anyMatch(p -> p.actorMatch()
+                        != RiskMitigationDecisionSupport.ActorMatch.SAME_ACTOR)) warnings.add("상이한 또는 미확인 역할: 업무 수행 가능 여부 확인");
+                if (!alt.currentMembersConfirmed()) warnings.add("현재 프로젝트 멤버 여부 확인");
+                if (!alt.countIncreases().isEmpty()) warnings.add("일부 위험 판정 건수 증가 또는 상태 전환 확인");
+                String warning = String.join(" / ", warnings);
+                String remaining = remainingText(alt.after());
+                int beforeDelay = alt.before().projectDelayDays();
+                int afterDelay = alt.after().projectDelayDays();
+                String comment = "분석 의견: " + (afterDelay < beforeDelay
+                        ? "종료 지연을 " + (beforeDelay - afterDelay) + "영업일 줄이는 대안입니다."
+                        : afterDelay > beforeDelay
+                        ? "종료 지연이 증가하므로 점수 감소만으로 판단하면 안 됩니다."
+                        : "종료 일정 개선 효과는 없습니다.")
+                        + (alt.after().overloadedCount() > 0
+                        ? " 적용 후 과부하 " + alt.after().overloadedCount() + "명이 남으므로 추가 공수 배분 검토가 필요합니다."
+                        : " 적용 후 과부하 위험 인원은 0명입니다.");
+                float required = pdf.sectionHeight(title) + 50 + 58 * ((alt.affectedPeople().size() + 1) / 2)
+                        + pdf.paragraphHeight(effects) + pdf.paragraphHeight(remaining) + pdf.paragraphHeight(comment)
+                        + (warnings.isEmpty() ? 0 : pdf.paragraphHeight(warning)) + 14;
+                for (String change : changes) required += pdf.paragraphHeight(change);
+                pdf.keepBlock(required);
+                pdf.section(title);
+                renderScorePair(pdf, item.displayBeforeScore(), item.displayAfterScore(), item.displayRiskReduction());
+                for (String change : changes) pdf.paragraph(change, INK);
+                renderPeopleCards(pdf, data, alt.affectedPeople(),
+                        alt.personnel().stream().map(p -> p.userId()).collect(Collectors.toSet()));
+                pdf.paragraph(effects, INK);
+                pdf.paragraph(remaining, MUTED);
+                pdf.paragraph(comment, INK);
+                if (!warnings.isEmpty()) pdf.paragraph(warning, AMBER);
+                pdf.gap(8);
+                pdf.line(MARGIN, pdf.cursor(), PAGE_WIDTH - MARGIN, pdf.cursor(), BORDER, .6f);
+                pdf.gap(6);
+            }
+        }
+        renderCombinedRecommendations(pdf, data, decision.combinationSearch());
+        renderReviewTasks(pdf, data);
+        pdf.callout("적용 전 확인 사항", "현재 프로젝트 역할은 기술 역량을 보장하지 않습니다. "
+                + "지원 가능 시간 및 인수인계 여부를 확인하고 PM이 결정합니다. "
+                + "각 개별 대안은 독립 적용 결과로 감소량을 합산하지 않습니다.", LIGHT_AMBER, AMBER);
+    }
+
+    private void renderScorePair(RiskReportPdfLayout pdf, Integer before, Integer after, Integer delta) throws IOException {
+        pdf.ensureSpace(50);
+        float y = pdf.cursor();
+        pdf.card(MARGIN, y, CONTENT_WIDTH, 43, WHITE);
+        final String previous = score(before) + " -> ";
+        pdf.drawText(MARGIN + 12, y + 26, previous, 19, true, INK);
+        pdf.drawText(MARGIN + 12 + pdf.width(previous, 19, true), y + 26, score(after), 19, true,
+                gradeColor(after));
+        pdf.drawRightText(MARGIN + CONTENT_WIDTH - 12, y + 25, reduction(delta), 11, true,
+                reductionColor(delta), 165);
+        pdf.moveTo(y + 50);
+    }
+
+    private void renderPeopleCards(RiskReportPdfLayout pdf, RiskReportData data,
+            List<RiskMitigationDecisionSupport.AffectedPerson> people, java.util.Set<Long> proposed) throws IOException {
+        float width = (CONTENT_WIDTH - 8) / 2;
+        // Single and joint comparisons use a stable left-to-right order: existing owner, then proposed staff.
+        people = people.stream()
+                .sorted(java.util.Comparator.comparing(
+                        (RiskMitigationDecisionSupport.AffectedPerson person) -> proposed.contains(person.userId()))
+                        .thenComparing(p -> p.userId()))
+                .toList();
+        for (int i = 0; i < people.size(); i += 2) {
+            pdf.ensureSpace(58);
+            float y = pdf.cursor();
+            for (int j = i; j < Math.min(i + 2, people.size()); j++) {
+                var p = people.get(j);
+                var after = p.afterLoad();
+                String role = p.currentActor() == null ? "역할 미확인" : switch (p.currentActor().name()) {
+                    case "DEVELOPER" -> "개발자";
+                    case "BUSINESS_OWNER" -> "현업";
+                    case "PM" -> "PM";
+                    case "QA" -> "QA";
+                    case "PARTNER", "VENDOR", "EXTERNAL" -> "협력사";
+                    default -> p.currentActor().name();
+                };
+                String title = (proposed.contains(p.userId()) ? "추천 인력 " : "기존 담당자 ")
+                        + personName(data, p.userId()) + " / " + role;
+                String label = pdf.fit(title, 9, false, width - 24);
+                String values = (p.beforeLoad() == null ? "미산정" : percent(p.beforeLoad().loadPct()))
+                        + " -> " + (after == null ? "미산정" : percent(after.loadPct()));
+                Color c = after == null ? MUTED : switch (after.capacityStatus()) {
+                    case EXHAUSTED -> AMBER;
+                    case OVERLOADED -> RED;
+                    case AVAILABLE -> GREEN;
+                    case UNKNOWN -> MUTED;
+                };
+                float x = MARGIN + (j - i) * (width + 8);
+                pdf.card(x, y, width, 51, BACKGROUND);
+                pdf.drawText(x + 12, y + 15, label, 9, false, MUTED);
+                pdf.drawText(x + 12, y + 31, pdf.fit(values, 14, true, width - 24), 14, true, c);
+                String status = after == null ? "공수 미산정" : switch (after.capacityStatus()) {
+                    case EXHAUSTED -> "가용 공수 소진";
+                    case OVERLOADED -> "과부하";
+                    case AVAILABLE -> "여유 " + md(after.excessMd().negate());
+                    case UNKNOWN -> "공수 미산정";
+                };
+                pdf.drawText(x + 12, y + 44, pdf.fit(status, 8, false, width - 24), 8, false, c);
+            }
+            pdf.moveTo(y + 58);
+        }
+    }
+
+    private void renderRemaining(RiskReportPdfLayout pdf, RiskMitigationDecisionSupport.RiskCounts a) throws IOException {
+        pdf.paragraph(remainingText(a), MUTED);
+    }
+
+    private String remainingText(RiskMitigationDecisionSupport.RiskCounts a) {
+        return "적용 후 남는 위험: 지연 발생 " + a.delayedCount() + "건 / 지연 위험 "
+                + a.delayRiskCount() + "건 / 진행 부진 " + a.progressBehindCount() + "건 / 과부하 "
+                + a.overloadedCount() + "명 / 영향 마일스톤 " + count(a.affectedMilestones(), "건")
+                + " / 후행 업무 " + count(a.affectedSuccessors(), "건");
+    }
+
+    private void renderCombinedRecommendations(RiskReportPdfLayout pdf, RiskReportData data,
+            RiskMitigationCombination.Search search) throws IOException {
+        if (search.evaluatedCount() == 0) return;
+        // Include the first combination card when choosing the page for the heading.
+        if (!search.options().isEmpty()) pdf.newPage(null, null);
+        pdf.ensureSpace(search.options().isEmpty() ? 125 : 280);
+        pdf.section("복합 대응 방안");
+        pdf.paragraph("서로 다른 업무의 개별 인력 대안 2개를 동시 적용하여 재계산한 결과. 평가 "
+                + search.evaluatedCount() + "건 / 조건 위반 " + search.rejectedCount() + "건"
+                + (search.searchLimited() ? " / 검색 한도 적용" : "")
+                + ". 반환된 개별 후보 범위 내 비교이며 전체 최적해를 보장하지 않습니다.", MUTED);
+        if (search.options().isEmpty()) {
+            pdf.paragraph("각 단독 대안보다 점수가 개선되며 적용 조건을 충족하는 조합 없음", MUTED);
+            return;
+        }
+        int comboNumber = 0;
+        for (var option : search.options()) {
+            pdf.ensureSpace(175);
+            String title = option.objectives().stream().map(o -> switch (o) {
+                case SCORE_REDUCTION -> "점수 감소 우선";
+                case SCHEDULE -> "종료 일정 우선";
+                case WORKLOAD -> "부하 완화 우선";
+            }).collect(Collectors.joining(" / "));
+            pdf.section("복합 대안 " + (++comboNumber) + " / " + title);
+            renderScorePair(pdf, option.beforeScore(), option.afterScore(), option.displayRiskReduction());
+            for (var c : option.changes()) pdf.paragraph(changeDescription(data, c), INK);
+            var proposed = option.changes().stream().flatMap(c -> c.assigneeIds().stream()).collect(Collectors.toSet());
+            renderPeopleCards(pdf, data, option.affectedPeople(), proposed);
+            pdf.paragraph("예상 종료 " + date(option.expectedEnd()) + " / 종료 지연 "
+                    + option.after().projectDelayDays() + "일 / 최고 부하율 "
+                    + percent(option.afterWorkload().highestKnownLoadPct()), INK);
+            renderRemaining(pdf, option.after());
+            if (!option.roleConfirmationUserIds().isEmpty()) pdf.paragraph("추천 인력의 역할 및 업무 수행 가능 여부 확인", AMBER);
+        }
+    }
+
+    private void renderReviewTasks(RiskReportPdfLayout pdf, RiskReportData data) throws IOException {
+        if (data.recommendations() == null || data.recommendations().decisionSupport().reviewTasks().isEmpty()) return;
+        pdf.section("추가 확인 필요 업무");
+        pdf.paragraph("현재 대응안이 없는 업무 중 일정이나 공수 확인이 필요한 업무", MUTED);
+        var rows = data.recommendations().decisionSupport().reviewTasks().stream()
+                .map(task -> new String[]{taskName(data, task.taskId()), delayLabel(task.delayJudgment()),
+                        task.impactStatus() == ImpactStatus.PROJECT_END ? "종료일" : impactLabel(task.impactStatus()), task.expectedDelayWorkdays() + "일",
+                        task.ownAdditionalDelayWorkdays() > 0 ? "부족 공수 및 자체 지연 확인"
+                                : task.assigneeOverloaded() ? "업무 배분 확인"
+                                : task.expectedDelayWorkdays() > 0 ? "선행 업무 확인"
+                                : task.delayJudgment() == DelayJudgment.DELAY_OCCURRED ? "완료 계획 확인"
+                                : task.delayJudgment() == DelayJudgment.PROGRESS_BEHIND ? "진척 확인"
+                                : "영향 범위 확인"})
+                .toList();
+        pdf.table(new String[]{"업무", "판정", "영향 범위", "예상 지연", "확인 사항"},
+                new float[]{CONTENT_WIDTH - 403, 69, 73, 59, 202}, rows);
     }
 
     private void renderEffectCards(
@@ -1529,7 +1721,7 @@ public class RiskReportPdfRenderer {
         final float x = MARGIN + 2 * (width + 8);
         final Color accent = reductionColor(reduction);
         final Color background = reduction == null || reduction == 0 ? WHITE
-                : reduction > 0 ? LIGHT_GREEN : LIGHT_AMBER;
+                : reduction > 0 ? LIGHT_GREEN : LIGHT_RED;
         pdf.card(x, y, width, 50, background);
         pdf.drawText(x + 12, y + 17, "예상 개선 효과", 9, false, MUTED);
         pdf.drawText(x + 12, y + 38,
@@ -1538,7 +1730,7 @@ public class RiskReportPdfRenderer {
     }
 
     private Color reductionColor(final Integer amount) {
-        return amount == null || amount == 0 ? MUTED : amount > 0 ? GREEN : AMBER;
+        return amount == null || amount == 0 ? MUTED : amount > 0 ? GREEN : RED;
     }
 
     /**
@@ -1548,12 +1740,16 @@ public class RiskReportPdfRenderer {
             final RiskReportPdfLayout pdf,
             final RiskReportData data) throws IOException {
 
-        pdf.newPage(
-                "리스크 개선 시나리오",
-                subtitle(data));
+        pdf.beginGroup("6. 리스크 개선 시나리오", subtitle(data), 330);
 
         pdf.section("저장된 시나리오 비교");
-
+        final var ordered = data.scenarios().stream()
+                .sorted(java.util.Comparator.comparing(
+                        (org.wonik.coreviaai_be.domain.management.risk.service.RiskScenarioService.ScenarioView sc)
+                                -> sc.simulation().riskReduction(),
+                        java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder()))
+                        .thenComparing(sc -> sc.scenarioId()))
+                .toList();
         pdf.paragraph(
                 "동일한 기준 분석의 저장 시나리오 "
                         + data.totalScenarioCount()
@@ -1562,55 +1758,9 @@ public class RiskReportPdfRenderer {
                         + "건 표시",
                 MUTED);
 
-        final List<String[]> comparisons =
-                data.scenarios()
-                        .stream()
-                        .map(scenario -> {
-
-                            final var sim =
-                                    scenario.simulation();
-
-                            return new String[]{
-                                    scenario.name(),
-                                    score(
-                                            sim.before()
-                                                    .riskScore()),
-                                    score(
-                                            sim.after()
-                                                    .riskScore()),
-                                    reduction(
-                                            sim.displayRiskReduction()),
-                                    date(
-                                            sim.after()
-                                                    .projectExpectedEnd()),
-                                    sim.after()
-                                            .overloadedCount()
-                                            + "명"
-                            };
-                        })
-                        .toList();
-
-        pdf.table(
-                new String[]{
-                        "시나리오",
-                        "기준 점수",
-                        "적용 후",
-                        "예상 효과",
-                        "예상 종료",
-                        "과부하"
-                },
-                new float[]{
-                        CONTENT_WIDTH - 325,
-                        60,
-                        60,
-                        70,
-                        75,
-                        60
-                },
-                comparisons);
-
-        boolean firstScenario = true;
-        for (var scenario : data.scenarios()) {
+        if (ordered.isEmpty()) pdf.paragraph("저장된 시나리오 없음", MUTED);
+        for (var scenario : ordered) {
+            pdf.ensureSpace(160);
 
             final var sim =
                     scenario.simulation();
@@ -1622,11 +1772,9 @@ public class RiskReportPdfRenderer {
                     "시나리오: "
                             + scenario.name());
 
-            if (firstScenario) {
-                renderEffectCards(pdf, sim.before().riskScore(), sim.after().riskScore(),
-                        sim.displayRiskReduction());
-                firstScenario = false;
-            }
+            renderScenarioComparison(pdf, sim.before().riskScore(), sim.after().riskScore(),
+                    sim.before().projectDelayDays(), after.projectDelayDays(), sim.displayRiskReduction(),
+                    date(after.projectExpectedEnd()), after.overloadedCount());
             for (var change : sim.changes()) {
 
                 pdf.paragraph(
@@ -1634,8 +1782,9 @@ public class RiskReportPdfRenderer {
                         INK);
             }
 
+            pdf.section("적용 후에도 확인해야 할 사항");
             pdf.paragraph(
-                    "적용 후 남는 위험: 지연 발생 "
+                    "지연 발생 "
                             + after.delayedCount()
                             + "건 / 지연 위험 "
                             + after.delayRiskCount()
@@ -1644,7 +1793,8 @@ public class RiskReportPdfRenderer {
                             + "건 / 과부하 "
                             + after.overloadedCount()
                             + "명",
-                    AMBER);
+                    after.delayedCount() == 0 && after.delayRiskCount() == 0
+                            && after.progressBehindCount() == 0 && after.overloadedCount() == 0 ? GREEN : AMBER);
 
             pdf.paragraph(
                     "영향 마일스톤 "
@@ -1661,9 +1811,8 @@ public class RiskReportPdfRenderer {
                     MUTED);
         }
 
-        renderHistoryTable(pdf, data);
+        if (data.history().size() != 1) renderHistoryTable(pdf, data);
 
-        renderAnalysisNotes(pdf, data);
     }
 
     /**
@@ -1685,8 +1834,7 @@ public class RiskReportPdfRenderer {
                                         row.analysisEndDate()),
                                 value(
                                         row.item().planVersion()),
-                                score(
-                                        row.item().riskScore()),
+                                score(row.item().riskScore()) + " (" + grade(row.item().riskScore()) + ")",
                                 value(
                                         row.item().ruleVersion())
                         })
@@ -1713,64 +1861,310 @@ public class RiskReportPdfRenderer {
     /**
      * 분석 데이터와 예상 결과에 대한 해석 기준.
      */
-    private void renderAnalysisNotes(
-            final RiskReportPdfLayout pdf,
-            final RiskReportData data) throws IOException {
-
-        pdf.section("보고서 해석 기준");
-
-        pdf.paragraph(
-                "1. 프로젝트 위험 점수는 일정 지연 30점, "
-                        + "업무 과부하 25점, 일정 영향도 45점으로 구성됩니다.",
-                MUTED);
-
-        pdf.paragraph(
-                "2. 위험 점수와 감소 점수는 기존 엔진의 표시값을 사용합니다. "
-                        + "영역별 점수 및 소수 공수는 최대 소수점 둘째 자리까지 표시하며 "
-                        + "표시된 세부 점수의 합과 총점은 반올림으로 인해 다를 수 있습니다.",
-                MUTED);
-
-        pdf.paragraph(
-                "3. 분석 기간은 공수 분석에 적용합니다. "
-                        + "일정 지연과 일정 영향도는 기존 분석 엔진의 기준을 따릅니다.",
-                MUTED);
-
-        pdf.paragraph(
-                "4. 미산정 점수 및 확인할 수 없는 데이터는 "
-                        + "실제 0과 구분하여 표시합니다.",
-                MUTED);
-
-        pdf.paragraph(
-                "5. 대응 방안 및 시나리오 결과는 실제 변경을 반영하지 않은 "
-                        + "가상 분석 결과입니다.",
-                MUTED);
-
-        if (data.manualAnalysis()) {
-
-            pdf.paragraph(
-                    "6. 업무 계획일과 담당자 배정 정보는 수동 분석 당시 "
-                            + "저장한 입력을 사용합니다. "
-                            + "업무명과 사용자명은 현재 표시 정보를 참조합니다.",
-                    MUTED);
-
-        } else {
-
-            pdf.paragraph(
-                    "6. 자동 분석의 업무명, 담당자 및 계획일은 "
-                            + "현재 WBS 표시 정보를 참조하므로 분석 당시와 "
-                            + "다를 수 있습니다.",
-                    MUTED);
+    private void renderConclusion(RiskReportPdfLayout pdf, RiskReportData data,
+            RiskMitigationProjectAdvisory.View advisory) throws IOException {
+        pdf.chapter("III. 결론 - 종합 판단 및 후속 조치", subtitle(data));
+        pdf.subsection("1. 종합 분석 의견");
+        var summary = data.score().summary();
+        float y = pdf.cursor();
+        float gaugeW = 188;
+        float x = MARGIN + gaugeW + 10;
+        float w = CONTENT_WIDTH - gaugeW - 10;
+        pdf.card(MARGIN, y, gaugeW, 155, WHITE);
+        pdf.drawText(MARGIN + 14, y + 19, "프로젝트 위험 점수", 11, true, INK);
+        pdf.gauge(MARGIN + gaugeW / 2, y + 97, 55, data.score().riskScore());
+        gradeBadge(pdf, MARGIN + gaugeW / 2, y + 113, data.score().riskScore());
+        pdf.drawCenteredText(MARGIN + gaugeW / 2, y + 146, "0 안전 / 1~29 주의 / 30~100 위험", 8, false, MUTED);
+        pdf.card(x, y, w, 155, WHITE);
+        pdf.drawText(x + 14, y + 19, "핵심 위험 지표", 11, true, INK);
+        long signals = summary.delayOccurred() + summary.delayRisk() + summary.progressBehind();
+        long ending = summary.projectEndImpact();
+        conclusionBar(pdf, x, y + 39, w, "지연 신호 업무", signals, data.tasks().size(), "건", AMBER);
+        conclusionBar(pdf, x, y + 81, w, "과부하 위험 담당자", summary.overloadedCount(), data.persons().size(), "명", RED);
+        conclusionBar(pdf, x, y + 123, w, "프로젝트 종료 영향 업무", ending, data.tasks().size(), "건", AMBER);
+        pdf.moveTo(y + 163);
+        y = pdf.cursor();
+        pdf.roundedRect(MARGIN, y, CONTENT_WIDTH, 58, 7, BACKGROUND, null);
+        float col = CONTENT_WIDTH / 3;
+        for (int i = 1; i < 3; i++) pdf.line(MARGIN + col * i, y + 9, MARGIN + col * i, y + 49, BORDER, .7f);
+        String[] labels = {"계획 마감일", "예상 종료일", "예상 지연"};
+        String[] values = {date(data.projectPlannedEnd()), date(data.projectExpectedEnd()),
+                data.projectExpectedEnd() == null ? "미산정" : data.projectDelayDays() + "일"};
+        for (int i = 0; i < 3; i++) {
+            float cx = MARGIN + col * i + 13;
+            pdf.drawText(cx, y + 18, labels[i], 10, true, MUTED);
+            pdf.drawText(cx, y + 43, values[i], 19, true, i == 2 && data.projectExpectedEnd() != null
+                    ? data.projectDelayDays() > 0 ? RED : GREEN : INK);
         }
+        pdf.drawRightText(MARGIN + CONTENT_WIDTH - 10, y + 42, "영업일 기준", 8, false, MUTED, 77);
+        pdf.moveTo(y + 64);
+        BigDecimal highest = data.persons().stream().map(row -> row.result().w04()).filter(Objects::nonNull)
+                .max(BigDecimal::compareTo).orElse(null);
+        BigDecimal excess = data.persons().stream().anyMatch(row -> row.result().w03() == null) ? null
+                : data.persons().stream().map(row -> row.result().w03().max(BigDecimal.ZERO)).reduce(BigDecimal.ZERO, BigDecimal::add);
+        pdf.paragraph("지연 발생 " + summary.delayOccurred() + "건 / 진행 부진 " + summary.progressBehind()
+                + "건 / 최고 부하율 " + percent(highest) + " / 초과 공수 " + md(excess), MUTED);
 
-        pdf.paragraph(
-                "분석 스냅샷 ID: "
-                        + data.snapshotId()
-                        + " / 분석 규칙: "
-                        + value(data.score().ruleVersion())
-                        + " / 승인 계획: "
-                        + value(data.planVersion()),
-                MUTED);
+        var rec = data.recommendations();
+        boolean noAttention = data.score().riskScore() != null && data.score().riskScore() == 0
+                && data.tasks().stream().noneMatch(row -> needsAttention(row.result()))
+                && data.persons().stream().noneMatch(row -> row.result().judgment() == OverloadJudge.Judgment.OVERLOAD_RISK);
+        boolean hasOptions = rec != null && (!rec.recommendations().isEmpty() || !rec.decisionSupport().combinationSearch().options().isEmpty());
+        pdf.subsection("2. 권고 대응안");
+        if (hasOptions) {
+            var chosen = advisory == null ? null : advisory.optionRefs().stream()
+                    .filter(ref -> ref.alias().equals(advisory.advice().preferredOption())).findFirst().orElse(null);
+            String title = "엔진 기준 우선 검토 대안";
+            Integer before = data.score().riskScore(), after = null, delta = null;
+            if (chosen != null && chosen.combinationId() != null) {
+                var c = rec.decisionSupport().combinationSearch().options().stream()
+                        .filter(o -> chosen.combinationId().equals(o.combinationId())).findFirst().orElseThrow();
+                title = "LLM 우선 검토: 복합 대응안";
+                before = c.beforeScore(); after = c.afterScore(); delta = c.displayRiskReduction();
+            } else if (!rec.recommendations().isEmpty()) {
+                var first = rec.recommendations().get(0);
+                if (chosen != null && chosen.candidateId() != null) {
+                    first = rec.recommendations().stream().filter(o -> chosen.candidateId().equals(o.assessment().candidate().candidateId())).findFirst().orElse(first);
+                    title = "LLM 우선 검토: " + first.assessment().candidate().title();
+                } else title += ": " + first.assessment().candidate().title();
+                before = first.assessment().displayBeforeScore(); after = first.assessment().displayAfterScore();
+                delta = first.assessment().displayRiskReduction();
+            }
+            if (after != null) {
+                pdf.paragraph(title, INK);
+                renderScorePair(pdf, before, after, delta);
+            }
+            if (advisory != null && "NONE".equals(advisory.advice().preferredOption()))
+                pdf.paragraph("LLM 의견: 우선 검토 대안 미선택", AMBER);
+        } else if (noAttention) {
+            pdf.callout("현재 추가 조치 대상 없음", "기존 계획 유지 및 진척 업데이트 확인", LIGHT_GREEN, GREEN);
+        } else {
+            pdf.callout(recommendationsMessage(data), noOptionConclusion(data), LIGHT_AMBER, AMBER);
+        }
+        if (!data.scenarios().isEmpty()) {
+            var saved = data.scenarios().stream().sorted(java.util.Comparator
+                    .comparing((org.wonik.coreviaai_be.domain.management.risk.service.RiskScenarioService.ScenarioView sc)
+                            -> sc.simulation().riskReduction(), java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder()))
+                    .thenComparing(sc -> sc.scenarioId())).findFirst().orElseThrow();
+            var sim = saved.simulation();
+            pdf.keepBlock(105);
+            pdf.paragraph("저장 시나리오: " + saved.name(), INK);
+            renderScenarioComparison(pdf, sim.before().riskScore(), sim.after().riskScore(),
+                    sim.before().projectDelayDays(), sim.after().projectDelayDays(), sim.displayRiskReduction(),
+                    date(sim.after().projectExpectedEnd()), sim.after().overloadedCount());
+        }
+        List<String> followSteps = new ArrayList<>();
+        List<String> followLabels = new ArrayList<>();
+        if (advisory != null) {
+            String next = advisoryText(data, advisory, advisory.advice().pmNextSteps());
+            for (String step : next.split("(?<=[.!?])\\s+")) {
+                if (!step.isBlank()) {
+                    followSteps.add(step);
+                    followLabels.add("");
+                }
+            }
+        } else if (noAttention) {
+            followSteps.add("기존 계획 유지 및 다음 진척 업데이트 확인");
+            followLabels.add("진척 점검");
+        } else {
+            followSteps.add("남은 업무 및 부족 공수, 선행 업무 완료 일정 확인");
+            followLabels.add("일정 점검");
+            followSteps.add(hasOptions ? "지원 인력의 실제 역량 및 가용 공수 확인"
+                    : "추가 인력 확보 또는 기존 업무 범위 조정 검토");
+            followLabels.add("인력 조정 검토");
+            followSteps.add("마감일 및 변경 범위 협의 후 재분석");
+            followLabels.add("PM 결정");
+        }
+        // Keep the heading and complete compact cards together whenever they fit on one page.
+        float followHeight = pdf.sectionHeight("3. 후속 조치");
+        if (advisory != null) followHeight += pdf.paragraphHeight("LLM 제안 반영");
+        for (int i = 0; i < followSteps.size(); i++) {
+            followHeight += followUpHeight(pdf, followLabels.get(i), followSteps.get(i)) + 6;
+        }
+        pdf.keepBlock(Math.max(followHeight, 85));
+        pdf.subsection("3. 후속 조치");
+        if (advisory != null) pdf.paragraph("LLM 제안 반영", MUTED);
+        for (int i = 0; i < followSteps.size(); i++) {
+            followUp(pdf, i + 1, followLabels.get(i), followSteps.get(i));
+        }
     }
+
+    static String grade(Integer score) {
+        return score == null ? "미산정" : score == 0 ? "안전" : score < 30 ? "주의" : "위험";
+    }
+
+    static Color gradeColor(Integer score) {
+        return score == null ? MUTED : score == 0 ? GREEN : score < 30 ? AMBER : RED;
+    }
+
+    private void gradeBadge(RiskReportPdfLayout pdf, float center, float y, Integer score) throws IOException {
+        String label = grade(score);
+        float width = pdf.width(label, 8.5f, true) + 12;
+        pdf.badge(center - width / 2, y, label, width + 1, gradeColor(score),
+                score == null ? BACKGROUND : score == 0 ? LIGHT_GREEN : score < 30 ? LIGHT_AMBER : LIGHT_RED);
+    }
+
+    private void conclusionBar(RiskReportPdfLayout pdf, float x, float y, float w,
+            String label, Number count, int total, String unit, Color color) throws IOException {
+        pdf.drawText(x + 14, y, label, 10, false, MUTED);
+        pdf.drawRightText(x + w - 14, y, (count == null ? "-" : count) + " / " + total + unit,
+                12, true, count == null ? MUTED : count.longValue() == 0 ? GREEN : color, 100);
+        pdf.progressBar(x + 14, y + 8, w - 28, 6,
+                count == null || total == 0 ? Double.NaN : count.doubleValue(),
+                Math.max(1, total), count != null && count.longValue() == 0 ? GREEN : color);
+    }
+
+    private float followUpHeight(RiskReportPdfLayout pdf, String title, String text) throws IOException {
+        return (title.isBlank() ? 18 : 32) + pdf.wrap(text, 10.5f, false, CONTENT_WIDTH - 58).size() * 15;
+    }
+
+    private void followUp(RiskReportPdfLayout pdf, int index, String title, String text) throws IOException {
+        var lines = pdf.wrap(text, 10.5f, false, CONTENT_WIDTH - 58);
+        float height = followUpHeight(pdf, title, text);
+        pdf.keepBlock(height + 6);
+        float y = pdf.cursor();
+        pdf.card(MARGIN, y, CONTENT_WIDTH, height, WHITE);
+        pdf.drawText(MARGIN + 12, y + 25, String.valueOf(index), 16, true, MUTED);
+        if (!title.isBlank()) pdf.drawText(MARGIN + 36, y + 17, title, 11, true, INK);
+        float firstLine = title.isBlank() ? y + 19 : y + 34;
+        for (int j = 0; j < lines.size(); j++) pdf.drawText(MARGIN + 36, firstLine + j * 15, lines.get(j), 10.5f, false, INK);
+        pdf.moveTo(y + height + 6);
+    }
+
+    private void renderScenarioComparison(RiskReportPdfLayout pdf, Integer before, Integer after,
+            int beforeDays, int afterDays, Integer delta, String expectedEnd, long overloaded) throws IOException {
+        pdf.keepBlock(90);
+        float y = pdf.cursor(), w = CONTENT_WIDTH / 2;
+        pdf.card(MARGIN, y, CONTENT_WIDTH, 82, WHITE);
+        pdf.line(MARGIN + w, y + 9, MARGIN + w, y + 62, BORDER, .7f);
+        String[] labels = {"위험 점수", "종료 지연"};
+        String[] a = {score(before), beforeDays + "일"};
+        String[] b = {score(after), afterDays + "일"};
+        Color endColor = afterDays > 0 ? RED : GREEN;
+        for (int i = 0; i < 2; i++) {
+            float x = MARGIN + w * i;
+            Color c = i == 0 ? gradeColor(after) : endColor;
+            pdf.drawText(x + 12, y + 15, labels[i], 10, true, INK);
+            pdf.drawCenteredText(x + w * .34f, y + 31, "적용 전", 8, false, MUTED);
+            pdf.drawCenteredText(x + w * .78f, y + 31, "적용 후", 8, false, c);
+            pdf.drawCenteredText(x + w * .34f, y + 49, a[i], 17, true, MUTED);
+            pdf.drawCenteredText(x + w * .56f, y + 49, "→", 12, false, MUTED);
+            pdf.drawCenteredText(x + w * .78f, y + 49, b[i], 17, true, c);
+            if (i == 0) {
+                pdf.drawCenteredText(x + w * .34f, y + 61, grade(before), 8, true, gradeColor(before));
+                pdf.drawCenteredText(x + w * .78f, y + 61, grade(after), 8, true, c);
+            }
+        }
+        pdf.drawText(MARGIN + 12, y + 74, "예상 종료일 " + expectedEnd + " / 과부하 " + overloaded + "명", 8, false, MUTED);
+        pdf.drawRightText(MARGIN + CONTENT_WIDTH - 12, y + 74,
+                delta != null && delta == 0 ? "표시상 동일" : reduction(delta), 8, true, reductionColor(delta), 100);
+        pdf.moveTo(y + 90);
+    }
+
+    /** Show a bounded, verified graph excerpt; I05 is aggregate for each successor. */
+    private void renderDependencyEvidence(RiskReportPdfLayout pdf, RiskReportData data) throws IOException {
+        var groups = data.recommendations().decisionSupport().dependencyLinks().stream()
+                .filter(e -> e.successorInboundDelayWorkdays() > 0)
+                .collect(Collectors.groupingBy(RiskMitigationDecisionSupport.DependencyEvidence::successorId));
+        if (groups.isEmpty()) return;
+        var rows = groups.values().stream().sorted(java.util.Comparator
+                .<List<RiskMitigationDecisionSupport.DependencyEvidence>>comparingInt(
+                        list -> list.get(0).successorInboundDelayWorkdays()).reversed()
+                .thenComparingLong(list -> list.get(0).successorId())).limit(3)
+                .map(edges -> {
+                    var e = edges.get(0);
+                    String predecessors = edges.stream().map(link -> taskName(data, link.predecessorId()))
+                            .distinct().collect(Collectors.joining(", "));
+                    return predecessors + " → " + taskName(data, e.successorId())
+                            + " / 후행 전체 선행 영향 " + e.successorInboundDelayWorkdays()
+                            + "일 / 자체 추가 지연 " + e.successorOwnAdditionalDelayWorkdays() + "일";
+                }).collect(Collectors.joining("\n"));
+        pdf.callout("스냅샷 선후행 연결 (영업일 기준, 최대 3개 후행 업무)",
+                rows + "\n· 선행 영향은 후행 업무 기준 합계이며 개별 선행 업무의 기여량이 아님",
+                BACKGROUND, INK);
+    }
+
+    private void renderAdvisoryDetails(RiskReportPdfLayout pdf, RiskReportData data,
+            RiskMitigationProjectAdvisory.View advisory) throws IOException {
+        if (advisory == null) return;
+        pdf.section("AI 분석 의견 (LLM)");
+        pdf.paragraph(advisoryText(data, advisory, advisory.advice().rootCause()), INK);
+        renderDependencyEvidence(pdf, data);
+        pdf.paragraph(advisoryText(data, advisory, advisory.advice().priorityReason()), INK);
+        pdf.paragraph(advisoryText(data, advisory, advisory.advice().alternativeTradeoffs()), INK);
+        pdf.paragraph(advisoryText(data, advisory, advisory.advice().decisionBasis()), INK);
+        pdf.paragraph(advisoryText(data, advisory, advisory.advice().preconditions()), INK);
+    }
+
+
+
+
+
+    private RiskMitigationProjectAdvisory.View matchingAdvisory(RiskReportData data,
+            RiskMitigationProjectAdvisory.View advisory) {
+        if (advisory == null || data.recommendations() == null
+                || !"READY".equals(advisory.status()) || !"LLM".equals(advisory.source()) || advisory.advice() == null
+                || !Objects.equals(data.snapshotId(), advisory.snapshotId())
+                || !Objects.equals(data.recommendations().decisionSupport().diagnostics(), advisory.candidateDiagnostics())) return null;
+        var optionIds = data.recommendations().recommendations().stream()
+                .map(r -> r.assessment().candidate().candidateId()).collect(Collectors.toSet());
+        var combinationIds = data.recommendations().decisionSupport().combinationSearch().options().stream()
+                .map(o -> o.combinationId()).collect(Collectors.toSet());
+        if (advisory.optionRefs().stream().anyMatch(ref -> ref.candidateId() != null
+                ? !optionIds.contains(ref.candidateId()) : !combinationIds.contains(ref.combinationId()))) return null;
+        return advisory;
+    }
+
+    private String advisoryText(RiskReportData data, RiskMitigationProjectAdvisory.View advisory, String text) {
+        if (text == null) return "";
+        text = text.replace("잔존 위험", "대응 후 남는 위험")
+                .replace("잔존 과부하", "대응 후 남는 과부하")
+                .replace("잔존 지연", "대응 후 남는 지연")
+                .replace("BUSINESS_OWNER", "현업")
+                .replace("DEVELOPER", "개발자")
+                .replace("DELAY_OCCURRED", "지연 발생")
+                .replace("DELAY_RISK", "지연 위험")
+                .replace("PROGRESS_BEHIND", "진행 부진")
+                .replace("PROJECT_END", "프로젝트 종료")
+                .replace("FINISH_TO_START", "완료 후 시작");
+        var names = new java.util.HashMap<String, String>();
+        advisory.taskRefs().forEach((key, id) -> names.put(key, taskName(data, id)));
+        advisory.personRefs().forEach((key, id) -> names.put(key, personName(data, id)));
+        int pair = 0;
+        for (var ref : advisory.optionRefs()) {
+            if (ref.candidateId() != null) {
+                var ranked = data.recommendations().recommendations().stream()
+                        .filter(r -> ref.candidateId().equals(r.assessment().candidate().candidateId()))
+                        .findFirst().orElse(null);
+                if (ranked != null) names.put(ref.alias(), "단독 대안 전체 순위 " + ranked.priority() + " ("
+                        + ranked.assessment().candidate().changes().stream().map(c -> taskName(data, c.taskId()))
+                                .distinct().collect(Collectors.joining(", ")) + ")");
+            } else if (ref.combinationId() != null) {
+                var option = data.recommendations().decisionSupport().combinationSearch().options().stream()
+                        .filter(o -> ref.combinationId().equals(o.combinationId())).findFirst().orElse(null);
+                if (option != null) names.put(ref.alias(), "복합 대안 " + (++pair) + " ("
+                        + option.changes().stream().map(c -> taskName(data, c.taskId()))
+                                .distinct().collect(Collectors.joining(", ")) + ")");
+            }
+        }
+        names.put("NONE", "선택할 검증 대안 없음");
+        names.put("NO_AVAILABLE_HELPER", "지원 가능 인력 없음");
+        names.put("NO_ELIGIBLE_TASK", "탐색 조건에 맞는 대상 업무 없음");
+        names.put("NO_EVALUATED_OPTION", "평가 후보 없음");
+        names.put("NO_VERIFIED_OPTION", "검증된 개선 대안 없음");
+        names.put("OPTIONS_AVAILABLE", "검증 대안 있음");
+        var matcher = java.util.regex.Pattern.compile(
+                "(?<![A-Z_])(?:TASK_[A-Z]+|PERSON_[A-Z]+|OPTION_[A-Z]+|COMBO_[A-Z]+"
+                + "|NO_AVAILABLE_HELPER|NO_ELIGIBLE_TASK|NO_EVALUATED_OPTION|NO_VERIFIED_OPTION|OPTIONS_AVAILABLE|NONE)(?![A-Z_])")
+                .matcher(text);
+        StringBuilder result = new StringBuilder();
+        while (matcher.find()) matcher.appendReplacement(result, java.util.regex.Matcher.quoteReplacement(
+                names.getOrDefault(matcher.group(), "확인 필요 대상")));
+        matcher.appendTail(result);
+        return result.toString();
+    }
+
+
 
     /**
      * 실제 시뮬레이션 변경 조건을
@@ -1809,7 +2203,7 @@ public class RiskReportPdfRenderer {
                     case "EFFORT", "ESTIMATED_MD" ->
                             "예상 공수 변경";
 
-                    case "SCHEDULE", "DATES" ->
+                    case "SCHEDULE", "DATES", "TASK_DATES" ->
                             "업무 일정 변경";
 
                     case "PROGRESS" ->
@@ -1949,6 +2343,27 @@ public class RiskReportPdfRenderer {
                         : "자동 분석");
     }
 
+    private String noOptionConclusion(RiskReportData data) {
+        var rec = data.recommendations();
+        if (rec == null) return "후보 평가 정보 미조회 / 분석 결과 확인";
+        if (!rec.scoreAvailable()) return "승인 기준 계획 확인 후 다시 분석";
+        var d = rec.decisionSupport().diagnostics();
+        String check = "\n· 검토: 부족 공수, 추가 인력, 업무 범위 및 일정 조정";
+        if (d.availableHelperCount() == 0) {
+            return "현재 분석·자격 범위에서 지원 후보 부재 / 평가 " + d.evaluatedCount() + "건" + check;
+        }
+        if (d.evaluatedCount() == 0) return "현재 조건에서 평가된 후보 없음" + check;
+        String reasons = d.invalidReasons().entrySet().stream()
+                .sorted(java.util.Map.Entry.comparingByKey())
+                .map(e -> e.getKey().label() + " " + e.getValue() + "건").collect(Collectors.joining(" / "));
+        return "평가 " + d.evaluatedCount() + "건 / 개선 효과 미확인 " + d.noImprovementCount()
+                + "건 / 조건 불충족 " + d.invalidCount() + "건"
+                + (d.laterEndCount() > 0 ? " / 종료 악화 " + d.laterEndCount() + "건" : "")
+                + (d.overloadTransferCount() > 0 ? " / 신규 과부하 " + d.overloadTransferCount() + "건" : "")
+                + (reasons.isBlank() ? "" : "\n· 조건: " + reasons)
+                + (d.searchLimited() ? "\n· 탐색 한도 도달" : "") + check;
+    }
+
     private String recommendationsMessage(
             final RiskReportData data) {
 
@@ -1957,6 +2372,15 @@ public class RiskReportPdfRenderer {
             return "정량적 대응안 조회 결과 없음";
         }
 
+        var recommendation = data.recommendations();
+        if (!recommendation.scoreAvailable()) return "승인 기준 계획 확인 필요";
+        if (recommendation.exactRiskScore() != null && recommendation.exactRiskScore().signum() == 0
+                && recommendation.decisionSupport().reviewTasks().isEmpty()) return "현재 정량 개선 조치 불필요";
+        var diagnostics = recommendation.decisionSupport().diagnostics();
+        if (diagnostics.availableHelperCount() == 0
+                && !recommendation.decisionSupport().reviewTasks().isEmpty()) return "분석 범위 내 지원 가능한 인력 없음";
+        if (diagnostics.eligibleTaskCount() == 0) return "탐색 조건에 맞는 대상 업무 없음";
+        if (diagnostics.evaluatedCount() == 0) return "평가 가능한 대응 후보 없음";
         return "검증된 위험 감소 대응안 없음";
     }
 

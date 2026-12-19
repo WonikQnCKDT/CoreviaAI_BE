@@ -7,6 +7,12 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.function.LongPredicate;
+import java.util.function.ToIntFunction;
+import org.wonik.coreviaai_be.domain.management.risk.engine.RiskSimulationEngine;
+import org.wonik.coreviaai_be.domain.management.risk.engine.calc.OverloadIndicators;
 import java.util.Set;
 
 import org.wonik.coreviaai_be.domain.management.risk.engine.RiskEngine;
@@ -62,7 +68,62 @@ public final class RiskMitigationCandidateGenerator {
             boolean scoreAvailable,
             int evaluatedCount,
             boolean searchLimited,
-            List<RankedResponse> recommendations) {
+            List<RankedResponse> recommendations,
+            Diagnostics diagnostics) {
+    }
+
+    public record Diagnostics(int availableHelperCount, int eligibleTaskCount,
+            int evaluatedCount, int invalidCount, int noImprovementCount,
+            int laterEndCount, int overloadTransferCount, int acceptedCount,
+            boolean searchLimited, Map<RejectionReason, Integer> invalidReasons) {
+        public Diagnostics { invalidReasons = Map.copyOf(invalidReasons); }
+        public static Diagnostics empty() {
+            return new Diagnostics(0, 0, 0, 0, 0, 0, 0, 0, false, Map.of());
+        }
+    }
+
+    public enum RejectionReason {
+        DAILY_CAPACITY("일별 가용 공수 초과"),
+        BEFORE_EXPECTED_START("예상 시작일 이전 지원"),
+        OUTSIDE_ANALYSIS_PERIOD("분석 기간 초과"),
+        SCHEDULE_CONFLICT("기존 업무와 지원 일정 충돌"),
+        EXCEEDS_REMAINING_EFFORT("잔여 공수 초과"),
+        BEFORE_ALLOWED_START("분석 기준일 또는 계획 시작일 조건 불충족"),
+        INVALID_TARGET("지원 대상 업무 조건 불충족"),
+        INVALID_ASSIGNEE("지원 인력 자격 조건 불충족"),
+        DUPLICATE_ASSIGNEE("기존 담당자 중복 지원"),
+        CYCLE("선후행 순환"),
+        OTHER_CONSTRAINT("기타 제약 (세부 사유 미분류)");
+
+        private final String label;
+        RejectionReason(String label) { this.label = label; }
+        public String label() { return label; }
+    }
+
+    // Only known constraint categories are exposed; never expose exception text or IDs.
+    static RejectionReason classify(String message) {
+        if (message == null) return RejectionReason.OTHER_CONSTRAINT;
+        if (message.startsWith("지원 담당자의 일별 가용 공수")) return RejectionReason.DAILY_CAPACITY;
+        if (message.startsWith("지원 시작일이 업무 예상 시작일보다")) return RejectionReason.BEFORE_EXPECTED_START;
+        if (message.startsWith("지원 공수는 분석 기간 안에서")) return RejectionReason.OUTSIDE_ANALYSIS_PERIOD;
+        if (message.startsWith("지원 담당자의 예상 업무 일정과")) return RejectionReason.SCHEDULE_CONFLICT;
+        if (message.startsWith("지원 공수는 업무의 잔여 예상 공수를")
+                || message.startsWith("지원 공수가 잔여 예상 공수를")) return RejectionReason.EXCEEDS_REMAINING_EFFORT;
+        if (message.startsWith("지원 시작일은 분석 기준일 이후")) return RejectionReason.BEFORE_ALLOWED_START;
+        if (message.startsWith("진행 가능한 지원 대상 업무") || message.startsWith("기존 담당자가 없는 업무는")
+                || message.startsWith("완료된 업무는 가상 변경 대상")) return RejectionReason.INVALID_TARGET;
+        if (message.startsWith("기준 분석에 포함된 담당자만")) return RejectionReason.INVALID_ASSIGNEE;
+        if (message.startsWith("기존 업무 담당자를 추가 지원 인력으로")) return RejectionReason.DUPLICATE_ASSIGNEE;
+        return RejectionReason.OTHER_CONSTRAINT;
+    }
+
+    /** Check all measured people, not only the recipient or aggregate headcount. */
+    public static boolean introducesOverload(RiskResult before, RiskResult after) {
+        Set<Long> previouslyOverloaded = before.persons().stream()
+                .filter(RiskMitigationCandidateGenerator::isOverloaded)
+                .map(PersonLoadResult::personId).collect(java.util.stream.Collectors.toSet());
+        return after.persons().stream().filter(RiskMitigationCandidateGenerator::isOverloaded)
+                .anyMatch(person -> !previouslyOverloaded.contains(person.personId()));
     }
 
     /**
@@ -70,6 +131,13 @@ public final class RiskMitigationCandidateGenerator {
      */
     public static RecommendationResult generate(
             final RiskInput original) {
+
+        return generate(original, id -> true, candidate -> 0);
+    }
+
+    /** Current membership and role information are supplied by the application service. */
+    public static RecommendationResult generate(RiskInput original, LongPredicate eligibleHelper,
+            ToIntFunction<Candidate> roleRank) {
 
         if (original == null) {
 
@@ -87,7 +155,7 @@ public final class RiskMitigationCandidateGenerator {
                     false,
                     0,
                     false,
-                    List.of());
+                    List.of(), Diagnostics.empty());
         }
 
         final Search search =
@@ -99,6 +167,7 @@ public final class RiskMitigationCandidateGenerator {
                 before.persons()
                         .stream()
 
+                        .filter(person -> eligibleHelper.test(person.personId()))
                         .filter(person ->
                                 !isOverloaded(person))
 
@@ -132,6 +201,8 @@ public final class RiskMitigationCandidateGenerator {
                                                 impactRank(
                                                         task.impactStatus()))
 
+                                .thenComparing(Comparator.comparingInt(
+                                        (TaskRiskResult task) -> task.impact().i14()).reversed())
                                 .thenComparingInt(
                                         task ->
                                                 delayRank(
@@ -189,6 +260,7 @@ public final class RiskMitigationCandidateGenerator {
                 continue;
             }
 
+            search.eligibleTaskCount++;
             for (PersonLoadResult helper : availablePersons) {
 
                 if (search.isLimited()) {
@@ -202,13 +274,9 @@ public final class RiskMitigationCandidateGenerator {
                     continue;
                 }
 
-                generateSupport(
-                        search,
-                        task,
-                        result,
-                        helper,
-                        start,
-                        end);
+                if (!generateSupport(search, task, result, helper, start, end)) {
+                    search.deferred.add(new SupportTarget(task, result, helper, start, end));
+                }
 
                 generateReassignment(
                         search,
@@ -220,9 +288,21 @@ public final class RiskMitigationCandidateGenerator {
             }
         }
 
+        // Preserve the original candidate search first. Use only the remaining
+        // evaluation budget for flexible daily slots on previously unsuccessful pairs.
+        for (SupportTarget target : search.deferred) {
+            if (search.isLimited()) break;
+            generateDailySupport(search, target);
+        }
+
         final List<RankedResponse> ranked =
                 RiskMitigationEvaluator.rank(
-                                search.assessments)
+                                search.assessments,
+                                Comparator.comparingInt((Assessment a) -> search.quality.get(a.candidate().candidateId()).overloaded())
+                                        .thenComparing(a -> search.quality.get(a.candidate().candidateId()).peak(),
+                                                Comparator.nullsLast(Comparator.naturalOrder()))
+                                        .thenComparing(a -> search.quality.get(a.candidate().candidateId()).excess())
+                                        .thenComparingInt(a -> roleRank.applyAsInt(a.candidate())))
                         .stream()
                         .limit(MAX_RECOMMENDATIONS)
                         .toList();
@@ -231,7 +311,10 @@ public final class RiskMitigationCandidateGenerator {
                 true,
                 search.evaluatedCount,
                 search.isLimited(),
-                ranked);
+                ranked,
+                new Diagnostics(availablePersons.size(), search.eligibleTaskCount, search.evaluatedCount,
+                        search.invalidCount, search.noImprovementCount, search.laterEndCount,
+                        search.overloadTransferCount, search.assessments.size(), search.isLimited(), search.invalidReasons));
     }
 
     /**
@@ -275,7 +358,7 @@ public final class RiskMitigationCandidateGenerator {
     /**
      * 지원 인력 투입 후보를 생성한다.
      */
-    private static void generateSupport(
+    private static boolean generateSupport(
             final Search search,
             final TaskInput task,
             final TaskRiskResult result,
@@ -284,7 +367,7 @@ public final class RiskMitigationCandidateGenerator {
             final LocalDate end) {
 
         if (search.isLimited()) {
-            return;
+            return false;
         }
 
         final BigDecimal remaining =
@@ -316,7 +399,7 @@ public final class RiskMitigationCandidateGenerator {
                 date = date.plusDays(1)) {
 
             if (search.isLimited()) {
-                return;
+                return false;
             }
 
             if (!isWorkday(date)) {
@@ -379,9 +462,73 @@ public final class RiskMitigationCandidateGenerator {
 
                 // 동일 업무·담당자 조합의
                 // 최초 개선 가능 후보만 유지한다.
-                return;
+                return true;
             }
         }
+        return false;
+    }
+
+    private record SupportTarget(TaskInput task, TaskRiskResult result,
+                                 PersonLoadResult helper, LocalDate start, LocalDate end) {}
+
+    /**
+     * Explicit daily SUPPORT slots reuse persisted change semantics:
+     * one date, one helper, no more than that date's free MD.
+     * Do not change existing multi-day SUPPORT behavior or approved work.
+     */
+    private static void generateDailySupport(Search search, SupportTarget target) {
+        var task = target.task();
+        var helper = target.helper();
+        BigDecimal remaining = target.result().delay().d07();
+        BigDecimal shortage = target.result().delay().d09().max(BigDecimal.ZERO);
+        BigDecimal desired = (shortage.signum() > 0 ? shortage : remaining.min(BigDecimal.ONE))
+                .min(remaining).min(availableMd(helper)).setScale(2, RoundingMode.DOWN);
+        LocalDate supportEnd = task.endDate().isBefore(target.start())
+                ? target.end() : earlier(task.endDate(), target.end());
+
+        // Cache the exact same underlying W07 demand for each helper/day.
+        var calendar = new ArrayList<Change>();
+        for (LocalDate date = target.start(); !date.isAfter(supportEnd); date = date.plusDays(1)) {
+            if (!isWorkday(date)) continue;
+            LocalDate day = date;
+            BigDecimal free = search.dailyCapacity.computeIfAbsent(new PersonDay(helper.personId(), day),
+                    key -> dailyCapacity(search.original, key.personId(), key.day()));
+            if (free.signum() > 0) {
+                calendar.add(new Change(ChangeType.SUPPORT, task.id(), Set.of(helper.personId()),
+                        free, day, null, null, null, null));
+            }
+        }
+
+        // Try later starting slots as well; the existing simulation verifies expected
+        // start, cumulative MD, capacity and end-date effects. At most 15 changes so
+        // two such candidates still fit the existing 30-change combination/API limit.
+        for (int i = 0; i < calendar.size() && !search.isLimited(); i++) {
+            BigDecimal left = desired;
+            List<Change> slots = new ArrayList<>();
+            for (int j = i; j < calendar.size() && left.signum() > 0 && slots.size() < 15; j++) {
+                var free = calendar.get(j);
+                BigDecimal md = left.min(free.estimatedMd());
+                slots.add(new Change(ChangeType.SUPPORT, task.id(), Set.of(helper.personId()),
+                        md, free.startDate(), null, null, null, null));
+                left = left.subtract(md);
+            }
+            if (slots.isEmpty() || !search.attempted.add(List.copyOf(slots))) continue;
+            BigDecimal total = desired.subtract(left);
+            var candidate = new Candidate("DAILY-SUPPORT-" + task.id() + "-" + helper.personId()
+                    + "-" + slots.get(0).startDate(), "일별 여유 공수 지원 "
+                    + total.stripTrailingZeros().toPlainString() + " MD", slots);
+            if (search.evaluate(candidate)) return;
+        }
+    }
+
+    private record PersonDay(long personId, LocalDate day) {}
+
+    static BigDecimal dailyCapacity(RiskInput input, long helper, LocalDate day) {
+        BigDecimal demand = input.personTasks().stream()
+                .map(task -> OverloadIndicators.taskDemandInPeriod(helper, task, input.baseDate(), Set.of(day)))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return BigDecimal.ONE.subtract(demand).max(BigDecimal.ZERO).min(BigDecimal.ONE)
+                .setScale(2, RoundingMode.DOWN);
     }
 
     /**
@@ -468,7 +615,20 @@ public final class RiskMitigationCandidateGenerator {
         private final List<Assessment> assessments =
                 new ArrayList<>();
 
-        private int evaluatedCount;
+        private final List<SupportTarget> deferred = new ArrayList<>();
+        private final Map<PersonDay, BigDecimal> dailyCapacity = new HashMap<>();
+        private final Set<List<Change>> attempted = new java.util.HashSet<>();
+        private int evaluatedCount, eligibleTaskCount, invalidCount, noImprovementCount,
+                laterEndCount, overloadTransferCount;
+        private final Map<String, Quality> quality = new HashMap<>();
+        private final Map<RejectionReason, Integer> invalidReasons = new java.util.EnumMap<>(RejectionReason.class);
+
+        private void reject(RejectionReason reason) {
+            invalidCount++;
+            invalidReasons.merge(reason, 1, Integer::sum);
+        }
+
+        private record Quality(int overloaded, BigDecimal peak, BigDecimal excess) {}
 
         private Search(
                 final RiskInput original) {
@@ -489,19 +649,19 @@ public final class RiskMitigationCandidateGenerator {
                 return false;
             }
 
+            attempted.add(candidate.changes());
             evaluatedCount++;
 
             try {
 
-                final Assessment assessment =
-                        RiskMitigationEvaluator.evaluate(
-                                original,
-                                candidate);
+                final var evaluation = RiskSimulationEngine.evaluate(original, candidate.changes());
+                final Assessment assessment = RiskMitigationEvaluator.assess(candidate, evaluation);
 
                 // 위험 감소가 확인된 후보만 선정
                 if (assessment.status()
                         != EvaluationStatus.IMPROVED) {
 
+                    noImprovementCount++;
                     return false;
                 }
 
@@ -511,9 +671,21 @@ public final class RiskMitigationCandidateGenerator {
                         .isAfter(
                                 assessment.beforeExpectedEnd())) {
 
+                    laterEndCount++;
                     return false;
                 }
 
+                if (introducesOverload(evaluation.before(), evaluation.after())) {
+                    overloadTransferCount++;
+                    return false;
+                }
+                var persons = evaluation.after().persons();
+                quality.put(candidate.candidateId(), new Quality(
+                        (int) persons.stream().filter(RiskMitigationCandidateGenerator::isOverloaded).count(),
+                        persons.stream().map(PersonLoadResult::w04).filter(java.util.Objects::nonNull)
+                                .max(BigDecimal::compareTo).orElse(null),
+                        persons.stream().map(PersonLoadResult::w03).filter(java.util.Objects::nonNull)
+                                .filter(v -> v.signum() > 0).reduce(BigDecimal.ZERO, BigDecimal::add)));
                 assessments.add(assessment);
 
                 return true;
@@ -522,6 +694,7 @@ public final class RiskMitigationCandidateGenerator {
 
                 // 지원 가능 조건을 만족하지 않는
                 // 가상 후보는 제외한다.
+                reject(classify(ex.getMessage()));
                 return false;
 
             } catch (IllegalStateException ex) {
@@ -532,6 +705,7 @@ public final class RiskMitigationCandidateGenerator {
                         && ex.getMessage()
                                 .contains("순환")) {
 
+                    reject(RejectionReason.CYCLE);
                     return false;
                 }
 
