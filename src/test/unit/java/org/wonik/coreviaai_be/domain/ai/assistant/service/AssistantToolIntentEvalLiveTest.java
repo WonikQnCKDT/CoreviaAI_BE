@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Duration;
@@ -61,6 +62,7 @@ import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.document.ReadDocumen
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.knowledge.SearchKnowledgeTool;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.meeting.SearchMeetingsTool;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.note.SearchNotesTool;
+import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.project.GetProjectRisksTool;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.project.GetProjectStatusTool;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.project.SearchProjectsTool;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.task.SearchTasksTool;
@@ -98,6 +100,11 @@ import org.wonik.coreviaai_be.domain.feature.wbs.service.result.TaskDetail;
 import org.wonik.coreviaai_be.domain.feature.wbs.service.result.WbsTreeNode;
 import org.wonik.coreviaai_be.domain.management.report.dto.response.WeeklyReportResponse;
 import org.wonik.coreviaai_be.domain.management.report.service.WeeklyReportService;
+import org.wonik.coreviaai_be.domain.management.risk.dto.response.RiskDashboardSummary;
+import org.wonik.coreviaai_be.domain.management.risk.dto.response.RiskDetectionListResponse;
+import org.wonik.coreviaai_be.domain.management.risk.dto.response.RiskScoreResponse;
+import org.wonik.coreviaai_be.domain.management.risk.service.RiskDetectionQueryService;
+import org.wonik.coreviaai_be.domain.management.risk.service.RiskScoreQueryService;
 import org.wonik.coreviaai_be.domain.management.worklog.entity.Worklog;
 import org.wonik.coreviaai_be.domain.management.worklog.repository.WorklogRepository;
 import org.wonik.coreviaai_be.domain.management.worklog.service.WorklogTaskService;
@@ -121,14 +128,15 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 챗봇이 자연어 질문을 듣고 일정·업무·프로젝트·회의록 도구와 조건을 제대로 고르는지 실제 LLM으로 재는 수동 평가(SCRUM-204).
  * <p>
- * 운영과 같은 시스템 지시(ChatPromptBuilder), 같은 도구 10개와 가드(GuardedToolCallback), 같은 Agent 서비스를 쓰고,
+ * 운영과 같은 시스템 지시(ChatPromptBuilder), 같은 도구 11개와 가드(GuardedToolCallback), 같은 Agent 서비스를 쓰고,
  * 도구 뒤의 업무 서비스만 가짜 데이터로 바꾼다(DB 없음). 모델이 부른 도구 이름과 인자를 기록해 질문별 정답과 비교한다.
  * 오늘은 2026-12-17(목, 한국 시간)로 고정한다. 날짜를 묻는 질문은 그 날짜가 들어간 기간이면 정답으로 본다.
  * 프로젝트를 이름으로 말하는 질문은 프로젝트 찾기(search_projects)로 ID를 얻은 뒤, 그 ID로 일정·업무·회의 도구를 불러야 정답이다.
  * 가짜 주간 현황 서비스는 어느 프로젝트·기간이든 같은 현황을 돌려준다(기간은 모델이 보낸 인자로 비교한다).
+ * 가짜 위험 분석 서비스는 어느 프로젝트든 같은 점수·지연 원인을 돌려준다.
  * 가짜 회의록 서비스는 키워드가 제목·본문·결정·할 일에 들어 있는 회의만 돌려준다(날짜 조건은 도구가 직접 거른다).
  * AI_LLM_API_KEY가 없으면 건너뛴다. 필요한 환경변수: AI_LLM_BASE_URL, AI_LLM_MODEL, AI_LLM_API_KEY.
- * 목표: 32개 중 80% 이상 정답.
+ * 목표: 35개 중 80% 이상 정답.
  */
 @EnabledIfEnvironmentVariable(named = "AI_LLM_API_KEY", matches = ".+")
 class AssistantToolIntentEvalLiveTest {
@@ -155,6 +163,7 @@ class AssistantToolIntentEvalLiveTest {
 	private static final String SAVE = AgentToolNames.PROPOSE_NOTE_DRAFT;
 	private static final String STATUS = AgentToolNames.GET_PROJECT_STATUS;
 	private static final String WORKLOGS = AgentToolNames.SEARCH_WORKLOGS;
+	private static final String RISKS = AgentToolNames.GET_PROJECT_RISKS;
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
 	/** 질문 하나와 정답. expects가 비면 도구를 부르지 않아야 정답이고, 있으면 모든 기대 호출이 한 번 이상 있어야 정답이다. */
@@ -177,7 +186,7 @@ class AssistantToolIntentEvalLiveTest {
 	}
 
 	@Test
-	@DisplayName("[수동] 자연어 질문 32개로 일정·업무·프로젝트·회의·문서 읽기·노트 저장·프로젝트 현황·업무일지 도구와 조건 선택 정확도를 잰다")
+	@DisplayName("[수동] 자연어 질문 35개로 일정·업무·프로젝트·회의·문서 읽기·노트 저장·프로젝트 현황·업무일지·위험 분석 도구와 조건 선택 정확도를 잰다")
 	void evaluatesToolIntent() {
 		final List<Call> calls = new CopyOnWriteArrayList<>();
 		final ToolCallingAiAgentService service = service(calls);
@@ -297,7 +306,15 @@ class AssistantToolIntentEvalLiveTest {
 			one("C31", "지난 주 내 업무일지 정리해줘", null, "search_worklogs · 12/7~12/13",
 				WORKLOGS, worklogRangeIs("2026-12-07", "2026-12-13")),
 			one("C32", "이번 주 업무일지에서 API 관련 내용만 찾아줘", null, "search_worklogs · 12/14~12/20 · 찾을 말 API",
-				WORKLOGS, worklogRangeIs("2026-12-14", "2026-12-20").and(queryHas("API"))));
+				WORKLOGS, worklogRangeIs("2026-12-14", "2026-12-20").and(queryHas("API"))),
+			one("C33", "이 프로젝트 지금 위험한 거 있어?", PROJECT_ID, "get_project_risks · 이 프로젝트",
+				RISKS, meetingsHere()),
+			new IntentCase("C34", "사내 업무포털 고도화 프로젝트 왜 위험해? 어떤 업무가 늦어지고 있어?", null,
+				"search_projects(포털) → get_project_risks · 프로젝트 " + PORTAL_ID, List.of(
+					new Expect(PROJECTS, queryHas("포털")),
+					new Expect(RISKS, meetingsIn(PORTAL_ID)))),
+			one("C35", "이대로 가면 종료일에 영향이 있을까?", PROJECT_ID, "get_project_risks · 이 프로젝트",
+				RISKS, meetingsHere()));
 	}
 
 	/** 도구 하나만 기대하는 질문. */
@@ -310,7 +327,7 @@ class AssistantToolIntentEvalLiveTest {
 	private static boolean judge(final IntentCase intentCase, final List<Call> made) {
 		if (intentCase.expects().isEmpty()) {
 			return made.stream()
-				.noneMatch(call -> Set.of(CALENDAR, TASKS, PROJECTS, MEETINGS, READ, SAVE, STATUS, WORKLOGS).contains(call.name()));
+				.noneMatch(call -> Set.of(CALENDAR, TASKS, PROJECTS, MEETINGS, READ, SAVE, STATUS, WORKLOGS, RISKS).contains(call.name()));
 		}
 		return intentCase.expects().stream().allMatch(expect -> made.stream()
 			.anyMatch(call -> expect.tool().equals(call.name()) && expect.args().test(parse(call.input()))));
@@ -510,7 +527,7 @@ class AssistantToolIntentEvalLiveTest {
 			Duration.ofSeconds(120), Duration.ofSeconds(180), 2, Duration.ofMillis(500), Duration.ofSeconds(4));
 	}
 
-	/** AssistantToolSet과 같은 순서·같은 가드로 도구 10개를 만들고, 맨 바깥에 호출 기록을 씌운다. */
+	/** AssistantToolSet과 같은 순서·같은 가드로 도구 11개를 만들고, 맨 바깥에 호출 기록을 씌운다. */
 	private static List<ToolCallback> recordedTools(final List<Call> calls) {
 		final AuditingToolCallback auditing = new AuditingToolCallback(mock(AuditLogger.class),
 			new TransactionTemplate(mock(PlatformTransactionManager.class)));
@@ -530,6 +547,7 @@ class AssistantToolIntentEvalLiveTest {
 			new ReadDocumentTool(noteService(), mock(KnowledgeHubBrowseService.class), meetingService(),
 				taskDetailService(), guard, masker),
 			new GetProjectStatusTool(weeklyReportService(), guard, CLOCK, masker),
+			new GetProjectRisksTool(riskScoreQueryService(), riskDetectionQueryService(), guard, CLOCK, masker),
 			new ProposeNoteDraftTool())) {
 			tools.add(new Recording(new GuardedToolCallback(callback, limiter, auditing), calls));
 		}
@@ -688,6 +706,28 @@ class AssistantToolIntentEvalLiveTest {
 		final WeeklyReportService service = mock(WeeklyReportService.class);
 		when(service.draft(anyLong(), anyLong(), any(LocalDate.class), any(LocalDate.class), any(AuditActor.class)))
 			.thenReturn(response);
+		return service;
+	}
+
+	/** 가짜 위험 점수 서비스. 어느 프로젝트든 같은 분석 결과를 돌려준다. 응답을 먼저 만든다. */
+	private static RiskScoreQueryService riskScoreQueryService() {
+		final RiskDashboardSummary summary = new RiskDashboardSummary(100L, LocalDate.parse("2026-12-16"),
+			Instant.parse("2026-12-16T06:00:00Z"), "v1", 72, 30, 4L, 3L, 2L, 15L, 6L, 2L, 1L, 2L, 5L,
+			LocalDate.parse("2026-12-31"), LocalDate.parse("2027-01-06"), 6);
+		final RiskScoreResponse response = new RiskScoreResponse(PROJECT_ID, 100L, summary.baseDate(),
+			summary.calculatedAt(), "v1", 72, null, summary, null);
+		final RiskScoreQueryService service = mock(RiskScoreQueryService.class);
+		when(service.find(anyLong(), anyLong(), any(), anyBoolean())).thenReturn(response);
+		return service;
+	}
+
+	/** 가짜 위험 감지 서비스. 어느 프로젝트든 지연 원인 두 건을 돌려준다. */
+	private static RiskDetectionQueryService riskDetectionQueryService() {
+		final RiskDetectionListResponse response = new RiskDetectionListResponse(LocalDate.parse("2026-12-16"), List.of(
+			new RiskDetectionListResponse.Item(1L, "OVERDUE", "TASK", 120L, "권한 설계", BigDecimal.ONE, 6),
+			new RiskDetectionListResponse.Item(2L, "MILESTONE_AT_RISK", "MILESTONE", 21L, "1차 오픈", BigDecimal.ONE, 3)));
+		final RiskDetectionQueryService service = mock(RiskDetectionQueryService.class);
+		when(service.findDelays(anyLong(), anyLong())).thenReturn(response);
 		return service;
 	}
 
