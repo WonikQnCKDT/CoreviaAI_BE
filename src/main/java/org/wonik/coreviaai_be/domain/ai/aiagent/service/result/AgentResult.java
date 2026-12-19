@@ -13,6 +13,7 @@ import java.util.Map;
  *   <li>NO_EVIDENCE는 출처가 없고 AI가 쓴 글이 아니다(정해진 안내 문구, 기존 KB 질의응답과 같은 방식).</li>
  *   <li>UNSUPPORTED는 출처가 없다.</li>
  *   <li>같은 원본(같은 종류·같은 ID)의 출처는 하나로 합친다(먼저 온 것을 남긴다).</li>
+ *   <li>화면 이동 안내(navigation)는 ANSWERED일 때만 있을 수 있다. 없으면 null이다.</li>
  * </ul>
  *
  * @param outcome       처리 결과 종류
@@ -21,6 +22,7 @@ import java.util.Map;
  * @param sources       답변의 출처. 없으면 빈 목록
  * @param pendingAction 사용자 확인이 필요한 저장 제안. NEEDS_CONFIRMATION일 때만 있다
  * @param intent        Agent가 판단한 의도(로그·화면 참고용)
+ * @param navigation    화면이 이동할 곳 안내. ANSWERED일 때만 있을 수 있고 없으면 null
  */
 public record AgentResult(
 	AgentOutcome outcome,
@@ -28,11 +30,18 @@ public record AgentResult(
 	boolean aiGenerated,
 	List<AgentSource> sources,
 	AgentPendingAction pendingAction,
-	AgentIntent intent
+	AgentIntent intent,
+	AgentNavigation navigation
 ) {
 
 	/** 근거가 없을 때 보여 주는 정해진 문구. 기존 KB 질의응답과 같다 */
 	public static final String NO_EVIDENCE_MESSAGE = "관련 문서 없음";
+
+	/** 이동 안내 없이 만든다. 기존 생성 방식을 그대로 쓸 수 있게 둔다 */
+	public AgentResult(final AgentOutcome outcome, final String answer, final boolean aiGenerated,
+		final List<AgentSource> sources, final AgentPendingAction pendingAction, final AgentIntent intent) {
+		this(outcome, answer, aiGenerated, sources, pendingAction, intent, null);
+	}
 
 	public AgentResult {
 		if (outcome == null) {
@@ -54,12 +63,21 @@ public record AgentResult(
 		if (outcome == AgentOutcome.UNSUPPORTED && !sources.isEmpty()) {
 			throw new IllegalArgumentException("UNSUPPORTED는 출처가 없어야 한다");
 		}
+		if (navigation != null && outcome != AgentOutcome.ANSWERED) {
+			throw new IllegalArgumentException("이동 안내는 ANSWERED일 때만 있을 수 있다");
+		}
 	}
 
 	/** 답변한 경우 */
 	public static AgentResult answered(final AgentIntent intent, final String answer, final boolean aiGenerated,
 		final List<AgentSource> sources) {
 		return new AgentResult(AgentOutcome.ANSWERED, answer, aiGenerated, sources, null, intent);
+	}
+
+	/** 답변하면서 화면 이동을 안내하는 경우. 이동 안내가 null이면 일반 답변과 같다 */
+	public static AgentResult answered(final AgentIntent intent, final String answer, final boolean aiGenerated,
+		final List<AgentSource> sources, final AgentNavigation navigation) {
+		return new AgentResult(AgentOutcome.ANSWERED, answer, aiGenerated, sources, null, intent, navigation);
 	}
 
 	/** 조회는 정상이었지만 근거가 없는 경우. 정해진 문구만 돌려준다 */

@@ -26,6 +26,10 @@ import org.wonik.aiserver.llm.GovernedChatModel;
 import org.wonik.coreviaai_be.domain.ai.aiagent.service.command.AgentMessage;
 import org.wonik.coreviaai_be.domain.ai.aiagent.service.command.AgentPageContext;
 import org.wonik.coreviaai_be.domain.ai.aiagent.service.command.AgentRequest;
+import org.wonik.coreviaai_be.domain.ai.aiagent.service.result.AgentNavigation;
+import org.wonik.coreviaai_be.domain.ai.aiagent.service.result.AgentOutcome;
+import org.wonik.coreviaai_be.domain.ai.aiagent.service.result.AgentResult;
+import org.wonik.coreviaai_be.domain.ai.assistant.collector.ToolCallCollector;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.ToolContextKeys;
 import org.wonik.coreviaai_be.domain.ai.assistant.config.AssistantToolSet;
 import org.wonik.coreviaai_be.domain.ai.assistant.policy.AssistantTextMasker;
@@ -95,6 +99,66 @@ class ToolCallingAiAgentServiceTest {
 		assertThat(capturedContext())
 			.containsEntry(ToolContextKeys.NOTE_ID, 3L)
 			.containsEntry(ToolContextKeys.PROJECT_ID, 7L);
+	}
+
+	@Test
+	@DisplayName("이동 안내가 있으면 답변과 함께 돌려주고 안내를 그대로 담는다")
+	void returnsNavigationWithAnswer() {
+		modelNavigates("리스크 보고서 탭으로 이동합니다.", false);
+
+		final AgentResult result = service.answer(ACTOR, request(new AgentPageContext(null, 7L)), null);
+
+		assertThat(result.outcome()).isEqualTo(AgentOutcome.ANSWERED);
+		assertThat(result.answer()).isEqualTo("리스크 보고서 탭으로 이동합니다.");
+		assertThat(result.navigation()).isEqualTo(AgentNavigation.riskReport(7L));
+	}
+
+	@Test
+	@DisplayName("조회했음이 표시되고 출처가 없어도 이동 안내가 있으면 관련 문서 없음으로 바꾸지 않는다")
+	void navigationBeatsNoEvidence() {
+		modelNavigates("보고서 탭으로 이동합니다.", true);
+
+		final AgentResult result = service.answer(ACTOR, request(new AgentPageContext(null, 7L)), null);
+
+		assertThat(result.outcome()).isEqualTo(AgentOutcome.ANSWERED);
+		assertThat(result.answer()).isNotEqualTo(AgentResult.NO_EVIDENCE_MESSAGE);
+		assertThat(result.navigation()).isNotNull();
+	}
+
+	@Test
+	@DisplayName("모델이 문장을 쓰지 않아도 이동 안내가 있으면 정해진 안내 문구로 돌려준다")
+	void navigationUsesFallbackMessage() {
+		modelNavigates("", false);
+
+		final AgentResult result = service.answer(ACTOR, request(new AgentPageContext(null, 7L)), null);
+
+		assertThat(result.answer()).isEqualTo(ToolCallingAiAgentService.NAVIGATION_MESSAGE);
+		assertThat(result.navigation()).isEqualTo(AgentNavigation.riskReport(7L));
+	}
+
+	@Test
+	@DisplayName("이동 안내가 없으면 결과의 navigation은 null이다")
+	void noNavigationByDefault() {
+		final AgentResult result = service.answer(ACTOR, request(AgentPageContext.EMPTY), null);
+
+		assertThat(result.navigation()).isNull();
+	}
+
+	/** 가짜 모델이 도구처럼 수집함에 이동 안내를 담고 글 조각을 돌려준다. 글이 비면 조각을 보내지 않는다. */
+	private void modelNavigates(final String text, final boolean alsoSearched) {
+		doAnswer(invocation -> {
+			final Map<String, Object> context = invocation.getArgument(5);
+			final ToolCallCollector collector = (ToolCallCollector) context.get(ToolContextKeys.COLLECTOR);
+			if (alsoSearched) {
+				collector.markSearched();
+			}
+			collector.navigate(AgentNavigation.riskReport(7L));
+			final Consumer<String> onDelta = invocation.getArgument(7);
+			if (!text.isEmpty()) {
+				onDelta.accept(text);
+			}
+			return null;
+		}).when(chatModel).streamWithTools(any(), any(), any(), any(), any(), any(), any(), any());
 	}
 
 	@SuppressWarnings("unchecked")

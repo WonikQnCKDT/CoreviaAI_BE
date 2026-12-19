@@ -58,6 +58,7 @@ import org.wonik.coreviaai_be.domain.ai.assistant.audit.AuditingToolCallback;
 import org.wonik.coreviaai_be.domain.ai.assistant.audit.GuardedToolCallback;
 import org.wonik.coreviaai_be.domain.ai.assistant.config.AssistantToolSet;
 import org.wonik.coreviaai_be.domain.ai.assistant.policy.AssistantTextMasker;
+import org.wonik.coreviaai_be.domain.ai.assistant.tool.navigation.OpenRiskReportTool;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.ProjectDataGuard;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.calendar.SearchCalendarTool;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.document.ReadDocumentTool;
@@ -146,7 +147,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 챗봇이 자연어 질문을 듣고 일정·업무·프로젝트·회의록 도구와 조건을 제대로 고르는지 실제 LLM으로 재는 수동 평가(SCRUM-204).
  * <p>
- * 운영과 같은 시스템 지시(ChatPromptBuilder), 같은 도구 13개와 가드(GuardedToolCallback), 같은 Agent 서비스를 쓰고,
+ * 운영과 같은 시스템 지시(ChatPromptBuilder), 같은 도구 14개와 가드(GuardedToolCallback), 같은 Agent 서비스를 쓰고,
  * 도구 뒤의 업무 서비스만 가짜 데이터로 바꾼다(DB 없음). 모델이 부른 도구 이름과 인자를 기록해 질문별 정답과 비교한다.
  * 오늘은 2026-12-17(목, 한국 시간)로 고정한다. 날짜를 묻는 질문은 그 날짜가 들어간 기간이면 정답으로 본다.
  * 프로젝트를 이름으로 말하는 질문은 프로젝트 찾기(search_projects)로 ID를 얻은 뒤, 그 ID로 일정·업무·회의 도구를 불러야 정답이다.
@@ -155,7 +156,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 가짜 프로젝트 노트 서비스는 어느 프로젝트든 같은 노트 3개(API 명세 정리·회의 메모·디자인 가이드)를 돌려주고, 찾는 말은 도구가 직접 거른다.
  * 가짜 회의록 서비스는 키워드가 제목·본문·결정·할 일에 들어 있는 회의만 돌려준다(날짜 조건은 도구가 직접 거른다).
  * AI_LLM_API_KEY가 없으면 건너뛴다. 필요한 환경변수: AI_LLM_BASE_URL, AI_LLM_MODEL, AI_LLM_API_KEY.
- * 목표: 41개 중 80% 이상 정답.
+ * 목표: 45개 중 80% 이상 정답.
  */
 @EnabledIfEnvironmentVariable(named = "AI_LLM_API_KEY", matches = ".+")
 class AssistantToolIntentEvalLiveTest {
@@ -184,6 +185,7 @@ class AssistantToolIntentEvalLiveTest {
 	private static final String WORKLOGS = AgentToolNames.SEARCH_WORKLOGS;
 	private static final String RISKS = AgentToolNames.GET_PROJECT_RISKS;
 	private static final String RECOMMEND = AgentToolNames.GET_RISK_RECOMMENDATIONS;
+	private static final String OPEN_REPORT = AgentToolNames.OPEN_RISK_REPORT;
 	private static final String NOTES = AgentToolNames.SEARCH_NOTES;
 	private static final String PROJECT_NOTES = AgentToolNames.SEARCH_PROJECT_NOTES;
 	private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -208,7 +210,7 @@ class AssistantToolIntentEvalLiveTest {
 	}
 
 	@Test
-	@DisplayName("[수동] 자연어 질문 41개로 일정·업무·프로젝트·회의·문서 읽기·노트 저장·프로젝트 현황·업무일지·위험 분석·위험 대응 방안·프로젝트 노트 도구와 조건 선택 정확도를 잰다")
+	@DisplayName("[수동] 자연어 질문 45개로 일정·업무·프로젝트·회의·문서 읽기·노트 저장·프로젝트 현황·업무일지·위험 분석·위험 대응 방안·프로젝트 노트 도구와 조건 선택 정확도를 잰다")
 	void evaluatesToolIntent() {
 		final List<Call> calls = new CopyOnWriteArrayList<>();
 		final ToolCallingAiAgentService service = service(calls);
@@ -353,7 +355,19 @@ class AssistantToolIntentEvalLiveTest {
 					new Expect(PROJECTS, queryHas("포털")),
 					new Expect(RECOMMEND, meetingsIn(PORTAL_ID)))),
 			one("C41", "위험 점수 낮추는 방법 추천해줘", PROJECT_ID, "get_risk_recommendations · 이 프로젝트",
-				RECOMMEND, meetingsHere()));
+				RECOMMEND, meetingsHere()),
+			one("C42", "오늘 한 일로 업무일지 써줘", null, "search_worklogs · 오늘 · 12/17",
+				WORKLOGS, worklogRangeIs("2026-12-17", "2026-12-17")),
+			new IntentCase("C43", "오늘 한 일로 업무일지 써서 내 노트에 저장해줘", null, null,
+				"search_worklogs · 오늘 · 12/17 → propose_note_draft · 개인 노트", List.of(
+					new Expect(WORKLOGS, worklogRangeIs("2026-12-17", "2026-12-17")),
+					new Expect(SAVE, savesPersonal()))),
+			one("C44", "이 프로젝트 리스크 보고서 만들어줘", PROJECT_ID, "open_risk_report · 이 프로젝트",
+				OPEN_REPORT, meetingsHere()),
+			new IntentCase("C45", "사내 업무포털 고도화 프로젝트 리스크 보고서 보여줘", null,
+				"search_projects(포털) → open_risk_report · 프로젝트 " + PORTAL_ID, List.of(
+					new Expect(PROJECTS, queryHas("포털")),
+					new Expect(OPEN_REPORT, meetingsIn(PORTAL_ID)))));
 	}
 
 	/** 도구 하나만 기대하는 질문. */
@@ -366,7 +380,7 @@ class AssistantToolIntentEvalLiveTest {
 	private static boolean judge(final IntentCase intentCase, final List<Call> made) {
 		if (intentCase.expects().isEmpty()) {
 			return made.stream()
-				.noneMatch(call -> Set.of(CALENDAR, TASKS, PROJECTS, MEETINGS, READ, SAVE, STATUS, WORKLOGS, RISKS, RECOMMEND, PROJECT_NOTES).contains(call.name()));
+				.noneMatch(call -> Set.of(CALENDAR, TASKS, PROJECTS, MEETINGS, READ, SAVE, STATUS, WORKLOGS, RISKS, RECOMMEND, OPEN_REPORT, PROJECT_NOTES).contains(call.name()));
 		}
 		return intentCase.expects().stream().allMatch(expect -> made.stream()
 			.anyMatch(call -> expect.tool().equals(call.name()) && expect.args().test(parse(call.input()))));
@@ -566,7 +580,7 @@ class AssistantToolIntentEvalLiveTest {
 			Duration.ofSeconds(120), Duration.ofSeconds(180), 2, Duration.ofMillis(500), Duration.ofSeconds(4));
 	}
 
-	/** AssistantToolSet과 같은 순서·같은 가드로 도구 13개를 만들고, 맨 바깥에 호출 기록을 씌운다. */
+	/** AssistantToolSet과 같은 순서·같은 가드로 도구 14개를 만들고, 맨 바깥에 호출 기록을 씌운다. */
 	private static List<ToolCallback> recordedTools(final List<Call> calls) {
 		final AuditingToolCallback auditing = new AuditingToolCallback(mock(AuditLogger.class),
 			new TransactionTemplate(mock(PlatformTransactionManager.class)));
@@ -592,6 +606,7 @@ class AssistantToolIntentEvalLiveTest {
 			new GetProjectRisksTool(riskScoreQueryService(), riskDetectionQueryService(), guard, CLOCK, masker),
 			new GetRiskRecommendationsTool(riskRecommendationService(), riskDetectionQueryService(), manualSnapshotRepository(),
 				guard, CLOCK, masker),
+			new OpenRiskReportTool(riskDetectionQueryService(), guard),
 			new ProposeNoteDraftTool())) {
 			tools.add(new Recording(new GuardedToolCallback(callback, limiter, auditing), calls));
 		}
@@ -710,7 +725,9 @@ class AssistantToolIntentEvalLiveTest {
 			worklog(501L, "2026-12-08", "로그인 API 설계 회의에 참석했다."),
 			worklog(502L, "2026-12-10", "DB 스키마를 검토했다."),
 			worklog(503L, "2026-12-15", "권한 설계 문서를 쓰고 API 연동을 점검했다."),
-			worklog(504L, "2026-12-16", "통합 테스트 시나리오를 정리했다."));
+			worklog(504L, "2026-12-16", "통합 테스트 시나리오를 정리했다."),
+			// 업무 기록만 남기고 일지 글은 쓰지 않은 날(서버는 이때 글 없는 일지 행을 만든다)
+			worklog(505L, "2026-12-17", null));
 		final WorklogRepository repository = mock(WorklogRepository.class);
 		when(repository.findByUserIdAndLogDateBetweenOrderByLogDateAsc(anyLong(), any(LocalDate.class), any(LocalDate.class)))
 			.thenAnswer(invocation -> logs.stream()
@@ -726,14 +743,23 @@ class AssistantToolIntentEvalLiveTest {
 		return log;
 	}
 
-	/** 가짜 업무 기록 서비스. 12/16 일지에만 업무 기록 한 건이 있다. */
+	/** 가짜 업무 기록 서비스. 12/16과 12/17 일지에만 업무 기록 한 건씩 있다. */
 	private static WorklogTaskService worklogTaskService() {
 		final WorklogTaskService service = mock(WorklogTaskService.class);
-		when(service.findOwned(anyLong(), any(LocalDate.class), anyInt(), anyInt())).thenAnswer(invocation ->
-			LocalDate.parse("2026-12-16").equals(invocation.getArgument(1, LocalDate.class))
-				? new WorklogTaskPage(List.of(new WorklogTaskResult(601L, 120L, USER_ID, LocalDate.parse("2026-12-16"),
-					"권한 설계 문서 작성", 60, 120, false, 0L)), false)
-				: new WorklogTaskPage(List.of(), false));
+		final WorklogTaskResult before = new WorklogTaskResult(601L, 120L, USER_ID, LocalDate.parse("2026-12-16"),
+			"권한 설계 문서 작성", 60, 120, false, 0L);
+		final WorklogTaskResult today = new WorklogTaskResult(602L, 121L, USER_ID, LocalDate.parse("2026-12-17"),
+			"챗봇 업무일지 조회 도구 구현", 80, 180, false, 0L);
+		when(service.findOwned(anyLong(), any(LocalDate.class), anyInt(), anyInt())).thenAnswer(invocation -> {
+			final LocalDate date = invocation.getArgument(1, LocalDate.class);
+			if (LocalDate.parse("2026-12-16").equals(date)) {
+				return new WorklogTaskPage(List.of(before), false);
+			}
+			if (LocalDate.parse("2026-12-17").equals(date)) {
+				return new WorklogTaskPage(List.of(today), false);
+			}
+			return new WorklogTaskPage(List.of(), false);
+		});
 		return service;
 	}
 
