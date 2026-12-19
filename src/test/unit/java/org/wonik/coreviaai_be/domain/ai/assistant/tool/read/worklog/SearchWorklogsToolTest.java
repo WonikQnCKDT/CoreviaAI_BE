@@ -216,6 +216,60 @@ class SearchWorklogsToolTest {
 	}
 
 	@Test
+	@DisplayName("글은 비어 있어도 업무 기록이 있는 날은 글 없이 돌려주고 출처도 남긴다")
+	void returnsDayWithTaskRecordsButNoText() {
+		returnsLogs(log(41L, "2026-12-17", null));
+		when(worklogTaskService.findOwned(anyLong(), any(LocalDate.class), anyInt(), anyInt()))
+			.thenReturn(new WorklogTaskPage(List.of(taskRecord(7L, "로그인 API 구현", 60, 90, false)), false));
+		final ToolCallCollector collector = new ToolCallCollector();
+
+		final String result = tool().searchWorklogs("TODAY", null, null, null, context(collector));
+
+		assertThat(result).contains(
+			"\"id\":41", "\"content\":\"\"", "\"textWritten\":false", "\"taskId\":7", "로그인 API 구현");
+		assertThat(collector.sources()).extracting(AgentSource::type, AgentSource::sourceId)
+			.containsExactly(tuple(AgentSourceType.WORKLOG, 41L));
+	}
+
+	@Test
+	@DisplayName("글이 있는 일지에는 textWritten 표시를 붙이지 않는다")
+	void writtenLogHasNoTextWrittenFlag() {
+		returnsLogs(log(31L, "2026-12-16", "API 설계 문서 정리"));
+
+		final String result = tool().searchWorklogs("YESTERDAY", null, null, null, context(new ToolCallCollector()));
+
+		assertThat(result).doesNotContain("textWritten");
+	}
+
+	@Test
+	@DisplayName("찾을 말이 있으면 글이 빈 일지는 업무 기록이 있어도 돌려주지 않는다")
+	void keywordSkipsDayWithoutText() {
+		returnsLogs(log(41L, "2026-12-17", null));
+		when(worklogTaskService.findOwned(anyLong(), any(LocalDate.class), anyInt(), anyInt()))
+			.thenReturn(new WorklogTaskPage(List.of(taskRecord(7L, "로그인 API 구현", 60, 90, false)), false));
+		final ToolCallCollector collector = new ToolCallCollector();
+
+		final String result = tool().searchWorklogs("TODAY", null, null, "API", context(collector));
+
+		assertThat(result).doesNotContain("\"id\":41");
+		assertThat(collector.sources()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("글이 빈 날의 업무 기록을 읽지 못하면 그 일지는 돌려주지 않는다")
+	void skipsBlankDayWhenTaskRecordsFail() {
+		returnsLogs(log(41L, "2026-12-17", null));
+		when(worklogTaskService.findOwned(anyLong(), any(LocalDate.class), anyInt(), anyInt()))
+			.thenThrow(new CustomException(ErrorCode.WORKLOG_NOT_FOUND));
+		final ToolCallCollector collector = new ToolCallCollector();
+
+		final String result = tool().searchWorklogs("TODAY", null, null, null, context(collector));
+
+		assertThat(result).contains("\"items\":[]");
+		assertThat(collector.sources()).isEmpty();
+	}
+
+	@Test
 	@DisplayName("일지가 없으면 빈 목록을 돌려주고 조회는 했다고 표시한다")
 	void emptyResult() {
 		returnsLogs();
