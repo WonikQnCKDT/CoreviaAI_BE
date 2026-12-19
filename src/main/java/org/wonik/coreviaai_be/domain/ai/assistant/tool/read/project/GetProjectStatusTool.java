@@ -24,6 +24,7 @@ import org.wonik.coreviaai_be.domain.ai.aiagent.service.result.AgentSourceType;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.AssistantToolContext;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.ToolCallCollector;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.ToolContextKeys;
+import org.wonik.coreviaai_be.domain.ai.assistant.policy.AssistantTextMasker;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.ToolResponses;
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.ProjectDataGuard;
 import org.wonik.coreviaai_be.domain.management.report.dto.response.WeeklyReportResponse;
@@ -46,6 +47,8 @@ import org.wonik.global.common.time.BusinessCalendar;
  * 진척률·건수는 서버가 센 값이다. 서비스의 초안 문장(draftText)은 참고용이며, 최종 보고서는 모델이 앞선 대화와 합쳐 쓴다.
  * 보고서를 저장하지 않는다(설계서: 저장 기능은 별도). 서비스는 감사 기록(AI_WEEKLY_REPORT_REQUESTED)만 남긴다.
  * 모델에는 업무·마일스톤·이슈 제목과 숫자만 보내고, 담당자·작성자 이름은 보내지 않는다(NFR-09).
+ * 모델에 보내는 모든 문장(단계·제목·초안·요청)은 {@link AssistantTextMasker}로 민감정보를 가린다(SCRUM-114).
+ * 사용자 화면에 나가는 출처 제목은 다른 조회 도구와 같이 가리지 않는다.
  * <p>
  * 보여 준 업무와 마일스톤은 출처(AgentSource)로 남긴다(NFR-10). "조회했음"(markSearched)은 표시하지 않는다.
  * 표시하면 출처가 없을 때 최종 답이 "관련 문서 없음"으로 바뀌는데, 현황은 업무가 0건이어도 숫자로 답할 수 있다.
@@ -65,15 +68,18 @@ public class GetProjectStatusTool {
 	private final WeeklyReportService weeklyReportService;
 	private final ProjectDataGuard projectDataGuard;
 	private final Clock clock;
+	private final AssistantTextMasker masker;
 
 	public GetProjectStatusTool(
 		final WeeklyReportService weeklyReportService,
 		final ProjectDataGuard projectDataGuard,
-		final Clock clock
+		final Clock clock,
+		final AssistantTextMasker masker
 	) {
 		this.weeklyReportService = weeklyReportService;
 		this.projectDataGuard = projectDataGuard;
 		this.clock = clock;
+		this.masker = masker;
 	}
 
 	@Tool(name = AgentToolNames.GET_PROJECT_STATUS, description = """
@@ -121,7 +127,7 @@ public class GetProjectStatusTool {
 		final ToolCallCollector collector = AssistantToolContext.collector(toolContext);
 		final Map<String, Object> summary = new LinkedHashMap<>();
 		summary.put("progress", report.progress());
-		summary.put("phaseName", report.phaseName());
+		summary.put("phaseName", report.phaseName() == null ? null : masker.mask(report.phaseName()));
 		summary.put("doneThisWeek", taskSection(report.doneThisWeek(), collector));
 		summary.put("inProgressThisWeek", taskSection(report.inProgressThisWeek(), collector));
 		summary.put("nextWeek", taskSection(report.nextWeek(), collector));
@@ -133,7 +139,8 @@ public class GetProjectStatusTool {
 		riskCounts.put("overload", report.overloadCount());
 		summary.put("riskCounts", riskCounts);
 		summary.put("worklogCount", report.worklogCount());
-		summary.put("draftText", report.draftText() == null ? null : shorten(report.draftText().strip(), DRAFT_LENGTH));
+		summary.put("draftText",
+			report.draftText() == null ? null : shorten(masker.mask(report.draftText().strip()), DRAFT_LENGTH));
 		summary.put("requests", requests(report.requests()));
 
 		final Map<String, Object> meta = new LinkedHashMap<>();
@@ -144,7 +151,7 @@ public class GetProjectStatusTool {
 		return ToolResponses.ok(List.of(summary), meta);
 	}
 
-	private static Map<String, Object> taskSection(final List<TaskLine> lines, final ToolCallCollector collector) {
+	private Map<String, Object> taskSection(final List<TaskLine> lines, final ToolCallCollector collector) {
 		final List<Map<String, Object>> items = new ArrayList<>();
 		for (final TaskLine line : lines) {
 			if (items.size() == LIST_LIMIT) {
@@ -152,7 +159,7 @@ public class GetProjectStatusTool {
 			}
 			final Map<String, Object> entry = new LinkedHashMap<>();
 			entry.put("id", line.id());
-			entry.put("name", shorten(line.name(), NAME_LENGTH));
+			entry.put("name", shorten(masker.mask(line.name()), NAME_LENGTH));
 			entry.put("progress", line.progress());
 			entry.put("status", line.status());
 			entry.put("endDate", line.endDate() == null ? null : line.endDate().toString());
@@ -163,7 +170,7 @@ public class GetProjectStatusTool {
 		return section(lines.size(), items);
 	}
 
-	private static Map<String, Object> milestoneSection(final List<MilestoneLine> lines, final ToolCallCollector collector) {
+	private Map<String, Object> milestoneSection(final List<MilestoneLine> lines, final ToolCallCollector collector) {
 		final List<Map<String, Object>> items = new ArrayList<>();
 		for (final MilestoneLine line : lines) {
 			if (items.size() == LIST_LIMIT) {
@@ -171,7 +178,7 @@ public class GetProjectStatusTool {
 			}
 			final Map<String, Object> entry = new LinkedHashMap<>();
 			entry.put("id", line.id());
-			entry.put("name", shorten(line.name(), NAME_LENGTH));
+			entry.put("name", shorten(masker.mask(line.name()), NAME_LENGTH));
 			entry.put("date", line.date() == null ? null : line.date().toString());
 			items.add(entry);
 			collector.addSource(new AgentSource(AgentSourceType.MILESTONE, line.id(), sourceTitle(line.name(), "마일스톤"),
@@ -181,7 +188,7 @@ public class GetProjectStatusTool {
 	}
 
 	/** 이슈는 출처 유형이 없어 출처로 남기지 않는다. 제목·심각도·상태만 보낸다. */
-	private static Map<String, Object> issueSection(final List<IssueLine> lines) {
+	private Map<String, Object> issueSection(final List<IssueLine> lines) {
 		final List<Map<String, Object>> items = new ArrayList<>();
 		for (final IssueLine line : lines) {
 			if (items.size() == LIST_LIMIT) {
@@ -189,7 +196,7 @@ public class GetProjectStatusTool {
 			}
 			final Map<String, Object> entry = new LinkedHashMap<>();
 			entry.put("id", line.id());
-			entry.put("title", shorten(line.title(), NAME_LENGTH));
+			entry.put("title", shorten(masker.mask(line.title()), NAME_LENGTH));
 			entry.put("severity", line.severity());
 			entry.put("status", line.status());
 			items.add(entry);
@@ -204,7 +211,7 @@ public class GetProjectStatusTool {
 		return section;
 	}
 
-	private static List<String> requests(final @Nullable List<String> requests) {
+	private List<String> requests(final @Nullable List<String> requests) {
 		final List<String> result = new ArrayList<>();
 		if (requests == null) {
 			return result;
@@ -214,7 +221,7 @@ public class GetProjectStatusTool {
 				break;
 			}
 			if (request != null && !request.isBlank()) {
-				result.add(shorten(request.strip(), REQUEST_LENGTH));
+				result.add(shorten(masker.mask(request.strip()), REQUEST_LENGTH));
 			}
 		}
 		return result;

@@ -508,7 +508,7 @@ class AssistantToolIntentEvalLiveTest {
 			new SearchMeetingsTool(meetingService(), guard, CLOCK, masker),
 			new ReadDocumentTool(noteService(), mock(KnowledgeHubBrowseService.class), meetingService(),
 				taskDetailService(), guard, masker),
-			new GetProjectStatusTool(weeklyReportService(), guard, CLOCK),
+			new GetProjectStatusTool(weeklyReportService(), guard, CLOCK, masker),
 			new ProposeNoteDraftTool())) {
 			tools.add(new Recording(new GuardedToolCallback(callback, limiter, auditing), calls));
 		}
