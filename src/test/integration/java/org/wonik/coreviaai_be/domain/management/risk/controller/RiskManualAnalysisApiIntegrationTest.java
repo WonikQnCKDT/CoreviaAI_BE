@@ -46,7 +46,7 @@ class RiskManualAnalysisApiIntegrationTest
             PROJECTS + "/{projectId}/risk-score/history";
 
     private static final Instant NOW =
-            Instant.parse("2026-12-10T03:00:00Z");
+            Instant.parse("2026-12-09T03:00:00Z");
 
     private static final LocalDate BASE =
             LocalDate.of(2026, 12, 9);

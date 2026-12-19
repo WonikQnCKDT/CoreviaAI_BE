@@ -92,8 +92,7 @@ public class RiskManualAnalysisService {
 
         final LocalDate baseDate =
                 calculatedAt.atZone(BUSINESS_ZONE)
-                        .toLocalDate()
-                        .minusDays(1);
+                        .toLocalDate();
 
         final RiskAnalysisPeriod period =
                 resolvePeriod(
@@ -235,7 +234,8 @@ public class RiskManualAnalysisService {
             if (startDate == null
                     || endDate == null
                     || startDate.getYear() < 1
-                    || endDate.getYear() > 9999) {
+                    || endDate.getYear() > 9999
+                    || startDate.isBefore(RiskAnalysisPeriod.defaultFor(baseDate).startDate())) {
 
                 throw new IllegalArgumentException(
                         "Invalid analysis period");
