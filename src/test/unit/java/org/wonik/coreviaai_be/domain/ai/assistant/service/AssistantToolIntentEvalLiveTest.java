@@ -98,6 +98,11 @@ import org.wonik.coreviaai_be.domain.feature.wbs.service.result.TaskDetail;
 import org.wonik.coreviaai_be.domain.feature.wbs.service.result.WbsTreeNode;
 import org.wonik.coreviaai_be.domain.management.report.dto.response.WeeklyReportResponse;
 import org.wonik.coreviaai_be.domain.management.report.service.WeeklyReportService;
+import org.wonik.coreviaai_be.domain.management.worklog.entity.Worklog;
+import org.wonik.coreviaai_be.domain.management.worklog.repository.WorklogRepository;
+import org.wonik.coreviaai_be.domain.management.worklog.service.WorklogTaskService;
+import org.wonik.coreviaai_be.domain.management.worklog.service.result.WorklogTaskPage;
+import org.wonik.coreviaai_be.domain.management.worklog.service.result.WorklogTaskResult;
 import org.wonik.coreviaai_be.domain.project.entity.Project;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectActor;
 import org.wonik.coreviaai_be.domain.project.entity.type.ProjectStatus;
@@ -123,7 +128,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 가짜 주간 현황 서비스는 어느 프로젝트·기간이든 같은 현황을 돌려준다(기간은 모델이 보낸 인자로 비교한다).
  * 가짜 회의록 서비스는 키워드가 제목·본문·결정·할 일에 들어 있는 회의만 돌려준다(날짜 조건은 도구가 직접 거른다).
  * AI_LLM_API_KEY가 없으면 건너뛴다. 필요한 환경변수: AI_LLM_BASE_URL, AI_LLM_MODEL, AI_LLM_API_KEY.
- * 목표: 29개 중 80% 이상 정답.
+ * 목표: 32개 중 80% 이상 정답.
  */
 @EnabledIfEnvironmentVariable(named = "AI_LLM_API_KEY", matches = ".+")
 class AssistantToolIntentEvalLiveTest {
@@ -149,6 +154,7 @@ class AssistantToolIntentEvalLiveTest {
 	private static final String READ = AgentToolNames.READ_DOCUMENT;
 	private static final String SAVE = AgentToolNames.PROPOSE_NOTE_DRAFT;
 	private static final String STATUS = AgentToolNames.GET_PROJECT_STATUS;
+	private static final String WORKLOGS = AgentToolNames.SEARCH_WORKLOGS;
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
 	/** 질문 하나와 정답. expects가 비면 도구를 부르지 않아야 정답이고, 있으면 모든 기대 호출이 한 번 이상 있어야 정답이다. */
@@ -171,7 +177,7 @@ class AssistantToolIntentEvalLiveTest {
 	}
 
 	@Test
-	@DisplayName("[수동] 자연어 질문 29개로 일정·업무·프로젝트·회의·문서 읽기·노트 저장·프로젝트 현황 도구와 조건 선택 정확도를 잰다")
+	@DisplayName("[수동] 자연어 질문 32개로 일정·업무·프로젝트·회의·문서 읽기·노트 저장·프로젝트 현황·업무일지 도구와 조건 선택 정확도를 잰다")
 	void evaluatesToolIntent() {
 		final List<Call> calls = new CopyOnWriteArrayList<>();
 		final ToolCallingAiAgentService service = service(calls);
@@ -285,7 +291,13 @@ class AssistantToolIntentEvalLiveTest {
 			new IntentCase("C29", "지난 주 보고서 써줘. 회의 결정 사항도 넣어서", null, PROJECT_ID,
 				"get_project_status · 12/7~12/13 + search_meetings · 12/7~12/13", List.of(
 					new Expect(STATUS, statusHere().and(statusRangeIs("2026-12-07", "2026-12-13"))),
-					new Expect(MEETINGS, meetingsHere().and(rangeIs("2026-12-07", "2026-12-13"))))));
+					new Expect(MEETINGS, meetingsHere().and(rangeIs("2026-12-07", "2026-12-13"))))),
+			one("C30", "어제 내가 뭐 했는지 알려줘", null, "search_worklogs · 어제 · 12/16",
+				WORKLOGS, worklogRangeIs("2026-12-16", "2026-12-16")),
+			one("C31", "지난 주 내 업무일지 정리해줘", null, "search_worklogs · 12/7~12/13",
+				WORKLOGS, worklogRangeIs("2026-12-07", "2026-12-13")),
+			one("C32", "이번 주 업무일지에서 API 관련 내용만 찾아줘", null, "search_worklogs · 12/14~12/20 · 찾을 말 API",
+				WORKLOGS, worklogRangeIs("2026-12-14", "2026-12-20").and(queryHas("API"))));
 	}
 
 	/** 도구 하나만 기대하는 질문. */
@@ -298,7 +310,7 @@ class AssistantToolIntentEvalLiveTest {
 	private static boolean judge(final IntentCase intentCase, final List<Call> made) {
 		if (intentCase.expects().isEmpty()) {
 			return made.stream()
-				.noneMatch(call -> Set.of(CALENDAR, TASKS, PROJECTS, MEETINGS, READ, SAVE, STATUS).contains(call.name()));
+				.noneMatch(call -> Set.of(CALENDAR, TASKS, PROJECTS, MEETINGS, READ, SAVE, STATUS, WORKLOGS).contains(call.name()));
 		}
 		return intentCase.expects().stream().allMatch(expect -> made.stream()
 			.anyMatch(call -> expect.tool().equals(call.name()) && expect.args().test(parse(call.input()))));
@@ -378,6 +390,15 @@ class AssistantToolIntentEvalLiveTest {
 	private static Predicate<JsonNode> rangeIs(final String from, final String to) {
 		return args -> {
 			final LocalDate[] range = range(args);
+			return range != null && range[0].equals(LocalDate.parse(from)) && range[1].equals(LocalDate.parse(to));
+		};
+	}
+
+	/** 업무일지 도구는 YESTERDAY도 받는다. 나머지 기간은 다른 도구와 같이 계산한다. */
+	private static Predicate<JsonNode> worklogRangeIs(final String from, final String to) {
+		return args -> {
+			final LocalDate[] range = "YESTERDAY".equals(text(args, "period"))
+				? new LocalDate[] {TODAY.minusDays(1), TODAY.minusDays(1)} : range(args);
 			return range != null && range[0].equals(LocalDate.parse(from)) && range[1].equals(LocalDate.parse(to));
 		};
 	}
@@ -503,7 +524,7 @@ class AssistantToolIntentEvalLiveTest {
 			new SearchNotesTool(mock(NoteRepository.class), mock(NoteAccessPolicy.class), masker),
 			new SearchTasksTool(todoFeedService(), wbsTaskService(), guard, CLOCK, masker),
 			new SearchCalendarTool(calendarService(), projectCalendarService(), guard, CLOCK, masker),
-			new SearchWorklogsTool(),
+			new SearchWorklogsTool(worklogRepository(), worklogTaskService(), CLOCK, masker),
 			new SearchProjectsTool(projectQueryService(), guard, masker),
 			new SearchMeetingsTool(meetingService(), guard, CLOCK, masker),
 			new ReadDocumentTool(noteService(), mock(KnowledgeHubBrowseService.class), meetingService(),
@@ -619,6 +640,39 @@ class AssistantToolIntentEvalLiveTest {
 		when(project.getStartDate()).thenReturn(LocalDate.parse("2026-09-01"));
 		when(project.getEndDate()).thenReturn(LocalDate.parse("2026-12-18"));
 		return new ProjectSummaryResult(project, List.of(), List.of(), myActors);
+	}
+
+	/** 가짜 업무일지 저장소. 질문한 기간에 든 일지만 돌려준다. 목록을 먼저 만든다. */
+	private static WorklogRepository worklogRepository() {
+		final List<Worklog> logs = List.of(
+			worklog(501L, "2026-12-08", "로그인 API 설계 회의에 참석했다."),
+			worklog(502L, "2026-12-10", "DB 스키마를 검토했다."),
+			worklog(503L, "2026-12-15", "권한 설계 문서를 쓰고 API 연동을 점검했다."),
+			worklog(504L, "2026-12-16", "통합 테스트 시나리오를 정리했다."));
+		final WorklogRepository repository = mock(WorklogRepository.class);
+		when(repository.findByUserIdAndLogDateBetweenOrderByLogDateAsc(anyLong(), any(LocalDate.class), any(LocalDate.class)))
+			.thenAnswer(invocation -> logs.stream()
+				.filter(log -> !log.getLogDate().isBefore(invocation.getArgument(1, LocalDate.class))
+					&& !log.getLogDate().isAfter(invocation.getArgument(2, LocalDate.class)))
+				.toList());
+		return repository;
+	}
+
+	private static Worklog worklog(final Long id, final String date, final String content) {
+		final Worklog log = Worklog.create(USER_ID, LocalDate.parse(date), content);
+		ReflectionTestUtils.setField(log, "id", id);
+		return log;
+	}
+
+	/** 가짜 업무 기록 서비스. 12/16 일지에만 업무 기록 한 건이 있다. */
+	private static WorklogTaskService worklogTaskService() {
+		final WorklogTaskService service = mock(WorklogTaskService.class);
+		when(service.findOwned(anyLong(), any(LocalDate.class), anyInt(), anyInt())).thenAnswer(invocation ->
+			LocalDate.parse("2026-12-16").equals(invocation.getArgument(1, LocalDate.class))
+				? new WorklogTaskPage(List.of(new WorklogTaskResult(601L, 120L, USER_ID, LocalDate.parse("2026-12-16"),
+					"권한 설계 문서 작성", 60, 120, false, 0L)), false)
+				: new WorklogTaskPage(List.of(), false));
+		return service;
 	}
 
 	/** 가짜 주간 현황 서비스. 어느 프로젝트·기간이든 같은 현황을 돌려준다. 응답을 먼저 만든다(thenReturn 안에서 만들면 Mockito가 멈춘다). */
