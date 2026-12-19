@@ -198,6 +198,7 @@ public class ToolCallingAiAgentService implements AiAgentService {
 			intent = switch (name) {
 				case AgentToolNames.SEARCH_KNOWLEDGE -> AssistantIntent.KB_SEARCH;
 				case AgentToolNames.SEARCH_NOTES -> AssistantIntent.NOTE_SEARCH;
+				case AgentToolNames.SEARCH_PROJECT_NOTES -> AssistantIntent.NOTE_SEARCH;
 				case AgentToolNames.SEARCH_TASKS -> AssistantIntent.TASK_QUERY;
 				case AgentToolNames.SEARCH_CALENDAR -> AssistantIntent.CALENDAR_QUERY;
 				case AgentToolNames.SEARCH_WORKLOGS -> AssistantIntent.WORKLOG_QUERY;
@@ -205,6 +206,7 @@ public class ToolCallingAiAgentService implements AiAgentService {
 				case AgentToolNames.SEARCH_MEETINGS -> AssistantIntent.MEETING_QUERY;
 				case AgentToolNames.READ_DOCUMENT -> AssistantIntent.DOCUMENT_READ;
 				case AgentToolNames.GET_PROJECT_STATUS -> AssistantIntent.PROJECT_QUERY;
+				case AgentToolNames.GET_PROJECT_RISKS -> AssistantIntent.PROJECT_QUERY;
 				case AgentToolNames.PROPOSE_NOTE_DRAFT -> AssistantIntent.SAVE_NOTE;
 				default -> intent;
 			};
