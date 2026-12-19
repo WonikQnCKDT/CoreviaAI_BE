@@ -45,6 +45,8 @@ public class ToolCallingAiAgentService implements AiAgentService {
 
 	static final String UNSUPPORTED_MESSAGE =
 		"아직 연결되지 않은 조회입니다. 지식 허브와 내 노트 검색, 노트 저장 제안만 사용할 수 있습니다.";
+	/** 모델이 안내 문장을 쓰지 않았을 때 이동 안내와 함께 보여 주는 문구 */
+	static final String NAVIGATION_MESSAGE = "리스크 보고서 탭으로 이동합니다.";
 
 	private final GovernedChatModel chatModel;
 	private final ChatPromptBuilder promptBuilder;
@@ -178,6 +180,11 @@ public class ToolCallingAiAgentService implements AiAgentService {
 			final String answer = text.isBlank() ? "노트로 저장하려면 승인해 주세요." : text;
 			return AgentResult.needsConfirmation(intent, answer, true, collector.sources(), collector.pendingAction());
 		}
+		if (collector.navigation() != null) {
+			// 이동 안내가 있으면 출처가 없어도 "관련 문서 없음"으로 바꾸지 않고, 모델이 쓴 안내 문장과 함께 돌려준다.
+			final String answer = text.isBlank() ? NAVIGATION_MESSAGE : text;
+			return AgentResult.answered(intent, answer, true, collector.sources(), collector.navigation());
+		}
 		if (collector.notConnected() && !collector.searched()) {
 			return AgentResult.unsupported(UNSUPPORTED_MESSAGE);
 		}
@@ -208,6 +215,7 @@ public class ToolCallingAiAgentService implements AiAgentService {
 				case AgentToolNames.GET_PROJECT_STATUS -> AssistantIntent.PROJECT_QUERY;
 				case AgentToolNames.GET_PROJECT_RISKS -> AssistantIntent.PROJECT_QUERY;
 				case AgentToolNames.GET_RISK_RECOMMENDATIONS -> AssistantIntent.PROJECT_QUERY;
+				case AgentToolNames.OPEN_RISK_REPORT -> AssistantIntent.PROJECT_QUERY;
 				case AgentToolNames.PROPOSE_NOTE_DRAFT -> AssistantIntent.SAVE_NOTE;
 				default -> intent;
 			};
@@ -260,4 +268,4 @@ public class ToolCallingAiAgentService implements AiAgentService {
 			// 글자 조각 전송 실패는 최종 답 저장을 멈추지 않는다.
 		}
 	}
-}
+}	
