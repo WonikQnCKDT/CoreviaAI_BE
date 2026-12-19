@@ -154,7 +154,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 가짜 프로젝트 노트 서비스는 어느 프로젝트든 같은 노트 3개(API 명세 정리·회의 메모·디자인 가이드)를 돌려주고, 찾는 말은 도구가 직접 거른다.
  * 가짜 회의록 서비스는 키워드가 제목·본문·결정·할 일에 들어 있는 회의만 돌려준다(날짜 조건은 도구가 직접 거른다).
  * AI_LLM_API_KEY가 없으면 건너뛴다. 필요한 환경변수: AI_LLM_BASE_URL, AI_LLM_MODEL, AI_LLM_API_KEY.
- * 목표: 42개 중 80% 이상 정답.
+ * 목표: 43개 중 80% 이상 정답.
  */
 @EnabledIfEnvironmentVariable(named = "AI_LLM_API_KEY", matches = ".+")
 class AssistantToolIntentEvalLiveTest {
@@ -207,7 +207,7 @@ class AssistantToolIntentEvalLiveTest {
 	}
 
 	@Test
-	@DisplayName("[수동] 자연어 질문 42개로 일정·업무·프로젝트·회의·문서 읽기·노트 저장·프로젝트 현황·업무일지·위험 분석·위험 대응 방안·프로젝트 노트 도구와 조건 선택 정확도를 잰다")
+	@DisplayName("[수동] 자연어 질문 43개로 일정·업무·프로젝트·회의·문서 읽기·노트 저장·프로젝트 현황·업무일지·위험 분석·위험 대응 방안·프로젝트 노트 도구와 조건 선택 정확도를 잰다")
 	void evaluatesToolIntent() {
 		final List<Call> calls = new CopyOnWriteArrayList<>();
 		final ToolCallingAiAgentService service = service(calls);
@@ -354,7 +354,11 @@ class AssistantToolIntentEvalLiveTest {
 			one("C41", "위험 점수 낮추는 방법 추천해줘", PROJECT_ID, "get_risk_recommendations · 이 프로젝트",
 				RECOMMEND, meetingsHere()),
 			one("C42", "오늘 한 일로 업무일지 써줘", null, "search_worklogs · 오늘 · 12/17",
-				WORKLOGS, worklogRangeIs("2026-12-17", "2026-12-17")));
+				WORKLOGS, worklogRangeIs("2026-12-17", "2026-12-17")),
+			new IntentCase("C43", "오늘 한 일로 업무일지 써서 내 노트에 저장해줘", null, null,
+				"search_worklogs · 오늘 · 12/17 → propose_note_draft · 개인 노트", List.of(
+					new Expect(WORKLOGS, worklogRangeIs("2026-12-17", "2026-12-17")),
+					new Expect(SAVE, savesPersonal()))));
 	}
 
 	/** 도구 하나만 기대하는 질문. */
