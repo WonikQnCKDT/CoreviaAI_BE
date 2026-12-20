@@ -422,7 +422,7 @@ public class RiskScenarioService {
 
                 scenario.getResult(),
 
-                SimulationView.class);
+                SimulationView.class).withConsistentDisplayScores();
     }
 
     /**

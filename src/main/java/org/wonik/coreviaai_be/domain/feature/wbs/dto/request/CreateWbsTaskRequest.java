@@ -16,6 +16,7 @@ import org.wonik.coreviaai_be.domain.feature.wbs.service.command.CreateWbsTaskCo
 
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -66,8 +67,31 @@ public record CreateWbsTaskRequest(
 	TaskPriority priority,
 
 	@Size(max = WbsTask.COMPLETION_CRITERIA_MAX_LENGTH, message = "완료 조건은 2000자 이하로 입력해 주세요")
-	String completionCriteria
+	String completionCriteria,
+	@Positive(message = "예상 시간은 0보다 커야 합니다")
+	@DecimalMax(value = "799999.2", message = "예상 시간은 799999.2시간 이하로 입력해 주세요")
+	@Digits(integer = 6, fraction = 30, message = "예상 시간은 소수 30자리까지 입력해 주세요")
+	BigDecimal estimatedHours
 ) {
+	/** 기존 MD 기반 호출부 호환용. */
+	public CreateWbsTaskRequest(
+		UUID requestId,
+		Long phaseId,
+		Long parentTaskId,
+		String name,
+		String description,
+		Long assigneeUserId,
+		List<@NotNull @Positive(message = "담당자 ID를 확인해 주세요") Long> assigneeUserIds,
+		LocalDate startDate,
+		LocalDate endDate,
+		BigDecimal estimatedEffort,
+		TaskType taskType,
+		TaskPriority priority,
+		String completionCriteria
+	) {
+		this(requestId, phaseId, parentTaskId, name, description, assigneeUserId, assigneeUserIds, startDate, endDate, estimatedEffort, taskType, priority, completionCriteria, null);
+	}
+
 
 	public CreateWbsTaskCommand toCommand() {
 		final TaskAttributes attributes = new TaskAttributes(
@@ -75,7 +99,12 @@ public record CreateWbsTaskRequest(
 			priority == null ? TaskAttributes.DEFAULT.priority() : priority,
 			DraftText.trimToNull(completionCriteria));
 		return new CreateWbsTaskCommand(phaseId, parentTaskId, new TaskDetails(name.strip(), DraftText.trimToNull(description),
-			assignees(), startDate, endDate, estimatedEffort), attributes);
+			assignees(), startDate, endDate, estimatedEffort, estimatedHours), attributes);
+	}
+
+	@AssertTrue(message = "예상 시간과 예상 MD는 동시에 입력할 수 없습니다")
+	public boolean isEffortInputExclusive() {
+		return estimatedHours == null || estimatedEffort == null;
 	}
 
 	@AssertTrue(message = "담당자 ID를 중복 지정할 수 없습니다")

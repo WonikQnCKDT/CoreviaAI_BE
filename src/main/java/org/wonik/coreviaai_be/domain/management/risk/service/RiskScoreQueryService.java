@@ -1,6 +1,7 @@
 package org.wonik.coreviaai_be.domain.management.risk.service;
 
-import java.math.RoundingMode;
+import org.wonik.coreviaai_be.domain.management.risk.engine.calc.RiskScoreCalculator;
+
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Base64;
@@ -12,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
 import org.wonik.coreviaai_be.domain.management.risk.dto.response.RiskScoreHistoryResponse;
 import org.wonik.coreviaai_be.domain.management.risk.dto.response.RiskScoreResponse;
+import org.wonik.coreviaai_be.domain.management.risk.engine.input.RiskAnalysisPeriod;
 import org.wonik.coreviaai_be.domain.management.risk.engine.result.RiskScoreBasis;
 import org.wonik.coreviaai_be.domain.management.risk.entity.RiskSnapshot;
 import org.wonik.coreviaai_be.domain.management.risk.repository.RiskSnapshotRepository;
@@ -99,6 +101,30 @@ public class RiskScoreQueryService {
                 includeTasks
                         ? dashboard.tasks(snapshot.getId())
                         : null);
+    }
+
+    /**
+     * Returns the workload analysis period recorded in this specific snapshot.
+     * Legacy snapshots without stored dates use the original five-workday rule.
+     */
+    @Transactional(readOnly = true)
+    public RiskAnalysisPeriod findAnalysisPeriod(
+            final Long viewerId,
+            final Long projectId,
+            final Long snapshotId) {
+
+        accessPolicy.requireRiskDetails(viewerId, projectId);
+        final var snapshot = snapshots.findByProjectIdAndId(projectId, snapshotId)
+                .orElseThrow(() -> new CustomException(ErrorCode.RISK_SNAPSHOT_NOT_FOUND));
+
+        if (snapshot.getAnalysisStartDate() == null
+                || snapshot.getAnalysisEndDate() == null) {
+            return RiskAnalysisPeriod.defaultFor(snapshot.getBaseDate());
+        }
+
+        return new RiskAnalysisPeriod(
+                snapshot.getAnalysisStartDate(),
+                snapshot.getAnalysisEndDate());
     }
 
     @Transactional(readOnly = true)
@@ -215,13 +241,7 @@ public class RiskScoreQueryService {
     static Integer displayScore(
             final RiskSnapshot row) {
 
-        return row.getRiskScore() == null
-
-                ? null
-
-                : row.getRiskScore()
-                        .setScale(0, RoundingMode.HALF_UP)
-                        .intValueExact();
+        return RiskScoreCalculator.displayScore(row.getRiskScore());
     }
 
     /**

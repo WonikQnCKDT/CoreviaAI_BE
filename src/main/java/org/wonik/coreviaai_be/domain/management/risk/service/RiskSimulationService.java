@@ -1,7 +1,8 @@
 package org.wonik.coreviaai_be.domain.management.risk.service;
 
+import org.wonik.coreviaai_be.domain.management.risk.engine.calc.RiskScoreCalculator;
+
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
@@ -179,11 +180,7 @@ public class RiskSimulationService {
 
                         ? null
 
-                        : before.scoreBasis()
-                                .total()
-                                .setScale(
-                                        30,
-                                        RoundingMode.HALF_UP);
+                        : RiskScoreCalculator.storageScore(before.scoreBasis().total());
 
         final BigDecimal storedScore =
                 snapshot.getRiskScore();
@@ -356,6 +353,20 @@ public class RiskSimulationService {
             List<TaskRiskResult> tasks,
             List<PersonLoadResult> persons) {
 
+        /** 저장된 원점수로 표시값만 보정한다. 이전 시나리오의 원본 JSON은 수정하지 않는다. */
+        AnalysisSide withConsistentDisplayScore() {
+            if (exactRiskScore == null) {
+                return this;
+            }
+            final Integer corrected = RiskScoreCalculator.displayScore(exactRiskScore);
+            if (java.util.Objects.equals(corrected, riskScore)) {
+                return this;
+            }
+            return new AnalysisSide(corrected, exactRiskScore, projectPlannedEnd, projectExpectedEnd,
+                    projectDelayDays, delayedCount, delayRiskCount, progressBehindCount, overloadedCount,
+                    affectedMilestones, affectedSuccessors, scoreBasis, tasks, persons);
+        }
+
         static AnalysisSide from(
                 final RiskResult result) {
 
@@ -368,14 +379,7 @@ public class RiskSimulationService {
                             : basis.total();
 
             final Integer displayScore =
-                    exactScore == null
-
-                            ? null
-
-                            : exactScore.setScale(
-                                            0,
-                                            RoundingMode.HALF_UP)
-                                    .intValueExact();
+                    RiskScoreCalculator.displayScore(exactScore);
 
             final int delayed =
                     count(
@@ -465,5 +469,20 @@ public class RiskSimulationService {
 
             BigDecimal riskReduction,
             Integer displayRiskReduction) {
+
+        SimulationView withConsistentDisplayScores() {
+            final AnalysisSide correctedBefore = before.withConsistentDisplayScore();
+            final AnalysisSide correctedAfter = after.withConsistentDisplayScore();
+            final Integer correctedReduction = correctedBefore.riskScore() == null
+                    || correctedAfter.riskScore() == null ? null
+                    : correctedBefore.riskScore() - correctedAfter.riskScore();
+            if (correctedBefore == before && correctedAfter == after
+                    && java.util.Objects.equals(displayRiskReduction, correctedReduction)) {
+                return this;
+            }
+            return new SimulationView(snapshotId, projectId, baseDate, startDate, endDate,
+                    planVersion, ruleVersion, changes, correctedBefore, correctedAfter,
+                    riskReduction, correctedReduction);
+        }
     }
 }

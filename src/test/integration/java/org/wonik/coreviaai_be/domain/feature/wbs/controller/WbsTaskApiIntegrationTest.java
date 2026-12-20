@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.LocalDate;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.UUID;
 import java.util.List;
@@ -553,4 +554,52 @@ class WbsTaskApiIntegrationTest extends ProjectApiTestSupport {
 		other.put("requestId", requestId);
 		expectError(postJson(url(TASKS), pm, other), ErrorCode.REQUEST_ID_CONFLICT);
 	}
+	@Test
+	@DisplayName("시간 원본을 보존하고 MD를 소수 첫째 자리로 올림하며 수정과 멱등성을 지원한다")
+	void estimatedHoursRoundTripAndValidation() throws Exception {
+		final Map<String, Object> request = withRequestId(taskBody(null, "시간 공수", developer.getId(),
+			"2026-12-01", "2026-12-05", null));
+		request.put("estimatedHours", new BigDecimal("5.111554"));
+		final JsonNode created = readResponse(postJson(url(TASKS), pm, request));
+		final long id = created.get("taskId").asLong();
+		assertThat(node(id).get("estimatedEffort").decimalValue()).isEqualByComparingTo("0.7");
+		assertThat(node(id).get("estimatedHours").decimalValue()).isEqualByComparingTo("5.111554");
+		assertThat(taskRepository.findById(id).orElseThrow().getEstimatedHours()).isEqualByComparingTo("5.111554");
+		assertThat(readResponse(postJson(url(TASKS), pm, request))).isEqualTo(created);
+
+		// 같은 MD로 올림되더라도 입력 원본이 달라지면 동일한 등록 요청이 아니다.
+		request.put("estimatedHours", new BigDecimal("5.2"));
+		expectError(postJson(url(TASKS), pm, request), ErrorCode.REQUEST_ID_CONFLICT);
+
+		Map<String, Object> update = updateBody(node(id), "시간 공수 변경", developer.getId(),
+			"2026-12-01", "2026-12-05");
+		update.put("estimatedHours", new BigDecimal("5.2"));
+		readResponse(patchJson(pm, update, TASK, projectId, id));
+		assertThat(node(id).get("estimatedEffort").decimalValue()).isEqualByComparingTo("0.7");
+		assertThat(node(id).get("estimatedHours").decimalValue()).isEqualByComparingTo("5.2");
+
+		// 레거시 MD 기반 수정은 같은 MD일 때 원본 시간을 잃지 않는다.
+		update = updateBody(node(id), "이름만 변경", developer.getId(), "2026-12-01", "2026-12-05");
+		update.put("estimatedEffort", new BigDecimal("0.7"));
+		readResponse(patchJson(pm, update, TASK, projectId, id));
+		assertThat(node(id).get("estimatedHours").decimalValue()).isEqualByComparingTo("5.2");
+
+		// 다른 MD로 명시적인 변경을 하면 시간 원본은 더 이상 유효하지 않다.
+		update = updateBody(node(id), "기존 MD 입력", developer.getId(), "2026-12-01", "2026-12-05");
+		update.put("estimatedEffort", new BigDecimal("1.0"));
+		readResponse(patchJson(pm, update, TASK, projectId, id));
+		assertThat(taskRepository.findById(id).orElseThrow().getEstimatedHours()).isNull();
+
+		for (String value : List.of("0", "-1", "799999.20001", "0.0000000000000000000000000000001")) {
+			final Map<String, Object> bad = withRequestId(taskBody(null, "검증", null,
+				"2026-12-01", "2026-12-02", null));
+			bad.put("estimatedHours", new BigDecimal(value));
+			postJson(url(TASKS), pm, bad).andExpect(status().isBadRequest());
+		}
+		final Map<String, Object> both = withRequestId(taskBody(null, "중복 단위", null,
+			"2026-12-01", "2026-12-02", 1.0));
+		both.put("estimatedHours", new BigDecimal("8"));
+		postJson(url(TASKS), pm, both).andExpect(status().isBadRequest());
+	}
+
 }
