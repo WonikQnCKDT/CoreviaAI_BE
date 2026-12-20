@@ -128,6 +128,42 @@ class NoteReportIntegrationTest extends ReportRiskFixture {
         assertEquals(saved.body(),archive.read(me,p,saved.id()).body());
     }
 
+    @Test void pageFiltersAndStableOrdering() throws Exception {
+        clock.setInstant(java.time.Instant.now());
+        var today=clock.instant().atZone(ReportNotes.SEOUL).toLocalDate();
+        var cfg=new LinkedHashMap<>(validCreateBody("NRPT913"));
+        cfg.put("startDate",today.minusDays(28).toString());
+        cfg.put("endDate",today.plusDays(60).toString());
+        cfg.put("features",List.of("WBS","KANBAN","DELIVERABLE","NOTE"));
+        long p=createProject(cfg), me=creator.getId();
+        var period=org.wonik.coreviaai_be.domain.management.risk.engine.input.RiskAnalysisPeriod.defaultFor(today);
+        byte[] fixture="%PDF-test".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        for(int i=0;i<14;i++) archive.storePdf(me,p,100L+i,today,period.startDate(),period.endDate(),
+            i==13?"다른 제목":"회귀 "+i,fixture);
+        var first=archive.page(me,p,null,"회귀",1,10,"LATEST");
+        var second=archive.page(me,p,null,"회귀",2,10,"LATEST");
+        assertEquals(13L,first.totalElements());
+        assertEquals(2L,first.totalPages());
+        assertEquals(10,first.items().size());
+        assertEquals(3,second.items().size());
+        var ids=new ArrayList<UUID>();
+        first.items().forEach(v->ids.add(v.id()));
+        second.items().forEach(v->ids.add(v.id()));
+        assertEquals(13,new HashSet<>(ids).size());
+        Collections.reverse(ids);
+        var oldest=archive.page(me,p,ReportEvidence.Kind.RISK,"회귀",1,20,"OLDEST");
+        assertEquals(ids,oldest.items().stream().map(v->v.id()).toList());
+        assertEquals(0L,archive.page(me,p,PROGRESS,"회귀",1,50,"LATEST").totalElements());
+        assertThrows(CustomException.class,()->archive.page(me,p,null,"",1,11,"LATEST"));
+        assertThrows(CustomException.class,()->archive.page(me,p,null,"",1,10,"OTHER"));
+        assertThrows(CustomException.class,()->archive.page(me,p,null,"",0,10,"LATEST"));
+        assertThrows(CustomException.class,()->archive.page(outsider.getId(),p,null,"",1,10,"LATEST"));
+        var json=readResponse(getAs(loginAs(creator),PROJECTS+"/"+p+"/note-reports/page?kind=RISK&size=50"));
+        assertEquals(14L,json.get("totalElements").asLong());
+        assertEquals(1L,json.get("totalPages").asLong());
+        assertEquals(14,json.get("items").size());
+    }
+
     @Test void savedPdfIsImmutableAndRestricted() throws Exception {
         clock.setInstant(java.time.Instant.now());
         var today=clock.instant().atZone(ReportNotes.SEOUL).toLocalDate();
@@ -152,7 +188,18 @@ class NoteReportIntegrationTest extends ReportRiskFixture {
         assertArrayEquals(bytes.toByteArray(),archive.pdf(me,p,saved.id()));
         assertThrows(CustomException.class,()->archive.pdf(outsider.getId(),p,saved.id()));
         assertThrows(CustomException.class,()->archive.publish(me,p,saved.id(),saved.revision(),"수정","본문",true));
-        assertThrows(CustomException.class,()->archive.reflect(me,p,saved.id(),1L,null));
+        long folder=notes.listProjectFolders(me,p).get(0).getId();
+        var actor=new org.wonik.global.audit.AuditActor(me,"127.0.0.1");
+        assertThrows(CustomException.class,()->archive.reflect(outsider.getId(),p,saved.id(),folder,actor));
+        assertNull(archive.read(me,p,saved.id()).noteId());
+        Long copy=archive.reflect(me,p,saved.id(),folder,actor);
+        assertEquals(copy,archive.reflect(me,p,saved.id(),folder,actor));
+        assertEquals(copy,archive.read(me,p,saved.id()).noteId());
+        var note=notes.getNote(me,copy).note();
+        assertTrue(note.getContent().contains("/api/projects/"+p+"/note-reports/"+saved.id()+"/pdf"));
+        assertFalse(note.getContent().contains(Base64.getEncoder().encodeToString(bytes.toByteArray())));
+        assertFalse(note.getTitle().contains(saved.title()));
+        assertTrue(note.getTags().isEmpty());
         assertEquals(saved.id(),archive.list(me,p,null,"리스크",1).get(0).id());
         assertTrue(archive.list(me,p,PROGRESS,"리스크",1).isEmpty());
         assertThrows(CustomException.class,()->sources.list(me,p,ReportEvidence.Kind.RISK,null,true,null));
@@ -163,6 +210,9 @@ class NoteReportIntegrationTest extends ReportRiskFixture {
         assertEquals(today.toString(),dates.get("asOf").asString());
         assertEquals(period.startDate().toString(),dates.get("start").asString());
         assertArrayEquals(bytes.toByteArray(),response.getContentAsByteArray());
+        notes.deleteNote(me,copy);
+        assertNull(archive.read(me,p,saved.id()).noteId());
+        assertNotEquals(copy,archive.reflect(me,p,saved.id(),folder,actor));
     }
 
     @Test void memberCanSelectOnlyMatchingNotes() throws Exception {

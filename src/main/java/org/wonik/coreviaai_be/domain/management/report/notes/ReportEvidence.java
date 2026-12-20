@@ -36,7 +36,7 @@ public final class ReportEvidence {
                 if(h.ids().size()!=1)continue;
                 var f=facts.get(h.ids().get(0)-1);
                 if(f.id()!=h.ids().get(0)||f.text().contains("|")||f.text().matches("(?s).*\\R.*"))continue;
-                if(f.text().length()>30&&!MEASURE.matcher(f.text()).find()&&!f.text().contains("담당자")
+                if(!fixed(f.section(),f.text()) && f.text().length()>30&&!MEASURE.matcher(f.text()).find()&&!f.text().contains("담당자")
                     &&!Set.of("참석자","결정 사항","후속 조치").contains(f.section()))continue;
                 summary=f.text();
             }
@@ -59,9 +59,23 @@ public final class ReportEvidence {
             String[] lines = notes.get(n).body().split("\\R");
             for (int i=0; i<lines.length; i++) {
                 String line = lines[i].strip();
+                if (line.startsWith("|"))line=line.replaceAll(" 〔자료 [0-9]+(?:, 자료 [0-9]+)*〕(?=[ ]*\\|)","");
+                if (line.matches("[0-9]+[.]") || line.equals("미기재") ||
+                        line.equals("**기한 경과 · 완료 여부 확인 필요**")) continue;
+                if (!skip && kind==Kind.MEETING && line.startsWith("**참석자:**")) {
+                    section="참석자";
+                    context="";
+                    line=line.substring("**참석자:**".length()).strip();
+                    if(line.isEmpty() || line.equals("미기재"))continue;
+                }
+                if (section.equals("다음 회의") && line.matches("-\\s*(일시|안건)\\s*[:：]"))continue;
                 if (HEADER.matcher(line).find()) {
                     String title = HEADER.matcher(line).replaceFirst("").replaceAll("\\s+", "");
                     if (skip && line.startsWith("###")) continue;
+                    if (kind!=Kind.MEETING && title.equals("이번주요약") && notes.get(n).body().contains("## 참조 자료")) {
+                        skip=true;
+                        continue;
+                    }
                     skip = title.matches(".*(서버집계|핵심요약|참조자료|출처|AI리스크분석결과|공수분석|종합분석요약).*") || ((title.equals("누적진행현황")||title.equals("금주진행현황")) && notes.get(n).body().contains("## 참조 자료"));
                     section = classify(kind,title);
                     context = section.equals("확인 사항") && !title.equals("확인사항")
@@ -69,6 +83,19 @@ public final class ReportEvidence {
                     header = "";
                     continue;
                 }
+                if (line.startsWith("|") && i+1<lines.length && lines[i+1].strip().matches("[| :\\-]+")) {
+                    String columns=line.replaceAll("\\s+","");
+                    if (columns.equals("|프로젝트명|보고기간|작성자|")) {
+                        i++;
+                        while (i+1<lines.length && lines[i+1].strip().startsWith("|")) i++;
+                        continue;
+                    }
+                    if (kind==Kind.MEETING && columns.equals("|일시|장소|진행|기록|")) {
+                        section="회의 정보";
+                        context="";
+                    }
+                }
+                if (line.matches("\\|\\s*미기재\\s*\\|(?:\\s*—\\s*\\|)+"))continue;
                 if (skip || line.isBlank() || line.startsWith("※") || line.matches("^\\*\\*(프로젝트|보고 기간|회의 기간|실적 기준일|분석 기준일|작성자):.*")
                         || line.matches("^선택된 [0-9]+건의 .*") || line.contains("참조 자료에 기록된 내용 없음")) continue;
                 if (line.startsWith("|")) {
@@ -76,10 +103,10 @@ public final class ReportEvidence {
                         header=line; i++; continue;
                     }
                     if (!header.isEmpty()) {
-                        String[] names=header.split("\\|",-1), values=line.split("\\|",-1);
+                        String[] names=header.split("(?<!\\\\)\\|",-1), values=line.split("(?<!\\\\)\\|",-1);
                         List<String> cells=new ArrayList<>();
                         for(int c=1;c<values.length;c++) if(!values[c].isBlank())
-                            cells.add((c<names.length?names[c].strip()+" = ":"")+values[c].strip());
+                            cells.add((c<names.length?names[c].strip()+" = ":"")+values[c].strip().replace("\\|","|"));
                         line=String.join(" · ",cells);
                     }
                 } else header="";
@@ -88,7 +115,7 @@ public final class ReportEvidence {
                 if (line.equals("기록 없음") || line.isBlank() || line.equals("-") || line.matches("[ |:~-]+")) continue;
                 // Do not truncate long notes. Split prose at explicit sentence boundaries,
                 // preserving each fact's source and section and retaining every sentence.
-                String[] chunks=line.length()>300&&!line.contains("|")
+                String[] chunks=line.length()>300&&!line.contains("|")&&!fixed(section,line)
                     ?line.split("(?<=[.!?。])\\s+(?=[가-힣A-Za-z])"):new String[]{line};
                 for(String chunk:chunks){
                     String fact=context+chunk.strip();
@@ -102,7 +129,14 @@ public final class ReportEvidence {
         if(facts.isEmpty()) throw new IllegalArgumentException("EMPTY");
         return List.copyOf(facts);
     }
+    private static boolean fixed(String section,String text){
+        return text.contains(" = ") || section.equals("회의 정보") || section.equals("다음 회의");
+    }
+
     private static String classify(Kind kind,String title){
+        if(kind==Kind.MEETING && title.equals("다음회의"))return "다음 회의";
+        if(kind!=Kind.MEETING && title.equals("도움필요"))return "도움 필요";
+        if(kind!=Kind.MEETING && (title.equals("이번주요약")||title.equals("누적진행현황")))return "입력 요약";
         if(kind==Kind.MEETING){
             if(title.contains("참석"))return "참석자";
             if(title.contains("안건"))return "안건";
@@ -194,6 +228,8 @@ public final class ReportEvidence {
             if(group.size()==1&&input.length()>30&&!input.equals(sentence)&&sentence.length()>=input.length())continue;
             if(!input.equals(sentence)&&sentence.replaceAll("[^가-힣A-Za-z0-9]","").length()<2)continue;
             if(!input.equals(sentence)&&input.matches(".*(금지|불가능|거절|취소|미승인|미해결|보류|중단|제외|실패|오류|누락|아직|아니|않|못|없).*"))continue;
+            if(group.stream().anyMatch(row->fixed(row.section(),row.text()))
+                    && (group.size()!=1 || !input.equals(sentence)))continue;
             if(MEASURE.matcher(input).find()&&!input.equals(sentence))continue;
             if(!input.equals(sentence) && input.matches(".*(미확정|미완료|불가|보류|취소|미정|반려|없음|않음|아님).*")
                     && !sentence.equals(input+"이다."))continue;
@@ -215,9 +251,9 @@ public final class ReportEvidence {
         for(Row r:unique.values())if(!used.contains(r))rows.add(r);
         List<String> headings=switch(kind){
             case RISK -> throw new IllegalArgumentException("RISK");
-            case MEETING -> List.of("참석자","안건","주요 논의 내용","결정 사항","후속 조치");
-            case PROGRESS -> List.of("주요 수행 실적","주요 이슈 및 확인 사항","향후 추진 계획");
-            case WEEKLY -> List.of("금주 실적","주요 이슈 및 확인 사항","차주 계획");
+            case MEETING -> List.of("회의 정보","참석자","안건","주요 논의 내용","결정 사항","후속 조치","다음 회의");
+            case PROGRESS -> List.of("주요 수행 실적","주요 이슈 및 확인 사항","향후 추진 계획","도움 필요","입력 요약");
+            case WEEKLY -> List.of("금주 실적","주요 이슈 및 확인 사항","차주 계획","도움 필요","입력 요약");
         };
         StringBuilder out=new StringBuilder();
         List<Row> focus=new ArrayList<>();
@@ -274,6 +310,8 @@ public final class ReportEvidence {
             out.append('\n');
         }
         for(String h:headings){
+            if(Set.of("입력 요약","도움 필요","회의 정보","다음 회의").contains(h)
+                    && rows.stream().noneMatch(row->row.section().equals(h)))continue;
             out.append("## ").append(h).append('\n');
             int start=out.length();
             for(Row r:rows)if(r.section.equals(h)){

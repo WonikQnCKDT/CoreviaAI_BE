@@ -48,10 +48,10 @@ class ReportRankingLiveIntegrationTest extends ReportRiskFixture {
                         && !draft.contains("## 서버 집계") && (index!=5||draft.contains("5MD"))
                         && (index!=6||draft.contains("85%"));
                     var ev=events.stream(ReportRanker.Evaluation.class).findFirst().orElseThrow();
-                    String overview=draft.split("\n## ",2)[0];
+                    String overview=java.util.Arrays.stream(draft.split("(?m)^## ")).filter(x->x.startsWith("이번 주 요약\n")||x.startsWith("누적 진행 현황\n")).findFirst().orElse("");
                     boolean quality=switch(index){
                         case 1 -> draft.contains("검수 범위 확정")&&draft.contains("QA 점검 예정")&&draft.contains("배포일")&&draft.contains("출고 검증");
-                        case 2 -> draft.contains("미확정")&&draft.contains("거래처 연동")&&draft.contains("## 결정 사항\n- 참조 자료에 기록된 내용 없음");
+                        case 2 -> draft.contains("미확정")&&draft.contains("거래처 연동")&&draft.contains("## 결정 사항\n\n미기재");
                         case 3 -> draft.contains("60%")&&draft.contains("인증서")&&draft.contains("대기")&&draft.contains("재연동")&&draft.contains("예정");
                         case 4 -> draft.contains("권한 설계")&&draft.contains("자료 1, 자료 3")&&draft.contains("완료")&&draft.contains("테스트");
                         case 5 -> overview.contains("필요 공수 7MD, 가용 공수 5MD")&&draft.contains("30%")&&draft.contains("재배분");
