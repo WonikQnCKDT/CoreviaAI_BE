@@ -6,7 +6,8 @@ import java.util.Set;
 public enum NoteTag {
 	WORKLOG,
 	MEETING,
-	WEEKLY_REPORT;
+	WEEKLY_REPORT,
+	PROGRESS_REPORT;
 
 	public static Set<NoteTag> forTemplateKind(final NoteTemplateKind kind) {
 		return switch (kind) {

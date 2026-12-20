@@ -62,7 +62,7 @@ public class ProjectNoteController {
 		}
 		projectActionGate.require(viewer.userId(), projectId, ProjectAction.NOTE_EDIT);
 		final NoteResult note = noteService.createProjectNoteIdempotent(actor, viewer.userId(), projectId,
-			request.requestId(), request.folderId(), request.title(), request.content());
+			request.requestId(), request.folderId(), request.title(), request.content(), request.tag());
 		return ApiResponse.success(note.id());
 	}
 

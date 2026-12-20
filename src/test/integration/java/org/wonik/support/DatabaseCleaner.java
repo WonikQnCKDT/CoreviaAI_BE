@@ -34,6 +34,7 @@ public class DatabaseCleaner {
 		jdbcTemplate.update("DELETE FROM note_versions");
 		jdbcTemplate.update("DELETE FROM note_links");
 		jdbcTemplate.update("DELETE FROM note_shares");
+		jdbcTemplate.update("DELETE FROM project_note_reports");
 		jdbcTemplate.update("DELETE FROM notes");
 		jdbcTemplate.update("DELETE FROM note_folders WHERE parent_id IS NOT NULL");
 		jdbcTemplate.update("DELETE FROM note_folders");

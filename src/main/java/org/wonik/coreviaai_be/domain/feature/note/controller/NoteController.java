@@ -73,7 +73,7 @@ public class NoteController {
 	public ApiResponse<NoteResponse> create(@AuthenticationPrincipal final LoginUser viewer,
 		@Valid @RequestBody final CreatePersonalNoteRequest request) {
 		return ApiResponse.success(NoteResponse.from(noteService.createPersonalNoteIdempotent(viewer.userId(),
-			request.requestId(), request.folderId(), request.title(), request.content(), request.calendarDate())));
+			request.requestId(), request.folderId(), request.title(), request.content(), request.calendarDate(), request.tag())));
 	}
 
 	@GetMapping("/{noteId}")
