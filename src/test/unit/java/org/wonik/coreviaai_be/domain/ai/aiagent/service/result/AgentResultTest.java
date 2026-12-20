@@ -116,4 +116,39 @@ class AgentResultTest {
 		assertThatThrownBy(() -> new AgentSource(AgentSourceType.KB, 1L, "제목", 0, null))
 			.isInstanceOf(IllegalArgumentException.class);
 	}
+
+	@Test
+	@DisplayName("이동 안내가 있는 답변은 안내를 그대로 담고, 안내가 없으면 null이다")
+	void answeredWithNavigation() {
+		final AgentNavigation navigation = AgentNavigation.riskReport(7L);
+
+		final AgentResult moved = AgentResult.answered(AgentIntent.COMPOSITE, "보고서 탭으로 이동합니다.", true,
+			List.of(), navigation);
+		final AgentResult plain = AgentResult.answered(AgentIntent.COMPOSITE, "답", true, List.of());
+
+		assertThat(moved.outcome()).isEqualTo(AgentOutcome.ANSWERED);
+		assertThat(moved.navigation()).isEqualTo(navigation);
+		assertThat(plain.navigation()).isNull();
+	}
+
+	@Test
+	@DisplayName("이동 안내는 답변(ANSWERED)에만 있을 수 있고, 다른 결과에 있으면 거부한다")
+	void navigationOnlyWithAnswer() {
+		final AgentNavigation navigation = AgentNavigation.riskReport(7L);
+
+		assertThatThrownBy(() -> new AgentResult(AgentOutcome.NO_EVIDENCE, AgentResult.NO_EVIDENCE_MESSAGE, false,
+			List.of(), null, AgentIntent.COMPOSITE, navigation)).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new AgentResult(AgentOutcome.UNSUPPORTED, "안 됨", false, List.of(), null,
+			AgentIntent.UNSUPPORTED, navigation)).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new AgentResult(AgentOutcome.NEEDS_CONFIRMATION, "저장할까요?", true, List.of(), SAVE,
+			AgentIntent.SAVE_NOTE, navigation)).isInstanceOf(IllegalArgumentException.class);
+	}
+
+	@Test
+	@DisplayName("이동 안내는 대상이 비었거나 프로젝트 ID가 0 이하이면 만들지 못한다")
+	void rejectsInvalidNavigation() {
+		assertThatThrownBy(() -> new AgentNavigation(null, 7L)).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> AgentNavigation.riskReport(null)).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> AgentNavigation.riskReport(0L)).isInstanceOf(IllegalArgumentException.class);
+	}
 }
