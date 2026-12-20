@@ -48,7 +48,7 @@ import tools.jackson.databind.node.ObjectNode;
 @ActiveProfiles("test")
 class RiskThirtyReviewIntegrationTest extends ProjectApiTestSupport {
 
-    private static final Instant NOW = Instant.parse("2026-12-10T03:00:00Z");
+    private static final Instant NOW = Instant.parse("2026-12-09T03:00:00Z");
     private static final LocalDate BASE = LocalDate.of(2026, 12, 9);
     private static final boolean LIVE = Boolean.parseBoolean(System.getenv("R30_LIVE"));
     private static final Path OUTPUT = Path.of("build", "reports",
