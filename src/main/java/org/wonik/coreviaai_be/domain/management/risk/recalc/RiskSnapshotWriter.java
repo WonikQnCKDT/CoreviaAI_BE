@@ -1,6 +1,7 @@
 package org.wonik.coreviaai_be.domain.management.risk.recalc;
 
-import java.math.RoundingMode;
+import org.wonik.coreviaai_be.domain.management.risk.engine.calc.RiskScoreCalculator;
+
 import java.time.Instant;
 
 import org.springframework.stereotype.Service;
@@ -148,9 +149,7 @@ public class RiskSnapshotWriter {
 
                                 basis == null
                                         ? null
-                                        : basis.total().setScale(
-                                                30,
-                                                RoundingMode.HALF_UP),
+                                        : RiskScoreCalculator.storageScore(basis.total()),
 
                                 basis == null
                                         ? null

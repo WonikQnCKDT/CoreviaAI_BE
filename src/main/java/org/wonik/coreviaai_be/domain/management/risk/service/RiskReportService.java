@@ -1,6 +1,7 @@
 package org.wonik.coreviaai_be.domain.management.risk.service;
 
-import java.math.RoundingMode;
+import org.wonik.coreviaai_be.domain.management.risk.engine.calc.RiskScoreCalculator;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -374,11 +375,7 @@ public class RiskReportService {
             }
 
             score =
-                    snapshot.getRiskScore()
-                            .setScale(
-                                    0,
-                                    RoundingMode.HALF_UP)
-                            .intValueExact();
+                    RiskScoreCalculator.displayScore(snapshot.getRiskScore());
         }
 
         final var item =

@@ -294,6 +294,17 @@ class RiskMitigationEvaluatorTest {
                 .isEmpty();
     }
 
+    @Test
+    void advisoryTieBreakerNeverOverridesActualRiskReduction() {
+        var a = assessment("A", "5", ImpactStatus.NONE);
+        var b = assessment("B", "5", ImpactStatus.NONE);
+        var c = assessment("C", "6", ImpactStatus.NONE);
+        var ranked = RiskMitigationEvaluator.rank(List.of(a, b, c),
+                java.util.Comparator.comparingInt(item -> item.candidate().candidateId().equals("B") ? 0 : 1));
+        assertThat(ranked.stream().map(item -> item.assessment().candidate().candidateId()).toList())
+                .containsExactly("C", "B", "A");
+    }
+
     private static Assessment assessment(
             final String id,
             final String reduction,
