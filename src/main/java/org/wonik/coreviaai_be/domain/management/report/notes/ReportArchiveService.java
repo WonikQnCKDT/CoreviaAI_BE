@@ -58,7 +58,14 @@ class ReportArchiveService {
         a.periodStart=input.period().start();a.periodEnd=input.period().end();
         a.title=switch(kind){case PROGRESS -> "진행 보고서";case WEEKLY -> "주간 보고서";case MEETING -> "회의록";case RISK -> throw new CustomException(ErrorCode.INVALID_QUERY_RANGE);};
         a.title+=" · "+a.periodStart+" ~ "+a.periodEnd;
-        a.body=result.markdown();a.ranked=result.ranked();a.usedPersonal=input.notes().stream().anyMatch(Source::personal);
+        a.body=ReportTemplateLayout.format(kind,input.notes(),result.markdown(),
+            notes.member(user,project).getName(),
+            kind==Kind.PROGRESS?em.find(org.wonik.global.user.entity.User.class,user).getName():"",
+            a.periodStart,a.periodEnd,LocalDate.now(clock.withZone(ZoneId.of("Asia/Seoul"))));
+        if(a.body.length()>50000)throw new CustomException(ErrorCode.INVALID_QUERY_RANGE);
+        a.ranked=result.ranked();a.usedPersonal=input.notes().stream().anyMatch(Source::personal);
+        if(a.metrics!=null && a.body.length()+a.metrics.length()+1>50000)
+            throw new CustomException(ErrorCode.INVALID_QUERY_RANGE);
         a.createdAt=clock.instant();
         if(kind==Kind.WEEKLY && actor!=null)audit.record(actor,org.wonik.global.audit.AuditAction.AI_WEEKLY_REPORT_REQUESTED,
             org.wonik.global.audit.AuditTargetType.PROJECT,project,
@@ -85,23 +92,46 @@ class ReportArchiveService {
 
     @Transactional(readOnly=true)
     public List<View> list(long user,long project,Kind kind,String search,int page){
-        notes.member(user,project);
-        if(page<1||page>100000||search.length()>200)throw new CustomException(ErrorCode.INVALID_QUERY_RANGE);
-        boolean risk=access.canViewRiskDetails(user,project)&&features.existsByProjectIdAndFeature(project,ProjectFeature.WBS);
-        if(kind==Kind.RISK&&!risk)return List.of();
-        String jpql="select a.id,a.kind,a.title,a.periodStart,a.periodEnd,a.authorId,a.publishedAt,a.noteId,a.revision,a.ranked,a.riskSnapshotId,a.riskBaseDate "
-            +"from ReportArchive a where a.projectId=:project and a.publishedAt is not null "
-            +(risk?"":"and a.kind<>:risk ")+(kind==null?"":"and a.kind=:kind ")
-            +"and locate(lower(:search),lower(a.title))>0 order by a.publishedAt desc,a.id desc";
-        var q=em.createQuery(jpql,Object[].class).setParameter("project",project).setParameter("search",search.strip());
-        if(!risk)q.setParameter("risk",Kind.RISK);
-        if(kind!=null)q.setParameter("kind",kind);
-        return q.setFirstResult((page-1)*10).setMaxResults(10).getResultList().stream().map(row->{
+        return page(user, project, kind, search, page, 10, "LATEST").items();
+    }
+
+    record ReportPage(List<View> items, long totalElements, long totalPages, int page, int size, String sort) {}
+
+    @Transactional(readOnly=true)
+    public ReportPage page(long user, long project, Kind kind, String search, int page, int size, String sort) {
+        notes.member(user, project);
+        if (page < 1 || page > 100000 || search == null || search.length() > 200
+                || (size != 10 && size != 20 && size != 50)
+                || (!"LATEST".equals(sort) && !"OLDEST".equals(sort))) {
+            throw new CustomException(ErrorCode.INVALID_QUERY_RANGE);
+        }
+        boolean risk = access.canViewRiskDetails(user, project)
+                && features.existsByProjectIdAndFeature(project, ProjectFeature.WBS);
+        if (kind == Kind.RISK && !risk) return new ReportPage(List.of(), 0, 0, page, size, sort);
+
+        // 총 건수에도 본문 조회와 같은 권한 및 검색 조건을 적용한다.
+        String filter = " from ReportArchive a where a.projectId=:project and a.publishedAt is not null"
+                + (risk ? "" : " and a.kind<>:risk") + (kind == null ? "" : " and a.kind=:kind")
+                + " and locate(lower(:search),lower(a.title))>0";
+        String fields = "select a.id,a.kind,a.title,a.periodStart,a.periodEnd,a.authorId,a.publishedAt,"
+                + "a.noteId,a.revision,a.ranked,a.riskSnapshotId,a.riskBaseDate";
+        String order = "OLDEST".equals(sort) ? " order by a.publishedAt asc,a.id asc"
+                : " order by a.publishedAt desc,a.id desc";
+        var count = em.createQuery("select count(a)" + filter, Long.class);
+        var rows = em.createQuery(fields + filter + order, Object[].class);
+        for (Query query : List.<Query>of(count, rows)) {
+            query.setParameter("project", project).setParameter("search", search.strip());
+            if (!risk) query.setParameter("risk", Kind.RISK);
+            if (kind != null) query.setParameter("kind", kind);
+        }
+        long total = count.getSingleResult();
+        var items = rows.setFirstResult((page - 1) * size).setMaxResults(size).getResultList().stream().map(row -> {
             var k=(Kind)row[1];
             return new View((UUID)row[0],k,(String)row[2],null,(LocalDate)row[3],(LocalDate)row[4],
                 (Long)row[5],(Instant)row[6],(Long)row[7],(Long)row[8],false,(Boolean)row[9],null,List.of(),
                 ReportNotes.tag(k),k==Kind.RISK?"PDF":"HTML",(Long)row[10],(LocalDate)row[11]);
         }).toList();
+        return new ReportPage(items, total, (total + size - 1) / size, page, size, sort);
     }
 
     @Transactional
@@ -158,14 +188,20 @@ class ReportArchiveService {
     @Transactional
     public Long reflect(long user,long project,UUID id,long folder,AuditActor actor){
         var a=get(user,project,id,true);
-        if(a.kind==Kind.RISK)throw new CustomException(ErrorCode.INVALID_QUERY_RANGE);
         if(a.publishedAt==null||!features.existsByProjectIdAndFeature(project,ProjectFeature.NOTE))
             throw new CustomException(ErrorCode.NOTE_NOT_FOUND);
         access.requireWritable(access.getVisibleProject(user,project));
         actions.require(user,project,ProjectAction.NOTE_EDIT);
         if(a.noteId!=null)return service.getNote(user,a.noteId).note().getId();
+        // 프로젝트 노트는 상세 리스크 권한 없이도 열릴 수 있다. 상세 데이터와 사용자 지정 제목은 복제하지 않는다.
+        boolean risk = a.kind == Kind.RISK;
+        String title = risk ? "AI 리스크 분석 보고서 · " + a.riskBaseDate : a.title;
+        String content = risk ? "분석 기준일: " + a.riskBaseDate + "\n\n분석 기간: " + a.periodStart + " ~ " + a.periodEnd
+                + "\n\n[원본 PDF 보기](/api/projects/" + project + "/note-reports/" + a.id + "/pdf)"
+                + "\n\n원본을 열려면 프로젝트 리스크 상세 조회 권한이 필요합니다."
+                : view(a,true,false).document();
         a.noteId=service.createProjectNoteIdempotent(actor,user,project,UUID.randomUUID(),
-            folder,a.title,view(a,true,false).document(),ReportNotes.tag(a.kind)).id();
+            folder,title,content,ReportNotes.tag(a.kind)).id();
         em.flush();return a.noteId;
     }
 }
