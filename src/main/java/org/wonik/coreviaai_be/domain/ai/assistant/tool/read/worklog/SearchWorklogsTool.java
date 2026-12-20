@@ -39,6 +39,7 @@ import org.wonik.global.common.time.BusinessCalendar;
  * <li>일지 글: 질문자 본인의 일지만 {@link WorklogRepository}에서 사용자 ID로 조회한다. 남의 일지는 이 조건에서 나올 수 없다.</li>
  * <li>업무 기록: 일지에 적은 업무별 진행률·사용 시간은 화면과 같은 {@link WorklogTaskService#findOwned}로 읽는다.</li>
  * </ul>
+ * 일지 글이 비어 있어도 업무 기록이 있는 날은 함께 돌려준다(textWritten=false). 업무 기록을 남기면 서버가 글 없는 일지 행을 만들기 때문이며, 이 날이 AI가 일지를 써 줘야 하는 날이다.
  * AI 요약 서비스(WorklogSummaryService)는 초안을 저장하므로 부르지 않는다. 요약은 모델이 이 결과로 답하면서 한다.
  * 모델은 오늘 날짜를 모르므로 기간 종류만 받고, 날짜 계산은 서버가 한국 시간(BusinessCalendar)으로 한다.
  * 질문자 ID는 모델 인자가 아니라 서버 컨텍스트에서만 읽는다. 모델에 보내는 글은 마스킹한다(SCRUM-114, NFR-09).
@@ -79,6 +80,8 @@ public class SearchWorklogsTool {
 		CUSTOM일 때만 from과 to를 yyyy-MM-dd로 보내며 기간은 최대 31일입니다.
 		query는 일지 안에서 찾을 말입니다. 특정 내용을 찾을 때만 쓰고, 기간 전체를 보려면 비워 두세요.
 		일지를 쓰지 않은 날은 결과에 나오지 않습니다. 최근 일지 10건까지만 돌려주며 hasMore가 true면 더 있다는 뜻입니다.
+		일지 글을 아직 쓰지 않았어도 그날 업무 기록이 있으면 결과에 나오며, 이때 content는 비어 있고 textWritten이 false입니다(query를 쓰면 글이 있는 일지만 나옵니다).
+		"오늘 한 일로 업무일지 써줘"처럼 일지 작성을 부탁받으면 이 도구로 그날 기록을 읽고, 업무 기록(taskRecords)을 바탕으로 AI 초안임을 밝히며 쓰세요. 기록에 없는 일은 지어내지 마세요.
 		이 도구는 읽기만 하며 업무일지를 저장하거나 고치지 않습니다.""")
 	public String searchWorklogs(
 		@ToolParam(description = "기간 종류: TODAY, YESTERDAY, THIS_WEEK, LAST_WEEK, THIS_MONTH, LAST_MONTH, CUSTOM") final String period,
@@ -106,8 +109,7 @@ public class SearchWorklogsTool {
 		collector.markSearched();
 		final List<Worklog> matched = worklogRepository
 			.findByUserIdAndLogDateBetweenOrderByLogDateAsc(userId, range.from(), range.to()).stream()
-			.filter(log -> hasText(log.getContent()))
-			.filter(log -> keyword == null || contains(log.getContent(), keyword))
+			.filter(log -> includes(userId, log, keyword))
 			.toList();
 		// 많으면 가장 최근 LIMIT건만 보여 주고, 날짜 순서는 그대로 둔다.
 		final int skip = Math.max(0, matched.size() - LIMIT);
@@ -136,7 +138,11 @@ public class SearchWorklogsTool {
 		if (log.getProjectId() != null) {
 			entry.put("projectId", log.getProjectId());
 		}
-		entry.put("content", ToolResponses.excerpt(masker.mask(log.getContent())));
+		final boolean written = hasText(log.getContent());
+		entry.put("content", written ? ToolResponses.excerpt(masker.mask(log.getContent())) : "");
+		if (!written) {
+			entry.put("textWritten", false);
+		}
 		try {
 			final WorklogTaskPage page = worklogTaskService.findOwned(userId, log.getLogDate(), 0, TASK_RECORD_LIMIT);
 			final List<Map<String, Object>> records = new ArrayList<>();
@@ -162,6 +168,26 @@ public class SearchWorklogsTool {
 		entry.put("spentMinutes", record.spentMinutes());
 		entry.put("completed", record.completed());
 		return entry;
+	}
+
+	/**
+	 * 결과에 담을 일지인지 정한다. 글이 있으면 담고(찾을 말이 있으면 글에 들어 있을 때만), 글이 비어 있어도 업무 기록이 있으면 담는다.
+	 * 업무 기록을 남기면 서버가 그날 일지 행을 글 없이 만들기 때문에, 이런 날이 'AI가 일지를 써 줘야 하는 날'이다.
+	 * 찾을 말이 있으면 글에서만 찾으므로 글이 빈 일지는 담지 않는다.
+	 */
+	private boolean includes(final Long userId, final Worklog log, final @Nullable String keyword) {
+		if (hasText(log.getContent())) {
+			return keyword == null || contains(log.getContent(), keyword);
+		}
+		return keyword == null && hasTaskRecords(userId, log);
+	}
+
+	private boolean hasTaskRecords(final Long userId, final Worklog log) {
+		try {
+			return !worklogTaskService.findOwned(userId, log.getLogDate(), 0, 1).items().isEmpty();
+		} catch (CustomException exception) {
+			return false;
+		}
 	}
 
 	private static boolean hasText(final @Nullable String value) {
