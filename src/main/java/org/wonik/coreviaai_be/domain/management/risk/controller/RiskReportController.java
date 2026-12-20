@@ -20,12 +20,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import org.wonik.coreviaai_be.domain.management.risk.report.RiskReportData;
-import org.wonik.coreviaai_be.domain.management.risk.report.RiskReportPdfRenderer;
-
-import org.wonik.coreviaai_be.domain.management.risk.service.RiskReportService;
-import org.wonik.coreviaai_be.domain.management.risk.service.RiskMitigationExplanationService;
-
+import org.wonik.coreviaai_be.domain.management.risk.service.RiskReportPdfService;
 import org.wonik.global.jwt.LoginUser;
 
 /**
@@ -39,11 +34,7 @@ import org.wonik.global.jwt.LoginUser;
 @RequiredArgsConstructor
 public class RiskReportController {
 
-    private final RiskReportService reportService;
-
-    private final RiskReportPdfRenderer pdfRenderer;
-
-    private final RiskMitigationExplanationService explanationService;
+    private final RiskReportPdfService pdfService;
 
     /**
      * 프로젝트 리스크 분석 보고서를 다운로드한다.
@@ -63,26 +54,16 @@ public class RiskReportController {
 
     ) throws IOException {
 
-        // 기존 프로젝트 조회 및 상세 분석 권한 검증.
-        // 선택한 분석 스냅샷을 기준으로 보고서 데이터를 구성한다.
-        final RiskReportData data =
-                reportService.find(
-                        viewer.userId(),
-                        projectId,
-                        snapshotId);
-
-        // 동일 사용자의 동일 정량 추천 결과에서 이미 생성된 의견만 사용한다.
-        // 재조회/LLM 호출은 하지 않으며, 미생성 또는 만료 시 정형 보고서를 생성한다.
-        final var advisory = explanationService.cachedAdvice(viewer.userId(), data.recommendations());
-        final byte[] pdf = pdfRenderer.render(data, advisory);
+        final var document = pdfService.generate(viewer.userId(), projectId, snapshotId);
+        final byte[] pdf = document.bytes();
 
         // 프로젝트명 대신 검증된 식별자를 사용하여
         // 파일명 충돌 및 특수문자 문제를 방지한다.
         final String filename =
                 "CoreviaAI_Risk_Report_"
-                        + data.projectId()
+                        + document.projectId()
                         + "_"
-                        + data.snapshotId()
+                        + document.snapshotId()
                         + ".pdf";
 
         final ContentDisposition disposition =
