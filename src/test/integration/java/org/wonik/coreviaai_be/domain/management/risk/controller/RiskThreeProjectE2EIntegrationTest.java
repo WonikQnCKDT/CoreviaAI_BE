@@ -53,7 +53,7 @@ import tools.jackson.databind.node.ObjectNode;
 @ActiveProfiles("test")
 class RiskThreeProjectE2EIntegrationTest extends ProjectApiTestSupport {
 
-    private static final Instant NOW = Instant.parse("2026-12-10T03:00:00Z");
+    private static final Instant NOW = Instant.parse("2026-12-09T03:00:00Z");
     private static final LocalDate BASE = LocalDate.of(2026, 12, 9);
     private static final Path OUTPUT = Path.of("build", "reports", "risk-three-projects");
 
@@ -345,7 +345,7 @@ class RiskThreeProjectE2EIntegrationTest extends ProjectApiTestSupport {
         assertThat(noChange.get("simulation").get("riskReduction").decimalValue()).isZero();
 
         List<Map<String, Object>> increase = List.of(body("type", "ESTIMATED_MD",
-                "taskId", f.taskIds().get(0), "estimatedMd", new BigDecimal("20")));
+                "taskId", f.taskIds().get(0), "estimatedHours", new BigDecimal("160")));
         JsonNode worse = readResponse(postJson(base + "/scenarios", f.pm(),
                 body("requestId", newRequestId(), "name", "공수 증가", "changes", increase)));
         assertThat(worse.get("simulation").get("riskReduction").decimalValue()).isNegative();

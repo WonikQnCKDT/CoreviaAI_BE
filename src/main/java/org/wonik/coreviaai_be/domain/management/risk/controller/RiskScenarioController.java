@@ -25,8 +25,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import org.wonik.coreviaai_be.domain.management.risk.entity.RiskScenario;
 
-import org.wonik.coreviaai_be.domain.management.risk.engine.RiskSimulationEngine.Change;
-
 import org.wonik.coreviaai_be.domain.management.risk.service.RiskScenarioService;
 import org.wonik.coreviaai_be.domain.management.risk.service.RiskScenarioService.ScenarioPage;
 import org.wonik.coreviaai_be.domain.management.risk.service.RiskScenarioService.ScenarioView;
@@ -61,7 +59,7 @@ public class RiskScenarioController {
 
             @NotEmpty
             @Size(max = 30)
-            List<@NotNull Change> changes) {
+            List<@NotNull RiskChangeInput> changes) {
     }
 
     /**
@@ -96,7 +94,7 @@ public class RiskScenarioController {
 
                         request.name(),
 
-                        request.changes()));
+                        request.changes().stream().map(RiskChangeInput::toChange).toList()));
     }
 
     /**
