@@ -25,4 +25,7 @@ public record ProposedTask(
 	List<ProposedSubtask> subtasks,
 	String reason
 ) {
+	public BigDecimal getEstimatedHours() {
+		return org.wonik.coreviaai_be.domain.feature.wbs.entity.EffortHours.suggestedHours(estimatedPersonDays);
+	}
 }

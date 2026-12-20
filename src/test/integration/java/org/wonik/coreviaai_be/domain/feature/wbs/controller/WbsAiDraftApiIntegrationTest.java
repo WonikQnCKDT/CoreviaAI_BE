@@ -116,6 +116,8 @@ class WbsAiDraftApiIntegrationTest extends ProjectApiTestSupport {
 		assertThat(draft.get("draftToken").asString()).isNotBlank();
 		assertThat(draft.get("expiresAt").asString()).isEqualTo("2026-11-09T01:00:00Z");
 		assertThat(draft.get("stages").get(0).get("phaseName").asString()).isEqualTo("분석");
+		assertThat(draft.get("stages").get(0).get("tasks").get(0).get("estimatedHours").decimalValue())
+			.isEqualByComparingTo("24");
 		assertThat(draft.get("stages").get(0).get("tasks").get(0).get("tempId").asString()).isEqualTo("T-001");
 		assertThat(draft.get("milestones").get(0).get("tempId").asString()).isEqualTo("M-001");
 		assertThat(draft.get("feasibility").get("status").asString()).isEqualTo("AT_RISK");
@@ -209,6 +211,19 @@ class WbsAiDraftApiIntegrationTest extends ProjectApiTestSupport {
 	// ---- 반영 ----
 
 	@Test
+	void rejectDraftMdAndAllowRetryInHours() throws Exception {
+		final String token = generateToken();
+		final Map<String, Object> invalid = validApplyBody(token);
+		@SuppressWarnings("unchecked")
+		final var tasks = (List<Map<String, Object>>) invalid.get("tasks");
+		tasks.get(0).remove("estimatedHours");
+		tasks.get(0).put("estimatedPersonDays", 1);
+		apply(pm, invalid).andExpect(status().isBadRequest());
+		assertThat(taskRepository.count()).isZero();
+		apply(pm, validApplyBody(token)).andExpect(status().isOk());
+	}
+
+	@Test
 	@DisplayName("반영: 승인한 작업·하위작업·선후행·마일스톤만 WBS에 저장하고 tempId별 정식 ID를 돌려준다")
 	void apply() throws Exception {
 		final String token = generateToken();
@@ -226,6 +241,7 @@ class WbsAiDraftApiIntegrationTest extends ProjectApiTestSupport {
 		assertThat(analysis.getPhaseId()).isEqualTo(phaseIds.get(0));
 		assertThat(analysis.getParentTaskId()).isNull();
 		assertThat(analysis.getAssigneeUserIds()).containsExactly(developer.getId());
+		assertThat(analysis.getEstimatedHours()).isEqualByComparingTo("27.5");
 		assertThat(analysis.getEstimatedEffort()).isEqualByComparingTo("3.5");
 		assertThat(analysis.getSource()).isEqualTo(WbsItemSource.AI_DRAFT);
 		assertThat(analysis.getStatus()).isEqualTo(WbsTaskStatus.TODO);
@@ -241,6 +257,8 @@ class WbsAiDraftApiIntegrationTest extends ProjectApiTestSupport {
 		assertThat(taskRepository.findById(subtaskId).orElseThrow().getBoardColumnId()).isEqualTo(todoColumnId);
 
 		final WbsTask subtask = taskRepository.findById(subtaskId).orElseThrow();
+		assertThat(subtask.getEstimatedHours()).isEqualByComparingTo("10");
+		assertThat(subtask.getEstimatedEffort()).isEqualByComparingTo("1.3");
 		assertThat(subtask.getParentTaskId()).isEqualTo(analysisTaskId);
 		assertThat(subtask.getPhaseId()).isEqualTo(phaseIds.get(0));
 		assertThat(subtask.getSortOrder()).isEqualTo(1);
@@ -531,7 +549,7 @@ class WbsAiDraftApiIntegrationTest extends ProjectApiTestSupport {
 		final List<Long> phaseIds = phasesOf(pm, projectId).valueStream()
 			.map(phase -> phase.get("id").asLong()).toList();
 		final Map<String, Object> analysis = applyTask("T-001", "2026-12-01", "2026-12-10",
-			developer.getId(), List.of(), List.of(body("tempId", "ST-001", "name", "요구사항 목록 정리")));
+			developer.getId(), List.of(), List.of(body("tempId", "ST-001", "name", "요구사항 목록 정리", "estimatedHours", 10)));
 		analysis.put("phaseId", phaseIds.get(0));
 		final Map<String, Object> design = applyTask("T-002", "2026-12-11", "2026-12-20", null,
 			List.of("T-001"), List.of());
@@ -559,7 +577,7 @@ class WbsAiDraftApiIntegrationTest extends ProjectApiTestSupport {
 			"description", "설명",
 			"startDate", startDate,
 			"endDate", endDate,
-			"estimatedPersonDays", new BigDecimal("3.5"),
+			"estimatedHours", new BigDecimal("27.5"),
 			"assigneeUserId", assigneeUserId,
 			"dependencies", dependencies,
 			"subtasks", subtasks

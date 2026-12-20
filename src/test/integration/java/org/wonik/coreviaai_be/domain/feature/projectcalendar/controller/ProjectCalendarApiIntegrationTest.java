@@ -80,9 +80,11 @@ class ProjectCalendarApiIntegrationTest extends ProjectApiTestSupport {
 
 		final JsonNode created = readResponse(postJson(taskEndpoint, calendarPm, body("requestId", UUID.randomUUID(),
 			"parentTaskId", null, "phaseId", null, "name", "캘린더 업무", "description", null,
-			"assigneeUserId", null, "startDate", "2026-12-02", "endDate", "2026-12-03", "estimatedEffort", null)));
+			"assigneeUserId", null, "startDate", "2026-12-02", "endDate", "2026-12-03", "estimatedHours", 10)));
 		assertThat(created.get("taskId").asLong()).isPositive();
 		assertThat(created.get("tasks").get(0).get("name").asString()).isEqualTo("캘린더 업무");
+		assertThat(created.get("tasks").get(0).get("estimatedHours").decimalValue()).isEqualByComparingTo("10");
+		assertThat(created.get("tasks").get(0).get("estimatedEffort").decimalValue()).isEqualByComparingTo("1.3");
 		assertThat(created.get("tasks").get(0).get("phaseId").isNull()).isTrue();
 		assertThat(readResponse(getAs(calendarPm, calendarQuery(calendarProjectId))).valueStream()
 			.map(item -> item.get("source").asString() + ":" + item.get("title").asString()).toList())
