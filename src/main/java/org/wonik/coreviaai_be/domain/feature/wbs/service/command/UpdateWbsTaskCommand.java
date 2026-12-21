@@ -7,5 +7,8 @@ import org.wonik.coreviaai_be.domain.feature.wbs.entity.TaskDetails;
  *
  * @param version 조회 때 받은 값(낙관적 잠금)
  */
-public record UpdateWbsTaskCommand(Long phaseId, TaskDetails details, long version) {
+public record UpdateWbsTaskCommand(Long phaseId, TaskDetails details, long version, boolean keepEffort) {
+	public UpdateWbsTaskCommand(Long phaseId, TaskDetails details, long version) {
+		this(phaseId, details, version, false);
+	}
 }

@@ -85,6 +85,6 @@ class MyOverloadApiIntegrationTest extends ProjectApiTestSupport {
 		final double effort, final Long assignee) throws Exception {
 		readResponse(postJson(PROJECTS+"/"+id+"/wbs/tasks",pm,
 			body("requestId",newRequestId(),"parentTaskId",null,"name",name,"assigneeUserId",assignee,
-				"startDate",start,"endDate",end,"estimatedEffort",effort)));
+				"startDate",start,"endDate",end,"estimatedHours", effort * 8)));
 	}
 }

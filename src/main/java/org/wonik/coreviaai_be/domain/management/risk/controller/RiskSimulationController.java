@@ -4,6 +4,7 @@ import java.util.List;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
@@ -14,8 +15,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-
-import org.wonik.coreviaai_be.domain.management.risk.engine.RiskSimulationEngine.Change;
 
 import org.wonik.coreviaai_be.domain.management.risk.service.RiskSimulationService;
 import org.wonik.coreviaai_be.domain.management.risk.service.RiskSimulationService.SimulationView;
@@ -54,7 +53,7 @@ public class RiskSimulationController {
                         viewer.userId(),
                         projectId,
                         snapshotId,
-                        request.changes()));
+                        request.changes().stream().map(RiskChangeInput::toChange).toList()));
     }
 
     /**
@@ -64,6 +63,6 @@ public class RiskSimulationController {
 
             @NotEmpty
             @Size(max = 30)
-            List<Change> changes) {
+            List<@NotNull RiskChangeInput> changes) {
     }
 }

@@ -341,6 +341,6 @@ class RiskManualAnalysisApiIntegrationTest
                                 "assigneeUserId", developer.getId(),
                                 "startDate", "2026-12-10",
                                 "endDate", "2026-12-11",
-                                "estimatedEffort", 4.0)));
+                                "estimatedHours", 32)));
     }
 }

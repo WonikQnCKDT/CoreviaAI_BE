@@ -364,7 +364,7 @@ class RiskReportApiIntegrationTest
                                 "assigneeUserId", developer.getId(),
                                 "startDate", "2026-12-10",
                                 "endDate", "2026-12-11",
-                                "estimatedEffort", 4.0)));
+                                "estimatedHours", 32)));
 
         // 승인 계획 저장
         readResponse(

@@ -80,11 +80,11 @@ class TaskApiIntegrationTest extends ProjectApiTestSupport {
 		final long parentId = createTask(pm, null, "상위", null);
 		final long firstId = readResponse(postJson(url(WBS_TASKS), pm,
 			body("requestId", UUID.randomUUID(), "parentTaskId", parentId, "name", "첫째", "assigneeUserId", developer.getId(),
-				"startDate", "2026-12-01", "endDate", "2026-12-03", "estimatedEffort", 1.0)))
+				"startDate", "2026-12-01", "endDate", "2026-12-03", "estimatedHours", 8)))
 			.get("taskId").asLong();
 		final long secondId = readResponse(postJson(url(WBS_TASKS), pm,
 			body("requestId", UUID.randomUUID(), "parentTaskId", parentId, "name", "둘째", "assigneeUserId", qa.getId(),
-				"startDate", "2026-12-04", "endDate", "2026-12-08", "estimatedEffort", 3.0)))
+				"startDate", "2026-12-04", "endDate", "2026-12-08", "estimatedHours", 24)))
 			.get("taskId").asLong();
 
 		readResponse(patchJson(pm, body("progress", 100, "version", version(firstId)),
@@ -129,7 +129,7 @@ class TaskApiIntegrationTest extends ProjectApiTestSupport {
 	void createAndFind() throws Exception {
 		final long plain = createTask(pm, null, "설계", developer.getId());
 		final long defect = readResponse(postJson(url(WBS_TASKS), pm, body("requestId", UUID.randomUUID(), "parentTaskId", null, "name", "로그인 오류",
-			"assigneeUserId", qa.getId(), "startDate", "2026-12-01", "endDate", "2026-12-03", "estimatedEffort", 1.5,
+			"assigneeUserId", qa.getId(), "startDate", "2026-12-01", "endDate", "2026-12-03", "estimatedHours", 12,
 			"taskType", "DEFECT", "priority", "HIGH", "completionCriteria", "  재현 절차로 다시 확인  ")))
 			.get("taskId").asLong();
 
@@ -173,7 +173,7 @@ class TaskApiIntegrationTest extends ProjectApiTestSupport {
 	void createTaskWithMultipleAssignees() throws Exception {
 		final long taskId = readResponse(postJson(url(WBS_TASKS), pm, body("requestId", UUID.randomUUID(),
 			"parentTaskId", null, "name", "공동 담당", "assigneeUserIds", List.of(developer.getId(), qa.getId()),
-			"startDate", "2026-12-01", "endDate", "2026-12-03", "estimatedEffort", 8.0))).get("taskId").asLong();
+			"startDate", "2026-12-01", "endDate", "2026-12-03", "estimatedHours", 64))).get("taskId").asLong();
 
 		final JsonNode detail = detail(pm, taskId);
 		assertThat(detail.get("assignees").valueStream().map(item -> item.get("id").asLong()).toList())
@@ -372,7 +372,7 @@ class TaskApiIntegrationTest extends ProjectApiTestSupport {
 
 		final Cookie dev = loginAs(developer);
 		readResponse(patchJson(dev, body("name", "API 상세 설계", "description", null, "assigneeUserId",
-			developer.getId(), "startDate", "2026-12-02", "endDate", "2026-12-20", "estimatedEffort", 2.5,
+			developer.getId(), "startDate", "2026-12-02", "endDate", "2026-12-20", "estimatedHours", 20,
 			"version", version(subtask)), WBS_TASK, projectId, subtask));
 
 		final JsonNode subItems = historyItems(pm, subtask);
@@ -381,7 +381,8 @@ class TaskApiIntegrationTest extends ProjectApiTestSupport {
 		assertThat(subItems.get(1).get("after").get("startDate").asString()).isEqualTo("2026-12-02");
 		assertThat(subItems.get(1).get("after").get("endDate").asString()).isEqualTo("2026-12-20");
 		assertThat(subItems.get(1).get("actor").get("id").asLong()).isEqualTo(developer.getId());
-		assertThat(fieldNames(subItems.get(2).get("after"))).containsExactly("name", "estimatedEffort");
+		assertThat(fieldNames(subItems.get(2).get("after"))).containsExactly("name", "estimatedEffort", "estimatedHours");
+		assertThat(subItems.get(2).get("after").get("estimatedHours").decimalValue()).isEqualByComparingTo("20");
 		assertThat(subItems.get(2).get("before").get("estimatedEffort").isNull()).isTrue();
 		assertThat(subItems.get(2).get("after").get("estimatedEffort").decimalValue()).isEqualByComparingTo("2.5");
 

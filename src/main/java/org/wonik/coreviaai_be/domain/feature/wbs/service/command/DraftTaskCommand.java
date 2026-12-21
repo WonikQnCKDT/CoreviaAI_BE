@@ -18,15 +18,15 @@ public record DraftTaskCommand(
 	String description,
 	LocalDate startDate,
 	LocalDate endDate,
-	BigDecimal estimatedPersonDays,
+	BigDecimal estimatedHours,
 	Long assigneeUserId,
 	List<String> dependencies,
 	List<DraftSubtaskCommand> subtasks
 ) {
 	public DraftTaskCommand(final String tempId, final String name, final String description,
-		final LocalDate startDate, final LocalDate endDate, final BigDecimal estimatedPersonDays,
+		final LocalDate startDate, final LocalDate endDate, final BigDecimal estimatedHours,
 		final Long assigneeUserId, final List<String> dependencies, final List<DraftSubtaskCommand> subtasks) {
-		this(null, tempId, name, description, startDate, endDate, estimatedPersonDays, assigneeUserId,
+		this(null, tempId, name, description, startDate, endDate, estimatedHours, assigneeUserId,
 			dependencies, subtasks);
 	}
 }

@@ -159,7 +159,7 @@ class OverloadPeriodApiIntegrationTest extends ProjectApiTestSupport {
 		final double effort) throws Exception {
 		readResponse(postJson(PROJECTS + "/" + project + "/wbs/tasks", pm,
 			body("requestId", newRequestId(), "parentTaskId", null, "name", name, "assigneeUserId",
-				developer.getId(), "startDate", start, "endDate", end, "estimatedEffort", effort)));
+				developer.getId(), "startDate", start, "endDate", end, "estimatedHours", effort * 8)));
 	}
 
 	private JsonNode preview(final Cookie cookie, final String start, final String end) throws Exception {
