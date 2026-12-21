@@ -6,5 +6,6 @@ public enum NoteTemplateKind {
 	BLANK,
 	WORKLOG,
 	MEETING,
-	WEEKLY_REPORT
+	WEEKLY_REPORT,
+	PROGRESS_REPORT
 }

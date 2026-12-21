@@ -44,6 +44,52 @@ class NoteApiIntegrationTest extends ProjectApiTestSupport {
 	@Autowired
 	private NoteFolderRepository noteFolderRepository;
 
+	@Autowired
+	private org.springframework.jdbc.core.JdbcTemplate folderJdbc;
+
+	@Autowired
+	private org.springframework.transaction.PlatformTransactionManager folderTransactionManager;
+
+	@Test
+	@DisplayName("V105는 기존 프로젝트에서 누락된 진행보고서만 추가하고 재실행해도 기존 폴더를 보존한다")
+	void backfillMissingProgressFolderOnly() throws Exception {
+		final Map<String, Object> body = new HashMap<>(validCreateBody("NOTE-V105"));
+		body.put("features", List.of("WBS", "KANBAN", "DELIVERABLE", "NOTE"));
+		final long projectId = createProject(body);
+		final String migration = new org.springframework.core.io.ClassPathResource(
+			"db/migration/V105__progress_report_project_folder.sql").getContentAsString(StandardCharsets.UTF_8);
+		new org.springframework.transaction.support.TransactionTemplate(folderTransactionManager).executeWithoutResult(tx -> {
+			tx.setRollbackOnly();
+			final String children = "SELECT id, parent_id, name, sort_order, is_default FROM note_folders "
+				+ "WHERE project_id = ? AND parent_id IS NOT NULL ORDER BY sort_order, id";
+			final String progress = " WHERE project_id = ? AND parent_id IS NOT NULL AND name = '진행보고서'";
+			final var original = folderJdbc.queryForList(children, projectId);
+			assertThat(original).hasSize(4);
+			folderJdbc.execute(migration);
+			assertThat(folderJdbc.queryForList(children, projectId)).isEqualTo(original);
+
+			assertThat(folderJdbc.update("UPDATE note_folders SET name = '진행 보고서'" + progress, projectId)).isOne();
+			final var spaced = folderJdbc.queryForList(children, projectId);
+			folderJdbc.execute(migration);
+			assertThat(folderJdbc.queryForList(children, projectId)).isEqualTo(spaced);
+
+			assertThat(folderJdbc.update("UPDATE note_folders SET name = '사용자 자료' WHERE project_id = ? "
+				+ "AND parent_id IS NOT NULL AND name = '진행 보고서'", projectId)).isOne();
+			final var remaining = folderJdbc.queryForList(children, projectId);
+			assertThat(remaining).hasSize(4);
+			folderJdbc.execute(migration);
+			final var restored = folderJdbc.queryForList(children, projectId);
+			assertThat(restored).hasSize(5);
+			assertThat(restored.subList(0, 4)).isEqualTo(remaining);
+			assertThat(restored.get(4).get("name")).isEqualTo("진행보고서");
+			assertThat(restored.get(4).get("parent_id")).isEqualTo(original.get(3).get("parent_id"));
+			assertThat(folderJdbc.queryForObject("SELECT COUNT(*) FROM note_folders" + progress
+				+ " AND is_default = TRUE", Long.class, projectId)).isEqualTo(1L);
+			folderJdbc.execute(migration);
+			assertThat(folderJdbc.queryForList(children, projectId)).isEqualTo(restored);
+		});
+	}
+
 	@Test
 	@DisplayName("노트 기능이 켜진 프로젝트는 기본 폴더를 만들고, 프로젝트 노트는 개인 목록과 분리한다")
 	void projectNotesUseProjectFoldersAndStayOutOfPersonalList() throws Exception {
@@ -52,18 +98,24 @@ class NoteApiIntegrationTest extends ProjectApiTestSupport {
 		final long projectId = createProject(createBody);
 		final Cookie developerCookie = loginAs(developer);
 
+		assertThat(noteFolderRepository.findAllByProjectIdOrderBySortOrderAscIdAsc(projectId))
+			.filteredOn(folder -> folder.getParentId() != null)
+			.extracting(NoteFolder::getName)
+			.containsExactly("업무일지", "회의록", "주간보고서", "진행보고서");
 		JsonNode folders = readResponse(getAs(developerCookie, PROJECT_NOTE_FOLDERS, projectId));
-		assertThat(folders).hasSize(4);
+		assertThat(folders).hasSize(5);
 		final List<NoteFolder> existingFolders = noteFolderRepository.findAllByProjectIdOrderBySortOrderAscIdAsc(projectId);
 		existingFolders.stream().filter(folder -> folder.getParentId() != null).forEach(noteFolderRepository::delete);
 		existingFolders.stream().filter(folder -> folder.getParentId() == null).forEach(noteFolderRepository::delete);
 		folders = readResponse(getAs(developerCookie, PROJECT_NOTE_FOLDERS, projectId));
-		assertThat(folders).hasSize(4);
+		assertThat(folders).hasSize(5);
 		final long worklogFolderId = folders.valueStream()
 			.filter(folder -> "업무일지".equals(folder.get("name").asString()))
 			.findFirst().orElseThrow().get("id").asLong();
 		assertThat(folders.valueStream().map(folder -> folder.get("name").asString()).toList())
-			.contains("구매 발주 시스템 구축", "업무일지", "회의록", "주간보고서");
+			.contains("구매 발주 시스템 구축", "업무일지", "회의록", "주간보고서", "진행보고서");
+		final JsonNode again = readResponse(getAs(developerCookie, PROJECT_NOTE_FOLDERS, projectId));
+		assertThat(again.valueStream().filter(item -> "진행보고서".equals(item.get("name").asString())).count()).isEqualTo(1L);
 
 		final JsonNode created = createdResponse(postJson("/api/projects/" + projectId + "/project-notes", developerCookie,
 			body("requestId", newRequestId(), "folderId", worklogFolderId, "title", "프로젝트 업무일지", "content", "- 공유 내용")));

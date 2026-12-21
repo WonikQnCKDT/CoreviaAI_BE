@@ -65,6 +65,16 @@ public class NoteReportController {
         @RequestParam(required=false) Kind kind,@RequestParam(defaultValue="") String search,@RequestParam(defaultValue="1") int page){
         return ApiResponse.success(archive.list(user.userId(),projectId,kind,search,page));
     }
+    /** 기존 배열 응답을 유지하면서 전체 건수를 필요로 하는 화면에 별도 응답을 제공한다. */
+    @GetMapping("/page")
+    public ApiResponse<ReportArchiveService.ReportPage> page(
+            @AuthenticationPrincipal LoginUser user, @PathVariable long projectId,
+            @RequestParam(required=false) Kind kind, @RequestParam(defaultValue="") String search,
+            @RequestParam(defaultValue="1") int page, @RequestParam(defaultValue="10") int size,
+            @RequestParam(defaultValue="LATEST") String sort) {
+        return ApiResponse.success(archive.page(user.userId(), projectId, kind, search, page, size, sort));
+    }
+
     @GetMapping("/{id}")
     public ApiResponse<View> read(@AuthenticationPrincipal LoginUser user,@PathVariable long projectId,@PathVariable UUID id){
         return ApiResponse.success(archive.read(user.userId(),projectId,id));
