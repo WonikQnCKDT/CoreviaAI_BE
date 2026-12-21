@@ -2153,15 +2153,60 @@ public class RiskReportPdfRenderer {
         names.put("NO_EVALUATED_OPTION", "평가 후보 없음");
         names.put("NO_VERIFIED_OPTION", "검증된 개선 대안 없음");
         names.put("OPTIONS_AVAILABLE", "검증 대안 있음");
+        return resolveAdvisoryAliases(text, names);
+    }
+
+    // Display only: choose the particle after restoring the authorized label.
+    static String resolveAdvisoryAliases(String text, java.util.Map<String, String> names) {
         var matcher = java.util.regex.Pattern.compile(
-                "(?<![A-Z_])(?:TASK_[A-Z]+|PERSON_[A-Z]+|OPTION_[A-Z]+|COMBO_[A-Z]+"
-                + "|NO_AVAILABLE_HELPER|NO_ELIGIBLE_TASK|NO_EVALUATED_OPTION|NO_VERIFIED_OPTION|OPTIONS_AVAILABLE|NONE)(?![A-Z_])")
+                "(?<![A-Z_])(TASK_[A-Z]+|PERSON_[A-Z]+|OPTION_[A-Z]+|COMBO_[A-Z]+"
+                + "|NO_AVAILABLE_HELPER|NO_ELIGIBLE_TASK|NO_EVALUATED_OPTION|NO_VERIFIED_OPTION|OPTIONS_AVAILABLE|NONE)(?![A-Z_])"
+                + "(?:(이라고|라고|이라면|라면|이랑|랑|이나|나|으로|로|은|는|이|가|을|를|과|와)"
+                + "(?=$|[^\\p{L}\\p{N}_]|(?:도|는|만)(?=$|[^\\p{L}\\p{N}_])))?")
                 .matcher(text);
         StringBuilder result = new StringBuilder();
-        while (matcher.find()) matcher.appendReplacement(result, java.util.regex.Matcher.quoteReplacement(
-                names.getOrDefault(matcher.group(), "확인 필요 대상")));
+        while (matcher.find()) {
+            String alias = matcher.group(1);
+            String label = names.getOrDefault(alias, "확인 필요 대상");
+            String particle = matcher.group(2);
+            if (particle != null) {
+                int ending = labelEnding(label);
+                // Avoid guessing how an arbitrary Latin name, digit or acronym is read.
+                if (ending < 0) {
+                    label += alias.startsWith("TASK_") ? " 업무"
+                            : alias.startsWith("PERSON_") ? " 담당자"
+                            : alias.startsWith("OPTION_") || alias.startsWith("COMBO_") ? " 대응안" : " 항목";
+                    ending = labelEnding(label);
+                }
+                boolean batchim = ending != 0;
+                particle = switch (particle) {
+                    case "은", "는" -> batchim ? "은" : "는";
+                    case "이", "가" -> batchim ? "이" : "가";
+                    case "을", "를" -> batchim ? "을" : "를";
+                    case "과", "와" -> batchim ? "과" : "와";
+                    case "으로", "로" -> batchim && ending != 8 ? "으로" : "로";
+                    case "이나", "나" -> batchim ? "이나" : "나";
+                    case "이랑", "랑" -> batchim ? "이랑" : "랑";
+                    case "이라고", "라고" -> batchim ? "이라고" : "라고";
+                    case "이라면", "라면" -> batchim ? "이라면" : "라면";
+                    default -> particle;
+                };
+                label += particle;
+            }
+            matcher.appendReplacement(result, java.util.regex.Matcher.quoteReplacement(label));
+        }
         matcher.appendTail(result);
         return result.toString();
+    }
+
+    private static int labelEnding(String label) {
+        String value = label.stripTrailing();
+        while (!value.isEmpty() && ")]}》〉」』”’\"'".indexOf(value.charAt(value.length() - 1)) >= 0) {
+            value = value.substring(0, value.length() - 1).stripTrailing();
+        }
+        if (value.isEmpty()) return -1;
+        char last = value.charAt(value.length() - 1);
+        return last >= '가' && last <= '힣' ? (last - '가') % 28 : -1;
     }
 
 

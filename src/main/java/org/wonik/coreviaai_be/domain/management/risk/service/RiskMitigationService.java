@@ -68,7 +68,8 @@ public class RiskMitigationService {
             String judgment,
             String evidence,
             String fallbackAction,
-            String assumption) {
+            String assumption,
+            List<String> facts) {
 
         String key() {
             return type + "_" + priority;
@@ -203,9 +204,14 @@ public class RiskMitigationService {
                                 new RiskMitigationGenerator.Candidate(
 
                                         candidate.key(),
-                                        candidate.evidence(),
+                                        candidate.evidence() + switch (candidate.type()) {
+                                            case "DELAY" -> "; 서버 확인: 현재 지연 판정과 잔여 부족 공수는 별개이며 대응 효과는 아직 미검증";
+                                            case "OVERLOAD" -> "; 서버 확인: 담당자의 전체 배정 업무 합산 부하만 확인됨. 참여 프로젝트 수, 개별 업무 공수 부족 여부, 프로젝트별 기여량은 이 행에서 미확인";
+                                            case "IMPACT" -> "; 서버 확인: 일정 영향 지표는 예상치이며 실제 지연 발생과 다름. 자체 추가 예상 지연과 전체 선행 예상 영향은 별개이며 특정 선행 업무의 단독 기여량 미확인";
+                                            default -> "";
+                                        },
                                         candidate.fallbackAction(),
-                                        candidate.assumption()))
+                                        candidate.assumption(), candidate.facts()))
 
                         .toList();
 
@@ -260,6 +266,12 @@ public class RiskMitigationService {
                 impactCandidates.size(),
 
                 List.copyOf(recommendations));
+    }
+
+    private static String signCode(String name, Number value) {
+        if (value == null) return name + "_UNKNOWN";
+        int sign = new java.math.BigDecimal(value.toString()).signum();
+        return name + (sign > 0 ? "_POSITIVE" : sign < 0 ? "_NEGATIVE" : "_ZERO");
     }
 
     /**
@@ -327,7 +339,10 @@ public class RiskMitigationService {
                 evidence,
                 action,
 
-                "최신 진척률과 잔여 공수 확인 필요");
+                "최신 진척률과 잔여 공수를 확인해야 합니다.",
+                List.of("DELAY_JUDGMENT_" + task.delayJudgment().name(),
+                        signCode("TASK_SHORTAGE", task.d09()), signCode("PROGRESS_GAP", task.d05()),
+                        signCode("OVERDUE_DAYS", task.d11())));
     }
 
     /**
@@ -374,11 +389,13 @@ public class RiskMitigationService {
 
                 evidence,
 
-                "초과 공수를 확인하고 업무 재배분 또는 "
-                        + "일정 조정을 검토하세요.",
+                "담당자의 전체 배정 일정을 확인하고 다른 인력에게 업무를 분담하거나 일정 조정이 가능한지 검토하세요.",
 
-                "담당자의 전체 배정 업무와 "
-                        + "다른 인력의 가용 공수 확인 필요");
+                "다른 인력의 투입 가능 시간과 조정할 업무의 마감 조건을 확인해야 합니다.",
+                List.of("OVERLOAD_JUDGMENT_" + person.judgment().name(),
+                        signCode("EXCESS_WORK", person.w03()),
+                        person.w04() == null ? "LOAD_RATE_UNKNOWN" : "LOAD_RATE_KNOWN",
+                        "COMBINED_PERSON_LOAD"));
     }
 
     /**
@@ -389,7 +406,9 @@ public class RiskMitigationService {
             final int priority) {
 
         final String evidence =
-                "영향 범위: " + task.impactStatus()
+                "일정 영향 예상치. 현재 지연 판정: " + task.delayJudgment()
+                        + ", 마감 경과일(D11): " + task.d11() + "영업일"
+                        + ", 영향 범위: " + task.impactStatus()
 
                         + ", 지연 원인 판정: "
                         + task.impactCause()
@@ -397,7 +416,7 @@ public class RiskMitigationService {
                         + ", 예상 지연(I03): "
                         + task.i03() + "영업일"
 
-                        + ", 선행 업무 영향(I05): "
+                        + ", 선행 업무 예상 영향(I05): "
                         + task.i05() + "영업일"
 
                         + ", 영향 후행 업무(I06): "
@@ -406,10 +425,10 @@ public class RiskMitigationService {
                         + ", 영향 마일스톤(I07): "
                         + task.i07() + "건"
 
-                        + ", 프로젝트 종료일 초과(I12): "
+                        + ", 프로젝트 종료일 예상 초과(I12): "
                         + task.i12() + "영업일"
 
-                        + ", 자체 추가 지연(I14): "
+                        + ", 자체 추가 예상 지연(I14): "
                         + task.i14() + "영업일";
 
         final String action;
@@ -417,13 +436,13 @@ public class RiskMitigationService {
         if (task.i14() > 0) {
 
             action =
-                    "자체 추가 지연을 줄일 수 있도록 "
+                    "해당 업무의 예상 지연을 줄일 수 있도록 "
                             + "잔여 업무 및 공수 확보 방안을 검토하세요.";
 
         } else {
 
             action =
-                    "선행 업무 지연을 우선 확인하고 "
+                    "앞선 업무의 완료 전망을 우선 확인하고 "
                             + "후행 업무 및 마일스톤의 일정을 검토하세요.";
         }
 
@@ -438,6 +457,10 @@ public class RiskMitigationService {
                 evidence,
                 action,
 
-                "선후행 관계와 승인 기준 일정 확인 필요");
+                "선후행 관계와 승인 기준 일정을 확인해야 합니다.",
+                List.of("IMPACT_STATUS_" + task.impactStatus().name(),
+                        signCode("INBOUND_DELAY", task.i05()), signCode("OWN_ADDITIONAL_DELAY", task.i14()),
+                        signCode("PROJECT_END_OVERRUN", task.i12()),
+                        "DELAY_JUDGMENT_" + task.delayJudgment().name(), signCode("OVERDUE_DAYS", task.d11())));
     }
 }
