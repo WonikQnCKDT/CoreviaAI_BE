@@ -3,6 +3,7 @@ package org.wonik.coreviaai_be.domain.feature.wbs.service;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +23,7 @@ import org.wonik.coreviaai_be.domain.feature.wbs.service.command.DraftTeamMember
 import org.wonik.coreviaai_be.domain.feature.wbs.service.command.GenerateWbsDraftCommand;
 import org.wonik.coreviaai_be.domain.feature.wbs.service.command.WbsDraftContext;
 import org.wonik.coreviaai_be.domain.knowledge.service.KnowledgeHubBrowseService;
+import org.wonik.coreviaai_be.domain.knowledge.service.KnowledgeHubCompanyNoteService;
 import org.wonik.coreviaai_be.domain.knowledge.service.result.KnowledgeHubEntryView;
 import org.wonik.global.user.entity.User;
 import org.wonik.global.user.repository.UserRepository;
@@ -33,13 +35,13 @@ import lombok.RequiredArgsConstructor;
  * 생성 서비스에서 분리했다(be-principles: 긴 트랜잭션 안에서 외부 호출 금지).
  * <p>
  * 프로젝트 기간은 선택 입력이라(FR-PRJ-01) 비어 있을 수 있고, 그대로 aiserver에 넘긴다.
- * 근거 자료는 첨부 노트와 지식 허브 공개 문서이며, 둘 다 요청자 권한으로만 읽는다.
+ * 근거 자료는 첨부 노트, 지식 허브 공개 문서, 전사 공용 문서이며 모두 요청자 권한으로만 읽는다.
  */
 @Component
 @RequiredArgsConstructor
 public class WbsDraftContextReader {
 
-	/** 노트·지식 허브 문서 본문을 초안 입력에 담는 최대 글자 수. 넘으면 잘라서 truncated로 표시한다. */
+	/** 노트·지식 허브·전사 공용 문서 본문을 초안 입력에 담는 최대 글자 수. 넘으면 잘라서 truncated로 표시한다. */
 	private static final int MAX_NOTE_CHARS = 4_000;
 
 	private final WbsDraftAccessPolicy draftAccessPolicy;
@@ -49,6 +51,7 @@ public class WbsDraftContextReader {
 	private final WbsTaskRepository taskRepository;
 	private final NoteService noteService;
 	private final KnowledgeHubBrowseService knowledgeBrowseService;
+	private final KnowledgeHubCompanyNoteService companyNoteService;
 
 	@Transactional(readOnly = true)
 	public WbsDraftContext read(final Long userId, final Long projectId, final GenerateWbsDraftCommand command) {
@@ -82,11 +85,14 @@ public class WbsDraftContextReader {
 		);
 	}
 
-	/** 첨부 노트를 먼저, 지식 허브 공개 문서를 그 뒤에 담는다. */
+	/** 첨부 노트를 먼저, 지식 허브 공개 문서와 전사 공용 문서를 그 뒤에 순서대로 담는다. */
 	private List<DraftNote> readSources(final Long userId, final GenerateWbsDraftCommand command) {
 		final List<DraftNote> notes = readNotes(userId, command.noteIds());
 		final List<DraftNote> knowledge = readKnowledge(userId, command.knowledgeIds(), command.noteIds());
-		return java.util.stream.Stream.concat(notes.stream(), knowledge.stream()).toList();
+		final List<DraftNote> company = readCompany(command.companyNoteIds());
+		return Stream.of(notes, knowledge, company)
+			.flatMap(List::stream)
+			.toList();
 	}
 
 	/** 노트는 요청자 권한으로 읽는다. 열람할 수 없는 노트는 존재를 숨기려고 NOTE_NOT_FOUND가 난다. */
@@ -105,6 +111,17 @@ public class WbsDraftContextReader {
 		return knowledgeIds.stream()
 			.map(registrationId -> knowledgeBrowseService.getPublished(userId, registrationId))
 			.filter(entry -> !attachedNoteIds.contains(entry.noteId()))
+			.map(WbsDraftContextReader::toDraftNote)
+			.toList();
+	}
+
+	/**
+	 * 전사 공용 문서(관리자가 쓴 회사 노트)는 로그인한 사용자 모두 읽을 수 있다. 없는 번호이거나 개인 노트면
+	 * KNOWLEDGE_COMPANY_NOTE_NOT_FOUND가 난다.
+	 */
+	private List<DraftNote> readCompany(final List<Long> companyNoteIds) {
+		return companyNoteIds.stream()
+			.map(companyNoteService::get)
 			.map(WbsDraftContextReader::toDraftNote)
 			.toList();
 	}

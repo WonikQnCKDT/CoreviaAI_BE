@@ -13,7 +13,7 @@ import jakarta.validation.constraints.Size;
 /**
  * AI WBS 초안 생성 요청(FR-PRJ-07). 프로젝트 목적과 요구사항 문서 텍스트 중 하나 이상이 필요하다.
  * 길이 상한은 AI 입력 크기를 제한하기 위한 값이다(02. AI 생성 API 미결 사항 6: 입력 크기, 팀 확정 전 초안).
- * 근거 자료는 노트(noteIds)와 지식 허브 공개 문서(knowledgeIds)를 합쳐 최대 5개까지 첨부한다.
+ * 근거 자료는 노트(noteIds), 지식 허브 승인 문서(knowledgeIds), 전사 공용 문서(companyNoteIds)를 합쳐 최대 5개까지 첨부한다.
  */
 public record GenerateWbsDraftRequest(
 	@Size(max = 2000, message = "프로젝트 목적은 2000자 이하로 입력해 주세요")
@@ -32,10 +32,13 @@ public record GenerateWbsDraftRequest(
 	List<@NotNull(message = "노트 ID를 입력해 주세요") @Positive(message = "노트 ID가 올바르지 않습니다") Long> noteIds,
 
 	@Size(max = 5, message = "지식 허브 문서는 최대 5개까지 첨부할 수 있습니다")
-	List<@NotNull(message = "지식 허브 문서 ID를 입력해 주세요") @Positive(message = "지식 허브 문서 ID가 올바르지 않습니다") Long> knowledgeIds
+	List<@NotNull(message = "지식 허브 문서 ID를 입력해 주세요") @Positive(message = "지식 허브 문서 ID가 올바르지 않습니다") Long> knowledgeIds,
+
+	@Size(max = 5, message = "전사 공용 문서는 최대 5개까지 첨부할 수 있습니다")
+	List<@NotNull(message = "전사 공용 문서 ID를 입력해 주세요") @Positive(message = "전사 공용 문서 ID가 올바르지 않습니다") Long> companyNoteIds
 ) {
 
-	/** 노트와 지식 허브 문서를 합친 첨부 상한. 같은 ID를 두 번 보내도 한 번으로 센다. */
+	/** 노트·지식 허브 문서·전사 공용 문서를 합친 첨부 상한. 같은 ID를 두 번 보내도 한 번으로 센다. */
 	public static final int MAX_ATTACHMENTS = 5;
 
 	@AssertTrue(message = "프로젝트 목적이나 요구사항 중 하나 이상 입력해 주세요")
@@ -43,9 +46,9 @@ public record GenerateWbsDraftRequest(
 		return hasText(projectPurpose) || hasText(requirementsText);
 	}
 
-	@AssertTrue(message = "노트와 지식 허브 문서는 합쳐서 최대 5개까지 첨부할 수 있습니다")
+	@AssertTrue(message = "노트와 지식 허브·전사 공용 문서는 합쳐서 최대 5개까지 첨부할 수 있습니다")
 	public boolean isAttachmentCountWithinLimit() {
-		return distinctCount(noteIds) + distinctCount(knowledgeIds) <= MAX_ATTACHMENTS;
+		return distinctCount(noteIds) + distinctCount(knowledgeIds) + distinctCount(companyNoteIds) <= MAX_ATTACHMENTS;
 	}
 
 	public GenerateWbsDraftCommand toCommand() {
@@ -55,7 +58,8 @@ public record GenerateWbsDraftRequest(
 			constraints == null ? List.of() : constraints.stream().map(String::strip).toList(),
 			trimToNull(userInstruction),
 			noteIds == null ? List.of() : noteIds.stream().distinct().toList(),
-			knowledgeIds == null ? List.of() : knowledgeIds.stream().distinct().toList()
+			knowledgeIds == null ? List.of() : knowledgeIds.stream().distinct().toList(),
+			companyNoteIds == null ? List.of() : companyNoteIds.stream().distinct().toList()
 		);
 	}
 
