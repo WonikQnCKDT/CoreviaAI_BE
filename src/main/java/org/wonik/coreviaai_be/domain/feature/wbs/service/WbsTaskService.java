@@ -151,6 +151,12 @@ public class WbsTaskService {
 			.collect(Collectors.joining(","));
 		final String effort = details.estimatedEffort() == null ? null
 			: details.estimatedEffort().stripTrailingZeros().toPlainString();
+		if (details.estimatedHours() != null) {
+			return RequestFingerprint.of(projectId, fromCalendar, command.phaseId(), command.parentTaskId(),
+				details.name(), details.description(), assignees, details.startDate(), details.endDate(), effort,
+				attributes.taskType(), attributes.priority(), attributes.completionCriteria(),
+				"hours", details.estimatedHours().stripTrailingZeros().toPlainString());
+		}
 		return RequestFingerprint.of(projectId, fromCalendar, command.phaseId(), command.parentTaskId(),
 			details.name(), details.description(), assignees, details.startDate(), details.endDate(), effort,
 			attributes.taskType(), attributes.priority(), attributes.completionCriteria());
@@ -225,7 +231,13 @@ public class WbsTaskService {
 		final WbsEditor editor = accessPolicy.getEditor(actor.userId(), projectId, ProjectAction.WBS_EDIT);
 		final WbsTask task = getTask(projectId, taskId);
 		editor.requireCanUpdate(task);
-		final TaskDetails details = command.details();
+		final TaskDetails requested = command.details();
+		// Preserve legacy MD without inventing an original duration on unrelated edits.
+		final TaskDetails details = command.keepEffort()
+			? new TaskDetails(requested.name(), requested.description(), requested.assigneeUserIds(),
+				requested.startDate(), requested.endDate(),
+				task.getEstimatedHours() == null ? task.getEstimatedEffort() : null, task.getEstimatedHours())
+			: requested;
 		final Long requestedPhaseId = resolveUpdatePhase(projectId, task, command.phaseId());
 		if (task.hasSameDetails(details) && Objects.equals(task.getPhaseId(), requestedPhaseId)) {
 			return changed(taskId, projectId);

@@ -64,6 +64,21 @@ class RiskScoreCalculatorTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    @Test
+    void fractionalHalfPointUsesTheSameDisplayAsTheStoredScore() {
+        var result = score(3, 2, 0, 0, 1, 0, 1, "115", 0, 0, 0);
+        assertThat(result.displayScore()).isEqualTo(18);
+        assertThat(RiskScoreCalculator.storageScore(result.total())).isEqualByComparingTo("17.5");
+        assertThat(RiskScoreCalculator.displayScore(result.total())).isEqualTo(
+                RiskScoreCalculator.displayScore(RiskScoreCalculator.storageScore(result.total())));
+        assertThat(RiskScoreCalculator.displayScore(new BigDecimal("17.49"))).isEqualTo(17);
+        assertThat(RiskScoreCalculator.displayScore(new BigDecimal("17.5"))).isEqualTo(18);
+        assertThat(RiskScoreCalculator.displayScore(new BigDecimal("17.51"))).isEqualTo(18);
+        assertThat(RiskScoreCalculator.displayScore(new BigDecimal("17.4999999999999999999999999999999990")))
+                .isEqualTo(18);
+        assertThat(RiskScoreCalculator.displayScore(null)).isNull();
+    }
+
     private static RiskScoreCalculator.Score score(int n, int p, int m, int late, int risk,
             int behind, int overloaded, String peak, int days, int milestones, int successors) {
         return RiskScoreCalculator.calculate(input(n, p, m, late, risk, behind, overloaded,

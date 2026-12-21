@@ -36,8 +36,35 @@ public record WbsTaskResponse(
 	String source,
 	long version,
 	List<Long> predecessorTaskIds,
-	List<WbsTaskResponse> subtasks
+	List<WbsTaskResponse> subtasks,
+	BigDecimal estimatedHours
 ) {
+	/** 기존 MD 기반 호출부 호환용. */
+	public WbsTaskResponse(
+		Long id,
+		Long phaseId,
+		Long parentTaskId,
+		int sortOrder,
+		String name,
+		String description,
+		AssigneeResponse assignee,
+		List<AssigneeResponse> assignees,
+		LocalDate startDate,
+		LocalDate endDate,
+		boolean scheduleDerived,
+		BigDecimal estimatedEffort,
+		String taskType,
+		String priority,
+		int progress,
+		String status,
+		String source,
+		long version,
+		List<Long> predecessorTaskIds,
+		List<WbsTaskResponse> subtasks
+	) {
+		this(id, phaseId, parentTaskId, sortOrder, name, description, assignee, assignees, startDate, endDate, scheduleDerived, estimatedEffort, taskType, priority, progress, status, source, version, predecessorTaskIds, subtasks, null);
+	}
+
 
 	public static WbsTaskResponse from(final WbsTaskItem item) {
 		final List<AssigneeResponse> assignees = item.assignees().stream()
@@ -47,7 +74,7 @@ public record WbsTaskResponse(
 			item.description(), assignee, assignees, item.startDate(), item.endDate(), item.scheduleDerived(),
 			item.estimatedEffort(), item.taskType().name(), item.priority().name(), item.progress(),
 			item.status().name(), item.source().name(), item.version(), item.predecessorTaskIds(),
-			listOf(item.subtasks()));
+			listOf(item.subtasks()), item.estimatedHours());
 	}
 
 	public static List<WbsTaskResponse> listOf(final List<WbsTaskItem> items) {

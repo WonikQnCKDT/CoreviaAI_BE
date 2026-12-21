@@ -32,7 +32,7 @@ class RiskSimulationApiIntegrationTest
         extends ProjectApiTestSupport {
 
     private static final Instant NOW =
-            Instant.parse("2026-12-10T03:00:00Z");
+            Instant.parse("2026-12-09T03:00:00Z");
 
     private static final LocalDate BASE =
             LocalDate.of(2026, 12, 9);
@@ -86,7 +86,7 @@ class RiskSimulationApiIntegrationTest
                                 "assigneeUserId", developer.getId(),
                                 "startDate", "2026-12-10",
                                 "endDate", "2026-12-11",
-                                "estimatedEffort", 4.0)));
+                                "estimatedHours", 32)));
 
         // 지원 인력의 기존 업무.
         // 분석 기간과 겹치지 않도록 배정한다.
@@ -102,7 +102,7 @@ class RiskSimulationApiIntegrationTest
                                 "assigneeUserId", helperId,
                                 "startDate", "2026-12-17",
                                 "endDate", "2026-12-18",
-                                "estimatedEffort", 1.0)));
+                                "estimatedHours", 8)));
 
         // 기준 계획 승인
         readResponse(
@@ -590,7 +590,7 @@ class RiskSimulationApiIntegrationTest
                                         body(
                                                 "type", "ESTIMATED_MD",
                                                 "taskId", taskId,
-                                                "estimatedMd", 2.0)))),
+                                                "estimatedHours", 16.0)))),
 
                 ErrorCode.RISK_SNAPSHOT_NOT_FOUND);
     }
@@ -598,6 +598,9 @@ class RiskSimulationApiIntegrationTest
     @Test
     void rejectsInvalidEstimatedEffort()
             throws Exception {
+        expectError(postJson(simulationPath(projectId, snapshotId), pm,
+                body("changes", List.of(body("type", "ESTIMATED_MD", "taskId", taskId, "estimatedMd", 2.0)))),
+                ErrorCode.INVALID_RISK_SIMULATION);
 
         expectError(
                 postJson(
@@ -609,7 +612,7 @@ class RiskSimulationApiIntegrationTest
                                         body(
                                                 "type", "ESTIMATED_MD",
                                                 "taskId", taskId,
-                                                "estimatedMd", -2.0)))),
+                                                "estimatedHours", -16.0)))),
 
                 ErrorCode.INVALID_RISK_SIMULATION);
 
@@ -627,7 +630,7 @@ class RiskSimulationApiIntegrationTest
                                         body(
                                                 "type", "ESTIMATED_MD",
                                                 "taskId", taskId,
-                                                "estimatedMd", -2.0)))),
+                                                "estimatedHours", -16.0)))),
 
                 ErrorCode.INVALID_RISK_SIMULATION);
     }
@@ -646,7 +649,7 @@ class RiskSimulationApiIntegrationTest
                                         body(
                                                 "type", "ESTIMATED_MD",
                                                 "taskId", Long.MAX_VALUE,
-                                                "estimatedMd", 2.0)))),
+                                                "estimatedHours", 16.0)))),
 
                 ErrorCode.INVALID_RISK_SIMULATION);
     }
@@ -662,7 +665,7 @@ class RiskSimulationApiIntegrationTest
                                 "type", "SUPPORT",
                                 "taskId", taskId,
                                 "assigneeIds", List.of(supporterId),
-                                "estimatedMd", supportMd,
+                                "estimatedHours", supportMd * 8,
                                 "startDate", "2026-12-10")));
     }
 
@@ -736,7 +739,7 @@ class RiskSimulationApiIntegrationTest
                                         body(
                                                 "type", "ESTIMATED_MD",
                                                 "taskId", task,
-                                                "estimatedMd", effort)))));
+                                                "estimatedHours", effort * 8)))));
     }
 
     private static String simulationPath(

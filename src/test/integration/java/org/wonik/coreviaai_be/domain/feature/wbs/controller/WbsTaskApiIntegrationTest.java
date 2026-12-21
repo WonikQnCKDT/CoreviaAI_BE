@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.LocalDate;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.UUID;
 import java.util.List;
@@ -109,7 +110,7 @@ class WbsTaskApiIntegrationTest extends ProjectApiTestSupport {
 	void assignProjectPhase() throws Exception {
 		final long phaseId = phasesOf(pm, projectId).get(1).get("id").asLong();
 		final Map<String, Object> request = withRequestId(taskBody(null, "단계 지정 작업", null,
-			"2026-12-01", "2026-12-10", 2.0));
+			"2026-12-01", "2026-12-10", 16.0));
 		request.put("phaseId", phaseId);
 		final JsonNode created = readResponse(postJson(url(TASKS), pm, request));
 		final long parentId = created.get("taskId").asLong();
@@ -136,7 +137,7 @@ class WbsTaskApiIntegrationTest extends ProjectApiTestSupport {
 		final long design = createTask(pm, null, "설계", developer.getId(), "2026-12-01", "2026-12-10");
 		final long build = createTask(pm, null, "개발", null, "2026-12-11", "2027-01-31");
 		final JsonNode change = readResponse(postJson(url(TASKS), pm, withRequestId(taskBody(design, "API 설계", qa.getId(),
-			"2026-12-02", "2026-12-05", 2.5))));
+			"2026-12-02", "2026-12-05", 20.0))));
 		final long apiDesign = change.get("taskId").asLong();
 		createTask(pm, design, "DB 설계", null, "2026-12-06", "2026-12-12");
 
@@ -380,14 +381,14 @@ class WbsTaskApiIntegrationTest extends ProjectApiTestSupport {
 			.andExpect(status().isBadRequest());
 		postJson(url(TASKS), pm, withRequestId(taskBody(null, "작업", null, "2026-12-01", "2026-12-02", 0.0)))
 			.andExpect(status().isBadRequest());
-		postJson(url(TASKS), pm, withRequestId(taskBody(null, "작업", null, "2026-12-01", "2026-12-02", 3.55)))
+		postJson(url(TASKS), pm, withRequestId(taskBody(null, "작업", null, "2026-12-01", "2026-12-02", 799999.21)))
 			.andExpect(status().isBadRequest());
 		postJson(url(TASKS), pm, withRequestId(taskBody(null, "작업", null, "2026-12-01", null, null)))
 			.andExpect(status().isBadRequest());
-		// 경계 통과: 이름 200자, 공수 0.1·99999.9, 프로젝트 첫날~마지막날
+		// 경계 통과: 이름 200자, 시간 0.8·799999.2, 프로젝트 첫날~마지막날
 		createTask(pm, null, "가".repeat(200), null, "2026-12-01", "2027-03-31");
-		readResponse(postJson(url(TASKS), pm, withRequestId(taskBody(null, "작업", null, "2026-12-01", "2026-12-01", 0.1))));
-		readResponse(postJson(url(TASKS), pm, withRequestId(taskBody(null, "작업", null, "2026-12-01", "2026-12-01", 99999.9))));
+		readResponse(postJson(url(TASKS), pm, withRequestId(taskBody(null, "작업", null, "2026-12-01", "2026-12-01", 0.8))));
+		readResponse(postJson(url(TASKS), pm, withRequestId(taskBody(null, "작업", null, "2026-12-01", "2026-12-01", 799999.2))));
 
 		final long otherProject = createProject(validCreateBody("OTHER-2026"));
 		final long otherTask = createTaskIn(otherProject, null, "다른 프로젝트 작업");
@@ -508,10 +509,10 @@ class WbsTaskApiIntegrationTest extends ProjectApiTestSupport {
 		final Long assigneeUserId,
 		final String start,
 		final String end,
-		final Double effort
+		final Double hours
 	) {
 		return body("parentTaskId", parentTaskId, "name", name, "description", null, "assigneeUserId", assigneeUserId,
-			"startDate", start, "endDate", end, "estimatedEffort", effort);
+			"startDate", start, "endDate", end, "estimatedHours", hours);
 	}
 
 	private static Map<String, Object> updateBody(
@@ -522,7 +523,7 @@ class WbsTaskApiIntegrationTest extends ProjectApiTestSupport {
 		final String end
 	) {
 		return body("name", name, "description", null, "assigneeUserId", assigneeUserId, "startDate", start,
-			"endDate", end, "estimatedEffort", null, "version", current.get("version").asLong());
+			"endDate", end, "estimatedHours", null, "version", current.get("version").asLong());
 	}
 
 	private static Map<String, Object> moveBody(final Long parentTaskId, final int index, final JsonNode current) {
@@ -552,5 +553,88 @@ class WbsTaskApiIntegrationTest extends ProjectApiTestSupport {
 		final Map<String, Object> other = taskBody(null, "다른 작업", developer.getId(), "2026-12-01", "2026-12-05", null);
 		other.put("requestId", requestId);
 		expectError(postJson(url(TASKS), pm, other), ErrorCode.REQUEST_ID_CONFLICT);
+	}
+	@Test
+	@DisplayName("시간 원본을 보존하고 MD를 소수 첫째 자리로 올림하며 수정과 멱등성을 지원한다")
+	void estimatedHoursRoundTripAndValidation() throws Exception {
+		final Map<String, Object> request = withRequestId(taskBody(null, "시간 공수", developer.getId(),
+			"2026-12-01", "2026-12-05", null));
+		request.put("estimatedHours", new BigDecimal("5.111554"));
+		final JsonNode created = readResponse(postJson(url(TASKS), pm, request));
+		final long id = created.get("taskId").asLong();
+		assertThat(node(id).get("estimatedEffort").decimalValue()).isEqualByComparingTo("0.7");
+		assertThat(node(id).get("estimatedHours").decimalValue()).isEqualByComparingTo("5.111554");
+		assertThat(taskRepository.findById(id).orElseThrow().getEstimatedHours()).isEqualByComparingTo("5.111554");
+		assertThat(readResponse(postJson(url(TASKS), pm, request))).isEqualTo(created);
+
+		// 같은 MD로 올림되더라도 입력 원본이 달라지면 동일한 등록 요청이 아니다.
+		request.put("estimatedHours", new BigDecimal("5.2"));
+		expectError(postJson(url(TASKS), pm, request), ErrorCode.REQUEST_ID_CONFLICT);
+
+		Map<String, Object> update = updateBody(node(id), "시간 공수 변경", developer.getId(),
+			"2026-12-01", "2026-12-05");
+		update.put("estimatedHours", new BigDecimal("5.2"));
+		readResponse(patchJson(pm, update, TASK, projectId, id));
+		assertThat(node(id).get("estimatedEffort").decimalValue()).isEqualByComparingTo("0.7");
+		assertThat(node(id).get("estimatedHours").decimalValue()).isEqualByComparingTo("5.2");
+
+		// 다른 필드만 수정해도 원본 시간을 지우지 않는다.
+		update = updateBody(node(id), "이름만 변경", developer.getId(), "2026-12-01", "2026-12-05");
+		update.remove("estimatedHours");
+		readResponse(patchJson(pm, update, TASK, projectId, id));
+		assertThat(node(id).get("estimatedHours").decimalValue()).isEqualByComparingTo("5.2");
+
+		update = updateBody(node(id), "기존 MD 입력", developer.getId(), "2026-12-01", "2026-12-05");
+		update.put("estimatedEffort", new BigDecimal("1.0"));
+		patchJson(pm, update, TASK, projectId, id).andExpect(status().isBadRequest());
+		assertThat(node(id).get("estimatedHours").decimalValue()).isEqualByComparingTo("5.2");
+		update.remove("estimatedEffort");
+		update.put("clearEstimatedHours", true);
+		update.put("estimatedHours", 10);
+		patchJson(pm, update, TASK, projectId, id).andExpect(status().isBadRequest());
+		update.remove("estimatedHours");
+		readResponse(patchJson(pm, update, TASK, projectId, id));
+		assertThat(taskRepository.findById(id).orElseThrow().getEstimatedHours()).isNull();
+		assertThat(taskRepository.findById(id).orElseThrow().getEstimatedEffort()).isNull();
+
+		for (String value : List.of("0", "-1", "799999.20001", "0.0000000000000000000000000000001")) {
+			final Map<String, Object> bad = withRequestId(taskBody(null, "검증", null,
+				"2026-12-01", "2026-12-02", null));
+			bad.put("estimatedHours", new BigDecimal(value));
+			postJson(url(TASKS), pm, bad).andExpect(status().isBadRequest());
+		}
+		final Map<String, Object> both = withRequestId(taskBody(null, "중복 단위", null,
+			"2026-12-01", "2026-12-02", 1.0));
+		both.remove("estimatedHours");
+		both.put("estimatedEffort", BigDecimal.ONE);
+		postJson(url(TASKS), pm, both).andExpect(status().isBadRequest());
+		both.put("estimatedHours", new BigDecimal("8"));
+		postJson(url(TASKS), pm, both).andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void unrelatedEditPreservesLegacyMdWithoutInventingHours() throws Exception {
+		final long id = createTask(pm, null, "이전 작업", null, "2026-12-01", "2026-12-05");
+		jdbc.update("UPDATE wbs_tasks SET estimated_effort = 1.3, estimated_hours = NULL WHERE id = ?", id);
+		final var update = updateBody(node(id), "이름 변경", null, "2026-12-01", "2026-12-05");
+		update.remove("estimatedHours");
+		readResponse(patchJson(pm, update, TASK, projectId, id));
+		final var saved = taskRepository.findById(id).orElseThrow();
+		assertThat(saved.getEstimatedHours()).isNull();
+		assertThat(saved.getEstimatedEffort()).isEqualByComparingTo("1.3");
+	}
+
+	@Test
+	void previewAndSaveUseSameHours() throws Exception {
+		final long before = taskRepository.count();
+		final JsonNode preview = readResponse(postJson("/api/me/effort-preview", pm, body("estimatedHours", 10)));
+		assertThat(preview.get("estimatedEffort").decimalValue()).isEqualByComparingTo("1.3");
+		postJson("/api/me/effort-preview", pm, body("estimatedHours", 0)).andExpect(status().isBadRequest());
+		assertThat(taskRepository.count()).isEqualTo(before);
+		final long id = readResponse(postJson(url(TASKS), pm, withRequestId(taskBody(null, "환산 확인", null,
+			"2026-12-01", "2026-12-05", 10.0)))).get("taskId").asLong();
+		final var saved = taskRepository.findById(id).orElseThrow();
+		assertThat(saved.getEstimatedHours()).isEqualByComparingTo("10");
+		assertThat(saved.getEstimatedEffort()).isEqualByComparingTo(preview.get("estimatedEffort").decimalValue());
 	}
 }

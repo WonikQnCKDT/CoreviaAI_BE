@@ -105,7 +105,7 @@ class NoteTemplateApiIntegrationTest extends ProjectApiTestSupport {
 		for (final JsonNode item : systemList.get("items")) {
 			names.add(item.get("name").asString());
 		}
-		assertThat(names).contains("빈 노트", "업무일지", "회의록", "주간 보고서", "전사 공통");
+		assertThat(names).contains("빈 노트", "업무일지", "회의록", "주간 보고서", "진행 보고서", "전사 공통");
 		assertThat(names).doesNotContain("기술 문서");
 
 		deleteAs(admin, ADMIN_TEMPLATES + "/{id}", systemId).andExpect(status().isNoContent());

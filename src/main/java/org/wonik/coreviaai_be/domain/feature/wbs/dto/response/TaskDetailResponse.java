@@ -43,8 +43,40 @@ public record TaskDetailResponse(
 	UserSummary createdBy,
 	Instant createdAt,
 	Instant updatedAt,
-	long version
+	long version,
+	BigDecimal estimatedHours
 ) {
+	/** 기존 MD 기반 호출부 호환용. */
+	public TaskDetailResponse(
+		Long id,
+		Long projectId,
+		Long phaseId,
+		Long parentTaskId,
+		String name,
+		String description,
+		String taskType,
+		String priority,
+		String completionCriteria,
+		WbsTaskResponse.AssigneeResponse assignee,
+		List<WbsTaskResponse.AssigneeResponse> assignees,
+		LocalDate startDate,
+		LocalDate endDate,
+		boolean scheduleDerived,
+		BigDecimal estimatedEffort,
+		int progress,
+		String status,
+		String source,
+		Instant completedAt,
+		Long boardColumnId,
+		Instant statusChangedAt,
+		UserSummary createdBy,
+		Instant createdAt,
+		Instant updatedAt,
+		long version
+	) {
+		this(id, projectId, phaseId, parentTaskId, name, description, taskType, priority, completionCriteria, assignee, assignees, startDate, endDate, scheduleDerived, estimatedEffort, progress, status, source, completedAt, boardColumnId, statusChangedAt, createdBy, createdAt, updatedAt, version, null);
+	}
+
 
 	public static TaskDetailResponse from(final TaskDetail detail) {
 		final WbsTask task = detail.task();
@@ -58,7 +90,7 @@ public record TaskDetailResponse(
 			task.getProgress(), task.getStatus().name(), task.getSource().name(), task.getCompletedAt(),
 			task.getBoardColumnId(), task.getStatusChangedAt(),
 			new UserSummary(task.getCreatedBy(), detail.createdByName()), task.getCreatedAt(), task.getUpdatedAt(),
-			task.getVersion());
+			task.getVersion(), task.getEstimatedHours());
 	}
 
 	/** 사용자 ID·이름. 사용자를 찾지 못하면 name이 null이다. */

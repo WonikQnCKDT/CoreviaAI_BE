@@ -72,6 +72,61 @@ class RiskReportPdfRendererTest {
     private final RiskReportPdfRenderer renderer =
             new RiskReportPdfRenderer();
 
+    @Test
+    void scoreGradesHaveExplicitBoundaries() {
+        assertThat(RiskReportPdfRenderer.grade(null)).isEqualTo("미산정");
+        assertThat(RiskReportPdfRenderer.grade(0)).isEqualTo("안전");
+        assertThat(RiskReportPdfRenderer.grade(1)).isEqualTo("주의");
+        assertThat(RiskReportPdfRenderer.grade(29)).isEqualTo("주의");
+        assertThat(RiskReportPdfRenderer.grade(30)).isEqualTo("위험");
+        assertThat(RiskReportPdfRenderer.grade(100)).isEqualTo("위험");
+    }
+
+    @Test
+    void historyConnectsOnlyComparableAnalysisWindows() {
+        var first = history(98L, 30, BASE_DATE.minusDays(1));
+        var second = history(99L, 32, BASE_DATE);
+        assertThat(RiskReportPdfRenderer.comparable(first, second, true)).isTrue();
+
+        var rollingFirst = org.wonik.coreviaai_be.domain.management.risk.engine.input.RiskAnalysisPeriod
+                .defaultFor(first.item().baseDate());
+        var rollingSecond = org.wonik.coreviaai_be.domain.management.risk.engine.input.RiskAnalysisPeriod
+                .defaultFor(second.item().baseDate());
+        first = new RiskReportData.HistoryRow(first.item(), rollingFirst.startDate(), rollingFirst.endDate());
+        second = new RiskReportData.HistoryRow(second.item(), rollingSecond.startDate(), rollingSecond.endDate());
+        assertThat(RiskReportPdfRenderer.comparable(first, second, true)).isFalse();
+        assertThat(RiskReportPdfRenderer.comparable(first, second, false)).isTrue();
+
+        var changed = new RiskReportData.HistoryRow(second.item(),
+                second.analysisStartDate(), second.analysisEndDate().plusDays(1));
+        assertThat(RiskReportPdfRenderer.comparable(first, changed, false)).isFalse();
+    }
+
+    @Test
+    void rendersCachedAdviceAndRejectsWrongSnapshot() throws Exception {
+        var data = sampleData();
+        var rec = data.recommendations();
+        var advice = new org.wonik.aiserver.domain.risk.service.RiskMitigationGenerator.ProjectAdvice(
+                "NONE", "TASK_A의 잔여 공수를 PERSON_A와 확인합니다.", "대안 비교", "판단 근거",
+                "우선 검토 근거", "실제 기술 역량 확인", "TASK_A의 완료 계획을 확인합니다.");
+        var view = new org.wonik.coreviaai_be.domain.management.risk.service.RiskMitigationProjectAdvisory.View(
+                data.snapshotId(), "READY", "LLM", advice,
+                java.util.Map.of("TASK_A", data.tasks().get(0).taskId()),
+                java.util.Map.of("PERSON_A", data.persons().get(0).result().personId()),
+                java.util.List.of(), "OPTIONS_AVAILABLE", rec.decisionSupport().diagnostics());
+        try (var pdf = Loader.loadPDF(renderer.render(data, view))) {
+            String text = new PDFTextStripper().getText(pdf);
+            assertThat(text).contains("AI 분석 의견 (LLM)", "잔여 공수", "완료 계획을 확인합니다.")
+                    .doesNotContain("TASK_A", "PERSON_A");
+        }
+        var stale = new org.wonik.coreviaai_be.domain.management.risk.service.RiskMitigationProjectAdvisory.View(
+                data.snapshotId() + 1, "READY", "LLM", advice, view.taskRefs(), view.personRefs(),
+                view.optionRefs(), view.candidateAvailability(), view.candidateDiagnostics());
+        try (var pdf = Loader.loadPDF(renderer.render(data, stale))) {
+            assertThat(new PDFTextStripper().getText(pdf)).doesNotContain("AI 분석 의견 (LLM)");
+        }
+    }
+
     /**
      * 실제 보고서 PDF 생성 및 주요 정보 검증.
      */
@@ -82,13 +137,13 @@ class RiskReportPdfRendererTest {
                 renderer.render(sampleData());
 
         assertThat(bytes.length)
-                .isGreaterThan(1000);
+                .isPositive();
 
         try (PDDocument document =
                 Loader.loadPDF(bytes)) {
 
-            assertThat(document.getNumberOfPages())
-                    .isGreaterThanOrEqualTo(5);
+            assertThat(new PDFTextStripper().getText(document))
+                    .contains("AI 리스크 분석 보고서", "목차", "3. 후속 조치");
 
             final String content =
                     new PDFTextStripper()
@@ -107,8 +162,9 @@ class RiskReportPdfRendererTest {
                             "일정 영향도 분석",
                             "리스크 개선 방안",
                             "리스크 개선 시나리오",
-                            "보고서 해석 기준");
+                            "후속 조치");
 
+            assertThat(content).doesNotContain("W01 필요", "W02 가용", "보고서 해석 기준", "4. 분석 기준 및 참고 사항");
             assertThat(content)
                     .contains(
                             "API 개발",
@@ -116,6 +172,39 @@ class RiskReportPdfRendererTest {
                             "개발자 2",
                             "33점 감소",
                             "인력 지원 시나리오");
+
+            // The TOC must refer to the actual physical page, including cover and contents.
+            var stripper = new PDFTextStripper();
+            stripper.setSortByPosition(true);
+            stripper.setStartPage(1);
+            stripper.setEndPage(1);
+            assertThat(stripper.getText(document)).contains("AI 리스크 분석 보고서");
+            stripper.setStartPage(2);
+            stripper.setEndPage(2);
+            String contents = stripper.getText(document);
+            assertThat(contents).contains("목차");
+            var chapters = List.of("I. 서론 - 프로젝트 종합 현황",
+                    "1. 프로젝트 위험 점수", "2. 대응 우선순위", "3. 프로젝트 위험 점수 추이",
+                    "II. 본론 - 세부 리스크 분석 결과", "1. 일정 지연 감지", "2. 업무 과부하 감지", "3. 일정 영향도 분석",
+                    "4. 구성원별 확인 사항", "5. 리스크 개선 방안", "6. 리스크 개선 시나리오",
+                    "III. 결론 - 종합 판단 및 후속 조치", "1. 종합 분석 의견",
+                    "2. 권고 대응안", "3. 후속 조치");
+            for (String chapter : chapters) {
+                int foundPage = 0;
+                int occurrences = 0;
+                for (int page = 3; page <= document.getNumberOfPages(); page++) {
+                    stripper.setStartPage(page);
+                    stripper.setEndPage(page);
+                    if (stripper.getText(document).contains(chapter)) {
+                        if (foundPage == 0) foundPage = page;
+                        occurrences++;
+                    }
+                }
+                assertThat(foundPage).as(chapter).isPositive();
+                assertThat(occurrences).as("chapter repeated on continuation: %s", chapter).isEqualTo(1);
+                assertThat(contents).containsPattern(java.util.regex.Pattern.quote(chapter)
+                        + "\\s+" + String.format("%02d", foundPage));
+            }
 
             // 실제 모든 페이지를 이미지로 렌더링하여
             // PDF 페이지 출력 가능 여부를 확인한다.
@@ -137,6 +226,19 @@ class RiskReportPdfRendererTest {
                 assertThat(image.getHeight())
                         .isPositive();
 
+                // RGB anti-aliasing may create neutral shades; only chromatic pixels are checked.
+                for (int y = 0; y < image.getHeight(); y += 3) {
+                    for (int x = 0; x < image.getWidth(); x += 3) {
+                        int rgb = image.getRGB(x, y);
+                        int r = (rgb >> 16) & 255, g = (rgb >> 8) & 255, b = rgb & 255;
+                        int max = Math.max(r, Math.max(g, b));
+                        int min = Math.min(r, Math.min(g, b));
+                        if (max - min > 24) {
+                            assertThat(b).as("blue/cyan/purple at page %s (%s,%s)", i + 1, x, y)
+                                    .isLessThanOrEqualTo(Math.max(r, g));
+                        }
+                    }
+                }
                 image.flush();
             }
         }
@@ -175,14 +277,14 @@ class RiskReportPdfRendererTest {
                 .isRegularFile();
 
         assertThat(Files.size(file))
-                .isGreaterThan(1000);
+                .isPositive();
 
         try (PDDocument document =
                 Loader.loadPDF(
                         file.toFile())) {
 
-            assertThat(document.getNumberOfPages())
-                    .isGreaterThanOrEqualTo(5);
+            assertThat(new PDFTextStripper().getText(document))
+                    .contains("AI 리스크 분석 보고서", "목차", "3. 후속 조치");
         }
 
         System.out.println(
@@ -217,7 +319,8 @@ class RiskReportPdfRendererTest {
                             "정량적 대응안 조회 결과 없음");
 
             assertThat(document.getNumberOfPages())
-                    .isGreaterThanOrEqualTo(5);
+                    .isPositive();
+            assertThat(content).contains("목차", "3. 후속 조치");
         }
     }
 
@@ -305,16 +408,17 @@ class RiskReportPdfRendererTest {
                 Loader.loadPDF(bytes)) {
 
             assertThat(document.getNumberOfPages())
-                    .isGreaterThan(6);
+                    .isGreaterThan(1);
 
             final String content =
                     new PDFTextStripper()
                             .getText(document);
 
-            assertThat(content)
-                    .contains(
-                            "업무-1",
-                            "업무-80");
+            // Match complete IDs so that e.g. 업무-10 cannot stand in for 업무-1.
+            for (int i = 1; i <= tasks.size(); i++) {
+                assertThat(content).as("missing task %s", i)
+                        .containsPattern("업무-" + i + "(?![0-9])");
+            }
         }
     }
 

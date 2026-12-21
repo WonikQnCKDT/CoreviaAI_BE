@@ -86,8 +86,8 @@ public class WbsItemWriter {
 
 		final Map<String, WbsTask> tasks = new LinkedHashMap<>();
 		for (final DraftTaskCommand command : commands) {
-			final TaskDetails details = new TaskDetails(command.name(), command.description(), command.assigneeUserId(),
-				command.startDate(), command.endDate(), command.estimatedPersonDays());
+			final TaskDetails details = TaskDetails.fromHours(command.name(), command.description(), command.assigneeUserId(),
+				command.startDate(), command.endDate(), command.estimatedHours());
 			final Long phaseId = command.phaseId() == null ? defaultPhaseId : command.phaseId();
 			final WbsTask task = WbsTask.task(projectId, phaseId, ++sortOrder, details, WbsItemSource.AI_DRAFT, userId);
 			task.placeOnBoard(initialColumnId);
@@ -111,9 +111,9 @@ public class WbsItemWriter {
 			final List<WbsTask> children = new ArrayList<>();
 			int sortOrder = 0;
 			for (final DraftSubtaskCommand subtask : command.subtasks()) {
-				final TaskDetails details = new TaskDetails(subtask.name(), subtask.description(), subtask.assigneeUserId(),
+				final TaskDetails details = TaskDetails.fromHours(subtask.name(), subtask.description(), subtask.assigneeUserId(),
 					subtask.startDateOr(command.startDate()), subtask.endDateOr(command.endDate()),
-					subtask.estimatedPersonDays());
+					subtask.estimatedHours());
 				final WbsTask child = WbsTask.subtask(parent, ++sortOrder, details, WbsItemSource.AI_DRAFT, userId);
 				child.placeOnBoard(initialColumnId);
 				subtasks.put(subtask.tempId(), child);

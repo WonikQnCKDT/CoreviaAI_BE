@@ -6,9 +6,10 @@ import java.time.LocalDate;
 import org.wonik.coreviaai_be.domain.feature.wbs.entity.WbsTask;
 import org.wonik.coreviaai_be.domain.feature.wbs.service.command.DraftSubtaskCommand;
 
-import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Null;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
@@ -31,9 +32,13 @@ public record ApplyDraftSubtaskRequest(
 
 	LocalDate endDate,
 
-	@DecimalMin(value = "0.1", message = "예상 공수는 0.1인일 이상이어야 합니다")
-	@Digits(integer = 5, fraction = 1, message = "예상 공수는 소수 첫째 자리까지 입력해 주세요")
+	@Null(message = "MD를 직접 지정할 수 없습니다. 예상 시간(estimatedHours)을 입력해 주세요")
 	BigDecimal estimatedPersonDays,
+
+	@Positive(message = "예상 시간은 0보다 커야 합니다")
+	@DecimalMax(value = "799999.2", message = "예상 시간은 799999.2시간 이하로 입력해 주세요")
+	@Digits(integer = 6, fraction = 30, message = "예상 시간은 소수 30자리까지 입력해 주세요")
+	BigDecimal estimatedHours,
 
 	@Positive(message = "담당자 ID를 확인해 주세요")
 	Long assigneeUserId
@@ -41,6 +46,6 @@ public record ApplyDraftSubtaskRequest(
 
 	public DraftSubtaskCommand toCommand() {
 		return new DraftSubtaskCommand(tempId, name.strip(), DraftText.trimToNull(description), startDate, endDate,
-			estimatedPersonDays, assigneeUserId);
+			estimatedHours, assigneeUserId);
 	}
 }

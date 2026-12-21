@@ -12,7 +12,7 @@ public record DraftSubtaskCommand(
 	String description,
 	LocalDate startDate,
 	LocalDate endDate,
-	BigDecimal estimatedPersonDays,
+	BigDecimal estimatedHours,
 	Long assigneeUserId
 ) {
 
