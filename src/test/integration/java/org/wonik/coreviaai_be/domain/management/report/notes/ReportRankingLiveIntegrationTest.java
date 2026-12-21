@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class ReportRankingLiveIntegrationTest extends ReportRiskFixture {
     @Autowired org.springframework.test.context.event.ApplicationEvents events;
     @Autowired org.wonik.coreviaai_be.domain.feature.note.service.NoteService notes;
+    @Autowired ReportArchiveService archive;
 
 
     @Test void verifyGroundingAndRepeatability() throws Exception {
@@ -64,7 +65,7 @@ class ReportRankingLiveIntegrationTest extends ReportRiskFixture {
                         ev.riskInput()&&ev.combined()&&draft.contains("리스크 요약 · ")
                         &&draft.contains("지연 발생 1건")&&draft.contains("과부하 위험 1명")
                         &&draft.contains("종료일 영향 1건")&&draft.contains("프로젝트 예상 지연 "+(selected.week()==null?2:3)+"일")
-                        &&!draft.contains("19일")&&!draft.contains("테스트 전용 비공개 업무명");
+                        &&!draft.contains("19일")&&!ReportRiskAppendix.without(draft).contains("테스트 전용 비공개 업무명");
                     var used=ev.sources();
                     boolean mixed=used.stream().anyMatch(id->id<=2)&&used.stream().anyMatch(id->id>2);
                     if(index==2)quality=quality&&used.contains(2);
@@ -88,6 +89,114 @@ class ReportRankingLiveIntegrationTest extends ReportRiskFixture {
         }
         assertEquals(21,passed);
     }
+    @Test @EnabledIfEnvironmentVariable(named="SCRUM154_THREE_LIVE",matches="true")
+    void verifyThreeFinalReportsOnly() throws Exception {
+        // One real HTTP draft per type. Existing risk snapshots are fixtures;
+        // no risk-analysis or risk-LLM endpoint is invoked.
+        var batch=prepareCases(notes);
+        var cookie=loginAs(creator);
+        var folder=java.nio.file.Path.of("build","reports");
+        java.nio.file.Files.createDirectories(folder);
+        int passed=0;
+        StringBuilder log=new StringBuilder();
+        try(var zip=new java.util.zip.ZipOutputStream(java.nio.file.Files.newOutputStream(folder.resolve("SCRUM154-final-three-reports.zip")))){
+            for(int index:List.of(5,3,2)){
+                var selected=batch.selections().get(index-1);
+                var c=selected.scenario();
+                String path=c.kind().name()+"/";
+                write(zip,path+"input.md",selected.input());
+                var payload=new LinkedHashMap<>(body("kind",c.kind().name(),"noteIds",selected.ids()));
+                if(selected.week()!=null)payload.put("week",selected.week().toString());
+                events.clear();
+                long start=System.nanoTime();
+                var data=readResponse(postJson(PROJECTS+"/"+batch.project()+"/note-reports/drafts",cookie,payload));
+                long ms=(System.nanoTime()-start)/1_000_000;
+                String md=text(data.get("body"));
+                var ev=events.stream(ReportRanker.Evaluation.class).findFirst().orElseThrow();
+                boolean meeting=c.kind()==ReportEvidence.Kind.MEETING;
+                boolean ok=data.get("ranked").asBoolean()&&ms<=30000&&!md.contains("제외표식")
+                    &&(meeting?!ev.riskInput()&&!md.contains("AI 리스크 분석 결과")&&md.contains("미확정")&&md.contains("## 결정 사항\n\n미기재")
+                        :ev.combined()&&md.contains("리스크 요약 · ")&&md.contains(ReportRiskAppendix.HEADING)
+                            &&md.contains("프로젝트 예상 지연 "+(selected.week()==null?2:3)+"일"));
+                if(ok)passed++;
+                log.append(path).append(" pass=").append(ok).append(" ms=").append(ms).append(" ").append(ev).append("\n");
+                write(zip,path+"output.md",md);
+                write(zip,path+"output.html",ReportHtml.render(c.title(),md,ReportNotes.tag(c.kind()).name()));
+            }
+            write(zip,"summary.txt","passed="+passed+"/3\n"+log);
+        }
+        assertEquals(3,passed);
+    }
+
+    @Test @EnabledIfEnvironmentVariable(named="SCRUM154_BULK_LIVE",matches="true")
+    void verifyBulkThreeReportsOnly() throws Exception {
+        var batch=prepareCases(notes,bulkScenarios());
+        var cookie=loginAs(creator);
+        var folder=java.nio.file.Files.createDirectories(java.nio.file.Path.of("build","reports"));
+        int attempted=0,passed=0;
+        var log=new StringBuilder();
+        try(var zip=new java.util.zip.ZipOutputStream(java.nio.file.Files.newOutputStream(folder.resolve("SCRUM154-bulk-three.zip")))){
+            for(var selected:batch.selections()){
+                var c=selected.scenario();
+                String prefix=c.kind().name()+"/";
+                write(zip,prefix+"input.md",selected.input());
+                var input=reportInputs.load(creator.getId(),batch.project(),c.kind(),selected.week(),selected.ids());
+                var facts=ReportEvidence.extract(c.kind(),input.notes());
+                int chars=facts.stream().mapToInt(f->f.text().length()).sum();
+                assertTrue(chars>=4500&&chars<=16000&&facts.size()<=300);
+                if(c.kind()!=ReportEvidence.Kind.MEETING){
+                    var risk=reportInputs.risk(creator.getId(),batch.project(),c.kind(),input.period());
+                    var day=risk.days().get(risk.days().size()-1).date();
+                    var prediction=org.wonik.coreviaai_be.domain.management.risk.engine.input.RiskAnalysisPeriod.defaultFor(day);
+                    var pdf=new java.io.ByteArrayOutputStream();
+                    try(var doc=new org.apache.pdfbox.pdmodel.PDDocument()){
+                        doc.addPage(new org.apache.pdfbox.pdmodel.PDPage());doc.save(pdf);
+                    }
+                    // Archive-only test fixture. Never run risk simulation/LLM to render a note report.
+                    archive.storePdf(creator.getId(),batch.project(),100000L+risk.latestSnapshotId(),day,
+                        prediction.startDate(),prediction.endDate(),"테스트 전용 저장 수동 분석",pdf.toByteArray(),
+                        "### 결론 — 종합 판단 및 후속 조치\n\n**AI 분석 의견 (LLM · 저장 형식 검증용 모의 데이터)**\n\n"
+                        +"테스트용 저장 분석 의견입니다. 공식 자동 분석의 판정 및 수치는 위 상세 결과에서 확인해 주세요.\n\n"
+                        +"**판단 근거**\n\n실제 대응의 효과는 검증된 시뮬레이션 결과로 판단해야 합니다.\n\n"
+                        +"**3. PM 후속 조치**\n\n가용 공수를 확인해 주세요. 대응 방안의 적용 여부를 검토해 주세요.");
+                }
+                var payload=new LinkedHashMap<>(body("kind",c.kind().name(),"noteIds",selected.ids()));
+                if(selected.week()!=null)payload.put("week",selected.week().toString());
+                events.clear();
+                attempted++;
+                long start=System.nanoTime();
+                var data=readResponse(postJson(PROJECTS+"/"+batch.project()+"/note-reports/drafts",cookie,payload));
+                long ms=(System.nanoTime()-start)/1_000_000;
+                String md=text(data.get("body"));
+                var ev=events.stream(ReportRanker.Evaluation.class).findFirst().orElseThrow();
+                boolean meeting=c.kind()==ReportEvidence.Kind.MEETING;
+                boolean linked=meeting?!ev.riskInput()&&!md.contains("AI 리스크 분석 결과"):
+                    ev.combined()&&md.contains(ReportRiskAppendix.HEADING)
+                        &&md.contains("프로젝트 예상 지연 "+(selected.week()==null?2:3)+"일");
+                boolean quality=BulkReportCases.required(c.kind(),md)
+                    &&(meeting?md.contains("안건 · 거래처 연동")&&md.contains("안건 · 발주서 등록"):
+                        md.contains("#### 판단 근거")&&md.contains("- 가용 공수를 확인해 주세요.\n- 대응 방안의 적용 여부를 검토해 주세요."));
+                boolean origins=ev.sources().stream().anyMatch(i->i<=2)&&ev.sources().stream().anyMatch(i->i>2);
+                boolean ok=data.get("ranked").asBoolean()&&quality&&linked&&origins&&ms<=30000;
+                if(ok)passed++;
+                log.append(prefix).append(" pass=").append(ok).append(" notes=").append(input.notes().size())
+                    .append(" facts=").append(facts.size()).append(" inputFactChars=").append(chars)
+                    .append(" overviewChars=").append(BulkReportCases.overviewChars(md))
+                    .append(" required=").append(quality).append(" linked=").append(linked)
+                    .append(" mixedOrigins=").append(origins).append(" ms=").append(ms).append(' ').append(ev).append('\n');
+                write(zip,prefix+"output.md",md);
+                write(zip,prefix+"output.html",ReportHtml.render(c.title(),md,ReportNotes.tag(c.kind()).name()));
+                // No additional paid request after a provider/transport failure.
+                if(ev.reason().startsWith("CALL_ERROR")||ev.reason().equals("NOT_READY")||ev.reason().equals("TIMEOUT")){
+                    log.append("STOP: provider call failed; remaining cases not attempted.\n");
+                    break;
+                }
+            }
+            write(zip,"summary.txt","passed="+passed+"/3 attempted="+attempted+"/3\n"+log);
+        }
+        assertEquals(3,passed,log.toString());
+    }
+
     private static void write(java.util.zip.ZipOutputStream z,String path,String content)throws java.io.IOException{
         z.putNextEntry(new java.util.zip.ZipEntry(path));
         z.write(content.getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -175,14 +284,25 @@ class ReportRankingLiveIntegrationTest extends ReportRiskFixture {
         return new PeriodRisk(base.minusDays(weekly?2:8),base.plusDays(weekly?4:0),List.of(c.day()),true);
     }
 
+    @Test @EnabledIfEnvironmentVariable(named="SCRUM154_TWO_LIVE",matches="true")
+    void verifyTwoCasesOnly() throws Exception {
+        // Exactly one weekly (P26) and one progress (P27) request; no batch.
+        runRiskCases(List.of(25,26),"SCRUM154-final-risk-two.zip");
+    }
+
     private void runRisk30(int count) throws Exception {
+        runRiskCases(java.util.stream.IntStream.range(0,count).boxed().toList(),"SCRUM154-final-risk-"+count+".zip");
+    }
+
+    private void runRiskCases(List<Integer> indices,String filename) throws Exception {
+        int count=indices.size();
         var dir=java.nio.file.Path.of("build","reports");
         java.nio.file.Files.createDirectories(dir);
         int attempted=0,passed=0,errors=0;
         StringBuilder log=new StringBuilder();
         var cases=riskCases();
-        try(var zip=new java.util.zip.ZipOutputStream(java.nio.file.Files.newOutputStream(dir.resolve("SCRUM154-final-risk-"+count+".zip")))){
-            for(int i=0;i<count;i++){
+        try(var zip=new java.util.zip.ZipOutputStream(java.nio.file.Files.newOutputStream(dir.resolve(filename)))){
+            for(int i:indices){
                 var c=cases.get(i%30);
                 var kind=((i%2==0)^(i>=30))?ReportEvidence.Kind.PROGRESS:ReportEvidence.Kind.WEEKLY;
                 var sources=mockNotes(c,kind);

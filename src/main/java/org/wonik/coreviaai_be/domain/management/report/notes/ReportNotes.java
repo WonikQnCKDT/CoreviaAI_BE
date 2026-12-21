@@ -25,6 +25,7 @@ class ReportNotes {
     private final ProjectAccessPolicy access;
     private final ProjectFeatureAssignmentRepository features;
     private final NoteAccessPolicy noteAccess;
+    private final org.wonik.coreviaai_be.domain.management.risk.service.RiskReportService riskReports;
 
     record Item(Long id, String title, Long authorId, LocalDate date, Instant updatedAt, boolean personal, boolean selectedByDefault) {}
     record Period(LocalDate start, LocalDate end) {}
@@ -189,6 +190,55 @@ class ReportNotes {
                     d.overload+=(Long)row[2];
             }
         }
-        return new PeriodRisk(start,end,daily.values().stream().map(Counts::result).toList(),full);
+        return new PeriodRisk(start,end,daily.values().stream().map(Counts::result).toList(),full,
+            keys.isEmpty()?null:keys.get(keys.size()-1));
+    }
+    @Transactional(readOnly=true)
+    String riskSupplement(long user,long project,Kind kind,Period period,PeriodRisk risk){
+        if(kind==Kind.MEETING||kind==Kind.RISK||risk==null)return "";
+        member(user,project);
+        if(!access.canViewRiskDetails(user,project)
+                ||!features.existsByProjectIdAndFeature(project,ProjectFeature.WBS))return "";
+        StringBuilder detail=new StringBuilder();
+        if(risk.latestSnapshotId()!=null){
+            var data=riskReports.find(user,project,risk.latestSnapshotId());
+            detail.append(ReportRiskMarkdown.render(data,risk.start(),risk.end()));
+        }
+        // Reuse an already published manual report; never regenerate the
+        // recommendation search or re-call its advisory model.
+        var saved=em.createQuery("""
+            select a.id,a.riskBaseDate,a.metrics from ReportArchive a
+            where a.projectId=:p and a.kind=:kind and a.publishedAt is not null
+            and a.riskBaseDate between :start and :end
+            order by a.riskBaseDate desc,a.publishedAt desc,a.id desc
+            """,Object[].class).setParameter("p",project).setParameter("kind",Kind.RISK)
+            .setParameter("start",risk.start()).setParameter("end",risk.end())
+            .setMaxResults(1).getResultList();
+        if(!saved.isEmpty()){
+            var row=saved.get(0);
+            detail.append("\n### 별도 저장된 수동 리스크 분석\n\n")
+                .append("공식 자동 분석 집계와 별개의 수동 분석입니다. 분석 기준일: ").append(row[1]).append("\n\n")
+                .append("[저장된 원본 PDF 열기](/api/projects/").append(project).append("/note-reports/")
+                .append(row[0]).append("/pdf)\n\n");
+            String md=ReportRiskMarkdown.unpack((String)row[2]);
+            if(md.isBlank())detail.append("기존 PDF에는 연동용 상세 Markdown이 저장되어 있지 않습니다. 원본 PDF에서 확인해 주세요.\n");
+            else if(detail.length()+md.length()<=ReportRiskMarkdown.LIMIT)detail.append(md);
+            else {
+                String conclusion=ReportRiskAppendix.conclusionOnly(md);
+                String notice="보고서 본문 한도로 수동 분석 상세 표는 원본 PDF에서 확인해 주세요.\n\n";
+                if(!conclusion.isBlank()&&detail.length()+notice.length()+conclusion.length()<=ReportRiskMarkdown.LIMIT)
+                    detail.append(notice).append(conclusion);
+                else if(!conclusion.isBlank()&&conclusion.length()+notice.length()+500<=ReportRiskMarkdown.LIMIT){
+                    // The public official summary remains in the report body.
+                    // Prefer the stored conclusion over duplicate detail tables.
+                    detail.setLength(0);
+                    detail.append("공식 자동 분석의 상세 표와 수동 분석의 전체 자료는 원본에서 확인해 주세요.\n\n")
+                        .append("### 별도 저장된 수동 리스크 분석\n\n분석 기준일: ").append(row[1]).append("\n\n")
+                        .append("[저장된 원본 PDF 열기](/api/projects/").append(project).append("/note-reports/")
+                        .append(row[0]).append("/pdf)\n\n").append(conclusion);
+                }else detail.append(notice);
+            }
+        }else detail.append("\n### 대응 방안 및 AI 분석 의견\n\n해당 기간에 저장된 수동 리스크 보고서가 없습니다. 새 시뮬레이션 또는 LLM 분석을 실행하지 않았습니다.\n");
+        return detail.toString();
     }
 }
