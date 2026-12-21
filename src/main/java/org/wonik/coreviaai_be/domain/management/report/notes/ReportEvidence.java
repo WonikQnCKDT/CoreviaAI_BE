@@ -23,6 +23,9 @@ public final class ReportEvidence {
     public record Highlight(List<Integer> ids,String summary) {}
     public record Answer(List<Highlight> highlights,List<String> riskIds) {}
     static Result summarize(Kind kind,List<Source> notes,List<Fact> facts,Answer answer,PeriodRisk risk){
+        return summarize(kind,notes,facts,answer,risk,Set.of());
+    }
+    static Result summarize(Kind kind,List<Source> notes,List<Fact> facts,Answer answer,PeriodRisk risk,Set<Integer> maskedIds){
         if(answer==null||answer.highlights()==null||answer.highlights().size()>300)
             return render(kind,notes,facts,"",risk,List.of());
         StringBuilder lines=new StringBuilder();
@@ -32,12 +35,14 @@ public final class ReportEvidence {
                 h.summary()==null||h.summary().isBlank()||h.summary().length()>2000||
                 h.summary().contains("|")||h.summary().matches("(?s).*\\R.*"))continue;
             String summary=h.summary().strip();
+            // Masked values are never reconstructed by a model; the authorized server
+            // may restore a selected original row only via the explicit KEEP instruction.
+            if(h.ids().stream().anyMatch(maskedIds::contains)&&!summary.equals("KEEP"))continue;
             if(summary.equals("KEEP")){
                 if(h.ids().size()!=1)continue;
                 var f=facts.get(h.ids().get(0)-1);
                 if(f.id()!=h.ids().get(0)||f.text().contains("|")||f.text().matches("(?s).*\\R.*"))continue;
-                if(!fixed(f.section(),f.text()) && f.text().length()>30&&!MEASURE.matcher(f.text()).find()&&!f.text().contains("담당자")
-                    &&!Set.of("참석자","결정 사항","후속 조치").contains(f.section()))continue;
+                if(!keepAllowed(f)&&!maskedIds.contains(f.id()))continue;
                 summary=f.text();
             }
             lines.append(String.join(",",h.ids().stream().map(String::valueOf).toList()))
@@ -55,10 +60,28 @@ public final class ReportEvidence {
             boolean skip = false;
             String header = "";
             String context = "";
+            String nestedPredicate=null;
+            String meetingAgenda="";
+            boolean generated=notes.get(n).body().contains("## 참조 자료");
             int before = facts.size();
             String[] lines = notes.get(n).body().split("\\R");
             for (int i=0; i<lines.length; i++) {
                 String line = lines[i].strip();
+                if(generated){
+                    if(nestedPredicate!=null&&lines[i].startsWith("  - ")){
+                        line="- "+ReportSynthesis.restoreNested(line.substring(2),nestedPredicate);
+                    }else{
+                        nestedPredicate=null;
+                        String pred=ReportSynthesis.nestedPredicate(line);
+                        if(pred!=null&&i+1<lines.length&&lines[i+1].startsWith("  - ")){
+                            nestedPredicate=pred;continue;
+                        }
+                    }
+                    if(kind==Kind.MEETING&&line.matches("^### [0-9]+\\. 안건 · .+$")){
+                        meetingAgenda=line.replaceFirst("^### [0-9]+\\. 안건 · ","");header="";continue;
+                    }
+                    if(line.startsWith("## ")||line.startsWith("### "))meetingAgenda="";
+                }
                 if (line.startsWith("|"))line=line.replaceAll(" 〔자료 [0-9]+(?:, 자료 [0-9]+)*〕(?=[ ]*\\|)","");
                 if (line.matches("[0-9]+[.]") || line.equals("미기재") ||
                         line.equals("**기한 경과 · 완료 여부 확인 필요**")) continue;
@@ -72,6 +95,12 @@ public final class ReportEvidence {
                 if (HEADER.matcher(line).find()) {
                     String title = HEADER.matcher(line).replaceFirst("").replaceAll("\\s+", "");
                     if (skip && line.startsWith("###")) continue;
+                    // Numbered presentation headings are not independent facts or
+                    // new semantic sections when a generated report is reused.
+                    if(notes.get(n).body().contains("## 참조 자료")&&ReportReadability.generatedSubheading(line)){
+                        header="";
+                        continue;
+                    }
                     if (kind!=Kind.MEETING && title.equals("이번주요약") && notes.get(n).body().contains("## 참조 자료")) {
                         skip=true;
                         continue;
@@ -119,6 +148,7 @@ public final class ReportEvidence {
                     ?line.split("(?<=[.!?。])\\s+(?=[가-힣A-Za-z])"):new String[]{line};
                 for(String chunk:chunks){
                     String fact=context+chunk.strip();
+                    if(generated&&kind==Kind.MEETING&&!meetingAgenda.isBlank()&&!fact.contains(meetingAgenda))fact=meetingAgenda+" · "+fact;
                     length+=fact.length();
                     if(length>16000 || facts.size()>=300 || fact.length()>2000)throw new IllegalArgumentException("LIMIT");
                     facts.add(new Fact(facts.size()+1,n+1,section,fact));
@@ -139,9 +169,12 @@ public final class ReportEvidence {
         if(kind!=Kind.MEETING && (title.equals("이번주요약")||title.equals("누적진행현황")))return "입력 요약";
         if(kind==Kind.MEETING){
             if(title.contains("참석"))return "참석자";
+            if(title.equals("연결안건미확인—논의내용"))return "주요 논의 내용";
+            if(title.equals("결정사항(연결안건미확인)"))return "결정 사항";
+            if(title.equals("후속조치(연결안건미확인)"))return "후속 조치";
             if(title.contains("안건"))return "안건";
-            if(title.matches("(주요)?(결정|합의|확정)(사항|내용)?"))return "결정 사항";
-            if(!title.matches(".*(미확정|제안|보류|취소).*")&&title.matches(".*(할일|후속|조치사항|액션아이템).*"))return "후속 조치";
+            if(title.matches("(주요)?(결정|합의|확정)(사항|내용)?(?:\\(연결안건미확인\\))?"))return "결정 사항";
+            if(!title.matches(".*(미확정|제안|보류|취소|논의).*")&&title.matches(".*(할일|후속|조치사항|액션아이템).*"))return "후속 조치";
             return title.contains("논의")?"주요 논의 내용":"확인 사항";
         }
         if(title.matches(".*(이슈|위험|리스크|요청|문제|도움).*"))return "주요 이슈 및 확인 사항";
@@ -151,8 +184,12 @@ public final class ReportEvidence {
         return "확인 사항";
     }
     static String prompt(List<Fact> facts,UnaryOperator<String> mask){
+        return prompt(facts,mask,Set.of());
+    }
+    static String prompt(List<Fact> facts,UnaryOperator<String> mask,Set<Integer> maskedIds){
         StringBuilder b=new StringBuilder();
         for(Fact f:facts)b.append(f.id()).append(" [자료 ").append(f.source()).append(" · ").append(f.section()).append("] ")
+            .append(maskedIds.contains(f.id())?"[마스킹 · KEEP 전용] ":keepAllowed(f)?"[KEEP 전용] ":"[연속 구절 축약 가능] ")
             .append(mask.apply(f.text()).replaceAll("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]"," ")).append('\n');
         return b.toString();
     }
@@ -161,19 +198,49 @@ public final class ReportEvidence {
     private static List<String> signals(String s){
         return SIGNAL.matcher(s).results().map(m->m.group()).toList();
     }
-    private static final Pattern WORD=Pattern.compile("[가-힣]+|[A-Za-z]+");
+    // The model may select any literal source row but may only shorten a
+    // single long general statement to a contiguous, word-aligned suffix.
+    // Qualifiers, comparisons, uncertainty and conditional statements are
+    // deliberately copy-only. A free paraphrase is not evidence verification.
+    private static final Pattern COPY_ONLY=Pattern.compile(
+        "[\\p{N}]|담당|책임|승인자|작성자|검토자|참석|미확정|미완료|미정|보류|취소|반려|실패|"
+        +"불가|불가능|않|못|없|아니|제외|누락|중단|오류|아직|조건|경우|라면|이면|시에|한해|"
+        +"한정|일부|부분|시범|임시|예비|가정|추정|가능|예상|계획|목표|대비|이상|이하|초과|미만|"
+        +"증가|감소|변경|전환|대신|보류|요청|필요|가용|이후|이전|동일|별도|제한|검토 중|"
+        +"완료 예정|완료 여부|만\\s|만$|뿐|제안|논의|결정|합의");
+    private static boolean keepAllowed(Fact f){
+        return fixed(f.section(),f.text())||f.text().length()<=30||COPY_ONLY.matcher(f.text()).find()
+            ||Set.of("참석자","결정 사항","후속 조치").contains(f.section());
+    }
+    private static String canonical(String text){
+        // Accept the requested polite ending without treating it as a new fact.
+        return text.strip().replaceFirst("[.!?。]$","")
+            .replaceFirst("(완료|수행|정리|검토|개선|작성|배포|확인|진행|대기|예정)(?:했습니다|하였습니다|합니다|입니다)$","$1");
+    }
     private static boolean grounded(String input,String output){
         if(input.equals(output))return true;
-        if(output.isBlank()||output.length()>500||output.contains("***")||output.contains("〔")
-                ||!signals(input).equals(signals(output)))return false;
-        String compact=input.replaceAll("\\s+","");
-        for(var m:WORD.matcher(output).results().toList()){
-            String w=m.group();
-            if(w.equals("입니다")||compact.contains(w))continue;
-            String root=w.replaceFirst("(했습니다|하였습니다|됐습니다|되었습니다|입니다|합니다|됩니다|이며|했고|하고|하며|되어|으로|에서|이다|했다|됐다|한다|과|와|을|를|은|는|이|가|에|의|로)$","");
-            if(root.isBlank()||!compact.contains(root))return false;
-        }
-        return output.chars().anyMatch(Character::isLetterOrDigit);
+        if(output.isBlank()||output.length()>500||output.contains("***")||output.contains("〔"))return false;
+        String original=canonical(input), candidate=canonical(output);
+        if(original.equals(candidate))return true;
+        if(COPY_ONLY.matcher(input).find()||!signals(original).equals(signals(candidate)))return false;
+        if(!original.endsWith(" "+candidate)||candidate.length()<8||input.length()<=30)return false;
+        String omitted=original.substring(0,original.length()-candidate.length()).strip();
+        // Only explicitly recognizable introductory background can be dropped.
+        // Keep arbitrary subject/actor clauses, conditions and results verbatim.
+        return omitted.matches("(?s).*(위해.*준비한|위해.*준비해 둔|위해.*정리한|살펴본 뒤|확인한 뒤|비교한 뒤|검토한 뒤|작업 설명을 정리하는 과정)$")
+            && !COPY_ONLY.matcher(omitted).find()
+            && !omitted.matches("(?s).*[.!?。;:：].*");
+    }
+    /** Conservative fallback for a recognized introductory phrase. Applies
+     * only to the overview; retain the verified source in detail tables. */
+    static String overviewSnippet(String input){
+        String candidate=input.replaceFirst("^이번 실무 회의에서 현장 작업자에게 전달하기 위해 미리 준비한 ","");
+        if(!input.equals(candidate)&&grounded(input,candidate))return candidate;
+        // Generalize the guarded purpose-clause removal; the same checks
+        // used for model responses protect numbers, negation and conditions.
+        var intro=Pattern.compile("^.+?위해(?: 미리)? (?:준비한|준비해 둔|정리한) (.+)$").matcher(input);
+        if(intro.matches()&&grounded(input,intro.group(1)))return intro.group(1);
+        return input;
     }
     private static final Pattern PREFIX=Pattern.compile("^(?:[-*]\\s+)?(?:\\[([0-9, ]+)\\]|([0-9, ]+))$");
     private static final Pattern MEASURE=Pattern.compile("(?<![0-9.])[0-9]+(?:[.][0-9]+)?(?:%|MD|건|명|시간)");
@@ -221,8 +288,14 @@ public final class ReportEvidence {
             matched++;
             String input=String.join(" ",group.stream().map(Row::text).toList());
             String sentence=parts[1].strip();
-            if(sentence.equals(input+".")||sentence.equals(input+"입니다."))sentence=input;
+            if(sentence.equals(input+".")||sentence.equals(input+"입니다.")||(!canonical(sentence).isBlank()&&canonical(input).equals(canonical(sentence))))sentence=input;
+            // Do not join unrelated rows, even if both contain the same words.
+            // Exact duplicate rows are already unified by source reference.
+            if(group.size()>1)continue;
             if(!grounded(input,sentence))continue;
+            // Display a verified extract, not the model's inflection. The
+            // report layout adds respectful prose around source quotations.
+            if(!input.equals(sentence))sentence=canonical(sentence);
             // A rewritten long single fact must actually be shorter. Exact copies are
             // preserved as evidence rather than counted as rewritten.
             if(group.size()==1&&input.length()>30&&!input.equals(sentence)&&sentence.length()>=input.length())continue;
@@ -293,7 +366,8 @@ public final class ReportEvidence {
             for(boolean personal:List.of(true,false)){
                 if(picked.stream().noneMatch(r->r.refs.stream().anyMatch(i->notes.get(i-1).personal()==personal)))
                     overview.stream().filter(r->!varying(rows,r)&&r.refs.stream().anyMatch(i->notes.get(i-1).personal()==personal))
-                        .findFirst().ifPresent(picked::add);
+                        .findFirst().or(()->rows.stream().filter(r->!varying(rows,r)
+                            &&r.refs.stream().anyMatch(i->notes.get(i-1).personal()==personal)).findFirst()).ifPresent(picked::add);
             }
             for(String h:headings)for(Row r:picked)if(r.section.equals(h)){
                 out.append("- ").append(plain(r.text));

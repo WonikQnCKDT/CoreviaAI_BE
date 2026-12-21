@@ -28,6 +28,7 @@ public class NoteReportController {
     private final org.wonik.coreviaai_be.domain.management.risk.service.RiskManualAnalysisService manual;
     private final org.wonik.coreviaai_be.domain.management.risk.service.RiskReportService riskReports;
     private final org.wonik.coreviaai_be.domain.management.risk.report.RiskReportPdfRenderer pdfRenderer;
+    private final org.wonik.coreviaai_be.domain.management.risk.service.RiskMitigationExplanationService riskExplanations;
     public record Selection(@NotNull Kind kind,LocalDate week,@NotEmpty @Size(max=30) List<@NotNull @Positive Long> noteIds){}
     public record Edit(@NotBlank @Size(max=200) String title,@NotBlank @Size(max=50000) String body,
                        @NotNull @PositiveOrZero Long revision,@AssertTrue boolean confirmed){}
@@ -55,9 +56,10 @@ public class NoteReportController {
         try { facts=ReportEvidence.extract(selection.kind(),input.notes()); }
         catch(IllegalArgumentException invalid){ throw new CustomException(ErrorCode.INVALID_QUERY_RANGE); }
         var risk=notes.risk(uid,projectId,selection.kind(),input.period());
+        String supplement=notes.riskSupplement(uid,projectId,selection.kind(),input.period(),risk);
         long remaining=26000-(System.nanoTime()-started)/1_000_000;
         Result result=ranker.summarize(selection.kind(),input.notes(),facts,risk,remaining);
-        return ApiResponse.success(archive.draft(uid,projectId,selection.kind(),selection.week(),selection.noteIds(),input,result,actor));
+        return ApiResponse.success(archive.draft(uid,projectId,selection.kind(),selection.week(),selection.noteIds(),input,result,actor,supplement));
     }
 
     @GetMapping
@@ -116,9 +118,14 @@ public class NoteReportController {
         // Existing service enforces internal PM and same-project manual snapshot.
         var selected=manual.find(user.userId(),projectId,request.snapshotId());
         var data=riskReports.find(user.userId(),projectId,selected.snapshotId());
-        byte[] pdf=pdfRenderer.render(data);
+        // Cache only: same authorized analysis and viewer as the PDF download.
+        // A cache miss is represented as rule-based, never a new API call.
+        var advice=riskExplanations.cachedAdvice(user.userId(),data.recommendations());
+        String conclusion=pdfRenderer.conclusionMarkdown(data,advice);
+        byte[] pdf=pdfRenderer.render(data,advice);
         return ApiResponse.success(archive.storePdf(user.userId(),projectId,selected.snapshotId(),
-            selected.baseDate(),selected.startDate(),selected.endDate(),request.title(),pdf));
+            selected.baseDate(),selected.startDate(),selected.endDate(),request.title(),pdf,
+            ReportRiskMarkdown.render(data,LocalDate.MIN,selected.baseDate(),conclusion)));
     }
     @GetMapping("/{id}/pdf")
     public ResponseEntity<byte[]> pdf(@AuthenticationPrincipal LoginUser user,@PathVariable long projectId,@PathVariable UUID id){

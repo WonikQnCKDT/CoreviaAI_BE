@@ -31,20 +31,128 @@ class NoteReportIntegrationTest extends ReportRiskFixture {
 
     @Autowired tools.jackson.databind.ObjectMapper reportMapper;
 
+    @Test void threeFinalReportsOffline() throws Exception {
+        var batch=prepareCases(notes);
+        long me=creator.getId();
+        var folder=java.nio.file.Path.of("build","reports","SCRUM154-three-offline");
+        java.nio.file.Files.createDirectories(folder);
+        for(int index:List.of(5,3,2)){
+            var selected=batch.selections().get(index-1);
+            var c=selected.scenario();
+            var input=sources.load(me,batch.project(),c.kind(),selected.week(),selected.ids());
+            var facts=ReportEvidence.extract(c.kind(),input.notes());
+            var risk=sources.risk(me,batch.project(),c.kind(),input.period());
+            if(c.kind()!=ReportEvidence.Kind.MEETING){
+                var pdf=new java.io.ByteArrayOutputStream();
+                try(var doc=new org.apache.pdfbox.pdmodel.PDDocument()){
+                    doc.addPage(new org.apache.pdfbox.pdmodel.PDPage());
+                    doc.save(pdf);
+                }
+                var day=risk.days().get(risk.days().size()-1).date();
+                var prediction=org.wonik.coreviaai_be.domain.management.risk.engine.input.RiskAnalysisPeriod.defaultFor(day);
+                // Synthetic archive-only sidecar; not a real manual analysis or model call.
+                archive.storePdf(me,batch.project(),100000L+risk.latestSnapshotId(),day,prediction.startDate(),prediction.endDate(),
+                    "테스트 전용 저장 수동 분석",pdf.toByteArray(),
+                    "### 테스트 전용 수동 분석 자료\n\n- 모의 대응 결과: 지원 인력 투입은 가상 검토입니다.\n\n### 결론 — 종합 판단 및 후속 조치\n\n- 모의 분석 의견: 실제 적용 전 조건 확인이 필요합니다.\n- PM 후속 조치: 가용 공수를 확인해 주세요.");
+            }
+            var supplement=sources.riskSupplement(me,batch.project(),c.kind(),input.period(),risk);
+            // Simulated source selections, not actual external AI requests.
+            var highs=facts.stream().map(f->new ReportEvidence.Highlight(List.of(f.id()),"KEEP")).toList();
+            var answer=new ReportEvidence.Answer(highs,risk==null?List.of():List.copyOf(risk.lines().keySet()));
+            var result=ReportEvidence.summarize(c.kind(),input.notes(),facts,answer,risk);
+            var view=archive.draft(me,batch.project(),c.kind(),selected.week(),selected.ids(),input,result,null,supplement);
+            String md=view.body();
+            assertNull(view.serverMetrics());
+            assertFalse(md.contains("제외표식"));
+            assertTrue(md.contains(c.kind()==ReportEvidence.Kind.MEETING?"## 핵심 요약":c.kind()==ReportEvidence.Kind.WEEKLY?"## 이번 주 요약":"## 누적 진행 현황"));
+            if(c.kind()==ReportEvidence.Kind.MEETING)assertFalse(md.contains(ReportRiskAppendix.HEADING));
+            else {
+                assertTrue(md.contains(ReportRiskAppendix.HEADING));
+                assertTrue(md.contains("테스트 전용 비공개 업무명"));
+                assertTrue(md.contains("200%")&&md.contains("-99%p"));
+                assertTrue(md.contains("모의 분석 의견")&&md.contains("저장된 원본 PDF 열기")&&md.contains("결론 — 종합 판단 및 후속 조치")&&md.contains("PM 후속 조치"));
+                assertTrue(md.indexOf(ReportRiskAppendix.HEADING)<md.indexOf("## 참조 자료"));
+                assertTrue(ReportRiskAppendix.without(md).contains("## 참조 자료"));
+                assertFalse(ReportRiskAppendix.without(md).contains("모의 분석 의견"));
+                assertFalse(ReportRiskAppendix.without(md).contains("테스트 전용 비공개 업무명"));
+                var saved=archive.publish(me,batch.project(),view.id(),view.revision(),"검토본",md,true);
+                assertEquals(md,saved.body());
+                long noteFolder=notes.listProjectFolders(me,batch.project()).get(0).getId();
+                var actor=new org.wonik.global.audit.AuditActor(me,"127.0.0.1");
+                long copy=archive.reflect(me,batch.project(),saved.id(),noteFolder,actor);
+                var content=notes.getNote(me,copy).note().getContent();
+                assertFalse(content.contains("테스트 전용 비공개 업무명")||content.contains(ReportRiskAppendix.HEADING)||content.contains("모의 분석 의견"));
+            }
+            java.nio.file.Files.writeString(folder.resolve(c.kind()+".md"),md);
+            java.nio.file.Files.writeString(folder.resolve(c.kind()+".html"),ReportHtml.render(c.title(),md,ReportNotes.tag(c.kind()).name()));
+        }
+    }
+
+    @Test void bulkReportInputsOffline() throws Exception {
+        var batch=prepareCases(notes,bulkScenarios());
+        var folder=java.nio.file.Path.of("build/reports/SCRUM154-bulk-readable-offline");
+        java.nio.file.Files.createDirectories(folder);
+        for(var selected:batch.selections()){
+            var c=selected.scenario();
+            var input=sources.load(creator.getId(),batch.project(),c.kind(),selected.week(),selected.ids());
+            var facts=ReportEvidence.extract(c.kind(),input.notes());
+            int chars=facts.stream().mapToInt(f->f.text().length()).sum();
+            assertTrue(chars>=4500&&chars<=16000,c.kind()+" chars="+chars);
+            assertTrue(facts.size()<=300&&facts.size()>=40);
+            var risk=sources.risk(creator.getId(),batch.project(),c.kind(),input.period());
+            // No ReportRanker and no external model call.
+            var result=ReportEvidence.summarize(c.kind(),input.notes(),facts,null,risk);
+            var supplement=sources.riskSupplement(creator.getId(),batch.project(),c.kind(),input.period(),risk);
+            var draft=archive.draft(creator.getId(),batch.project(),c.kind(),selected.week(),selected.ids(),input,result,null,supplement);
+            if(c.kind()!=ReportEvidence.Kind.MEETING)assertTrue(draft.body().contains(ReportRiskAppendix.HEADING));
+            assertTrue(BulkReportCases.required(c.kind(),draft.body()),c.kind()+" required facts");
+            assertTrue(draft.body().contains("### 1."),c.kind()+" grouped sections");
+            if(c.kind()==ReportEvidence.Kind.MEETING)assertTrue(draft.body().contains("안건 · 거래처 연동")&&draft.body().contains("안건 · 발주서 등록"));
+            else assertTrue(draft.body().contains("**안내서 배포 완료:**"),c.kind()+" shared predicate");
+            assertFalse(draft.body().contains("현장 직원이 화면을 쉽게 이해하고 작업 중에 참고할 수 있도록"),c.kind()+" repeated background");
+            if(c.kind()!=ReportEvidence.Kind.MEETING)
+                assertTrue(draft.body().contains("70% 〔자료 1〕 / 85% 〔자료 2〕")||
+                    draft.body().contains("85% 〔자료 2〕 / 70% 〔자료 1〕"));
+            java.nio.file.Files.writeString(folder.resolve(c.kind()+".md"),draft.body());
+            java.nio.file.Files.writeString(folder.resolve(c.kind()+".html"),ReportHtml.render(c.title(),draft.body(),ReportNotes.tag(c.kind()).name()));
+            System.out.println("BULK_OFFLINE "+c.kind()+" notes="+selected.ids().size()+" facts="+facts.size()+" chars="+chars
+                +" overviewChars="+BulkReportCases.overviewChars(draft.body()));
+        }
+    }
+
     @Test void selectManyNotesWithDifferentOwners() throws Exception {
         assertEquals(7,prepareCases(notes).selections().size());
     }
 
     @Test void groundedJsonResponse() {
-        var answer=reportMapper.readValue("""
+        var answer=ReportRanker.parse(reportMapper,"""
             {"highlights":[{"ids":[1],"summary":"입고 조회 60%"}],"riskIds":["R1"]}
-            """,ReportEvidence.Answer.class);
+            """);
         var today=java.time.LocalDate.of(2026,12,19);
         var risk=new PeriodRisk(today,today,List.of(new PeriodRisk.Day(today,1,0,0,null,0,0,0,0)),false);
         var entries=List.of(new ReportEvidence.Source(1,today,"입고 조회 60%",true));
         var result=ReportEvidence.summarize(PROGRESS,entries,ReportEvidence.extract(PROGRESS,entries),answer,risk);
         assertTrue(result.combined()&&result.ranked());
         assertTrue(result.markdown().contains("지연 발생 1건"));
+    }
+
+    @Test void strictJsonTypesWithoutModelCall(){
+        var valid=ReportRanker.parse(reportMapper,"""
+            {"highlights":[{"ids":[1],"summary":"KEEP"},{"ids":["2"],"summary":"KEEP"},
+            {"ids":[3.0],"summary":"KEEP"},{"ids":[4],"summary":{"text":"KEEP"}},
+            {"ids":[5,6],"summary":"KEEP"}],"riskIds":["R1"]}
+            """);
+        assertNotNull(valid);
+        assertEquals(List.of(new ReportEvidence.Highlight(List.of(1),"KEEP")),valid.highlights());
+        assertNull(ReportRanker.parse(reportMapper,"""
+            {"highlights":[],"riskIds":"R1"}
+            """));
+        assertThrows(RuntimeException.class,()->ReportRanker.parse(reportMapper,"""
+            {"highlights":[],"riskIds":[]} {"highlights":[],"riskIds":[]}
+            """));
+        assertThrows(RuntimeException.class,()->ReportRanker.parse(reportMapper,"""
+            {"highlights":[],"riskIds":[],"riskIds":["R1"]}
+            """));
     }
 
     @Test void usesOnlyOfficialResultsForThisProjectAndPeriod() throws Exception {
@@ -86,8 +194,9 @@ class NoteReportIntegrationTest extends ReportRiskFixture {
         var response=readResponse(postJson(PROJECTS+"/"+p+"/note-reports/drafts",loginAs(creator),
             body("kind","PROGRESS","noteIds",List.of(n.getId()))));
         String md=text(response.get("body"));
-        assertTrue(md.contains("입고 조회 60%")&&md.contains("프로젝트 예상 지연 2일"));
-        assertFalse(md.contains("테스트 전용 비공개 업무명")||md.contains("기간 중 최대 4일"));
+        assertTrue(md.contains("입고 조회 진척률은 60%입니다.")&&md.contains("프로젝트 예상 지연 2일"));
+        assertFalse(ReportRiskAppendix.without(md).contains("테스트 전용 비공개 업무명")||md.contains("기간 중 최대 4일"));
+        assertTrue(md.contains(ReportRiskAppendix.HEADING)&&md.contains("테스트 전용 비공개 업무명"));
     }
 
     @Test void privateSourceAndIndependentProjectCopy() throws Exception {
@@ -114,7 +223,7 @@ class NoteReportIntegrationTest extends ReportRiskFixture {
         assertEquals(saved.body(),archive.read(other,p,saved.id()).body());
         assertEquals(NoteTag.PROGRESS_REPORT,archive.read(other,p,saved.id()).tag());
         assertEquals(NoteTag.PROGRESS_REPORT,archive.list(me,p,PROGRESS,"보고서",1).get(0).tag());
-        assertTrue(ReportHtml.render(saved.title(),saved.body(),saved.tag().name()).contains("통합 테스트 70%"));
+        assertTrue(ReportHtml.render(saved.title(),saved.body(),saved.tag().name()).contains("통합 테스트 진척률은 70%입니다."));
         assertThrows(CustomException.class,()->archive.publish(other,p,saved.id(),saved.revision(),"변경","본문",true));
         assertTrue(sources.list(me,p,PROGRESS,null,false,null).isEmpty());
         long folder=notes.listProjectFolders(me,p).get(0).getId();
@@ -178,10 +287,11 @@ class NoteReportIntegrationTest extends ReportRiskFixture {
             document.save(bytes);
         }
         var period=org.wonik.coreviaai_be.domain.management.risk.engine.input.RiskAnalysisPeriod.defaultFor(today);
-        var saved=archive.storePdf(me,p,123L,today,period.startDate(),period.endDate(),"리스크 검증",bytes.toByteArray());
+        var saved=archive.storePdf(me,p,123L,today,period.startDate(),period.endDate(),"리스크 검증",bytes.toByteArray(),"### 검증된 수동 상세\n권한 제한 테스트 내용");
         assertEquals(ReportEvidence.Kind.RISK,saved.kind());
         assertNull(saved.tag());
         assertNull(saved.body());
+        assertNull(saved.serverMetrics());
         assertEquals("PDF",saved.format());
         assertEquals(today,saved.baseDate());
         assertEquals(Long.valueOf(123L),saved.snapshotId());
@@ -267,15 +377,16 @@ abstract class ReportRiskFixture extends ProjectApiTestSupport {
     void snapshot(long project,LocalDate date,long task,int slip,int minute,boolean overload){
         var end=date.plusDays(30);
         var instant=date.atStartOfDay(ReportNotes.SEOUL).plusMinutes(minute).toInstant();
-        var snapshot=riskSnapshots.saveAndFlush(new RiskSnapshot(project,date,instant,"V1",end,end.plusDays(slip),slip,1));
+        var snapshot=riskSnapshots.saveAndFlush(new RiskSnapshot(project,date,instant,"V1",end,end.plusDays(slip),slip,1,null,null,
+            org.wonik.coreviaai_be.domain.management.risk.engine.input.RiskAnalysisPeriod.defaultFor(date),null,null));
         var z=java.math.BigDecimal.ZERO;
         var one=java.math.BigDecimal.ONE;
         riskTasks.saveAndFlush(new RiskTaskResult(snapshot.getId(),task,
             slip>0?DelayJudgment.DELAY_OCCURRED:DelayJudgment.DELAY_RISK,
             slip>0?ImpactStatus.PROJECT_END:ImpactStatus.MILESTONE,
-            5,0,5,z,z,one,one,z,one,null,true,1,1,date.plusDays(1),1,0,0,0,slip,1,ImpactCause.SELF_DELAY));
+            5,5,0,new java.math.BigDecimal("100"),new java.math.BigDecimal("-99"),new java.math.BigDecimal("0.01"),new java.math.BigDecimal("0.99"),z,new java.math.BigDecimal("0.99"),null,true,1,1,date.plusDays(1),1,0,0,0,slip,1,ImpactCause.SELF_DELAY));
         riskLoads.saveAndFlush(new RiskPersonLoadResult(snapshot.getId(),developer.getId(),
-            overload?one.add(one):one,one,overload?one:z,overload?one.add(one):one,
+            overload?one.add(one):one,one,overload?one:z,new java.math.BigDecimal(overload?"200":"100"),
             overload?OverloadJudge.Judgment.OVERLOAD_RISK:OverloadJudge.Judgment.NORMAL));
     }
     record Scenario(int number, ReportEvidence.Kind kind,String title,List<String> bodies) {}
@@ -365,7 +476,17 @@ abstract class ReportRiskFixture extends ProjectApiTestSupport {
         return service.createProjectNoteIdempotent(new org.wonik.global.audit.AuditActor(user,"127.0.0.1"),
             user,project,UUID.randomUUID(),folder,title,body,tag).id();
     }
+    static List<Scenario> bulkScenarios(){
+        var seeds=scenarios();
+        return List.of(5,3,2).stream().map(i->{
+            var c=seeds.get(i-1);
+            return new Scenario(c.number(),c.kind(),c.title()+" 대량 검증",BulkReportCases.bodies(c.kind(),c.bodies()));
+        }).toList();
+    }
     Batch prepareCases(NoteService service) throws Exception {
+        return prepareCases(service,scenarios());
+    }
+    Batch prepareCases(NoteService service,List<Scenario> cases) throws Exception {
         clock.setInstant(java.time.Instant.now());
         LocalDate today=clock.instant().atZone(ReportNotes.SEOUL).toLocalDate();
         var monday=today.with(java.time.DayOfWeek.MONDAY).minusWeeks(2);
@@ -390,7 +511,7 @@ abstract class ReportRiskFixture extends ProjectApiTestSupport {
         long me=creator.getId(),dev=developer.getId(),ops=businessOwner.getId();
         long folder=service.listProjectFolders(me,project).get(0).getId();
         var selections=new ArrayList<Selection>();
-        for(var c:scenarios()){
+        for(var c:cases){
             var kind=c.kind();
             var tag=ReportNotes.tag(kind);
             boolean weekly=kind==ReportEvidence.Kind.WEEKLY;
@@ -447,7 +568,7 @@ abstract class ReportRiskFixture extends ProjectApiTestSupport {
             }
             selections.add(new Selection(c,week,List.copyOf(ids),input.toString(),risk));
         }
-        assertEquals(60,selections.stream().mapToInt(s->s.ids().size()).sum());
+        assertEquals(cases.stream().mapToInt(c->c.bodies().size()).sum(),selections.stream().mapToInt(s->s.ids().size()).sum());
         return new Batch(project,List.copyOf(selections));
     }
 }
