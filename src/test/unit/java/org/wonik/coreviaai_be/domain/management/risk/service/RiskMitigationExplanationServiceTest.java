@@ -106,6 +106,7 @@ class RiskMitigationExplanationServiceTest {
                 [
                   {
                     "key": "REC_1",
+                    "evidenceCodes": ["RISK_SCORE_DECREASED", "PROJECT_DELAY_DECREASED", "WORKLOAD_COMPARISON_UNKNOWN", "HELPER_SKILL_UNVERIFIED"],
                     "action": "지원 인력 투입으로 부족한 공수를 보완할 수 있습니다.",
                     "assumption": "지원 인력의 가용 공수와 업무 수행 역량을 확인하세요."
                   }

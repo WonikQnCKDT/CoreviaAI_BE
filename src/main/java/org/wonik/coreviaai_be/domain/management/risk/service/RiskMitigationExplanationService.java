@@ -136,6 +136,7 @@ public class RiskMitigationExplanationService {
                             recommendation.priority(),
 
                             decisionContext(analysis, recommendation)
+                                    + simulationDirections(recommendation.assessment()) + workloadDirections(analysis, recommendation)
                                     + suggestion.action() + " "
                                     + quantifiedEffect(recommendation.assessment())
                                     + remainingRisk(analysis, recommendation),
@@ -304,9 +305,36 @@ public class RiskMitigationExplanationService {
 
         return new RiskMitigationGenerator.Candidate(
                 key,
-                evidence + ". " + decisionContext(analysis, recommendation) + remainingRisk(analysis, recommendation),
+                evidence + ". 서버 확정 변화 방향: " + simulationDirections(assessment)
+                        + workloadDirections(analysis, recommendation)
+                        + decisionContext(analysis, recommendation) + remainingRisk(analysis, recommendation),
                 fallbackAction,
-                fallbackAssumption);
+                fallbackAssumption,
+                explanationFacts(analysis, recommendation, support));
+    }
+
+    static String directionCode(String name, Number before, Number after) {
+        if (before == null || after == null) return name + "_UNKNOWN";
+        int cmp = new java.math.BigDecimal(after.toString()).compareTo(new java.math.BigDecimal(before.toString()));
+        return name + (cmp < 0 ? "_DECREASED" : cmp > 0 ? "_INCREASED" : "_UNCHANGED");
+    }
+
+    static List<String> assessmentFacts(Assessment a) {
+        return List.of(directionCode("RISK_SCORE", a.beforeScore(), a.afterScore()),
+                directionCode("PROJECT_DELAY", a.beforeDelayDays(), a.afterDelayDays()));
+    }
+
+    private static List<String> explanationFacts(RecommendationView analysis, RankedResponse item, boolean support) {
+        List<String> facts = new ArrayList<>(assessmentFacts(item.assessment()));
+        String id = item.assessment().candidate().candidateId();
+        analysis.decisionSupport().taskGroups().stream().flatMap(group -> group.alternatives().stream())
+                .filter(alt -> alt.candidateId().equals(id)).findFirst().ifPresentOrElse(alt -> {
+                    facts.add(directionCode("HIGHEST_KNOWN_LOAD", alt.beforeWorkload().highestKnownLoadPct(),
+                            alt.afterWorkload().highestKnownLoadPct()));
+                    facts.add(directionCode("OVERLOADED_COUNT", alt.before().overloadedCount(), alt.after().overloadedCount()));
+                }, () -> facts.add("WORKLOAD_COMPARISON_UNKNOWN"));
+        if (support) facts.add("HELPER_SKILL_UNVERIFIED");
+        return List.copyOf(facts);
     }
 
     private static String decisionContext(RecommendationView analysis, RankedResponse item) {
@@ -318,19 +346,19 @@ public class RiskMitigationExplanationService {
                 .map(task -> {
                     StringBuilder context = new StringBuilder();
                     if (task.shortageMd().signum() > 0) {
-                        context.append("대상 업무 부족 공수 ")
-                                .append(task.shortageMd().stripTrailingZeros().toPlainString()).append(" MD. ");
+                        context.append("대상 업무의 부족 공수는 ")
+                                .append(task.shortageMd().stripTrailingZeros().toPlainString()).append(" MD입니다. ");
                     }
                     if (task.assigneeOverloaded()) {
-                        context.append("대상 업무 담당자의 분석 기간 내 참여 프로젝트 업무 합산 과부하 확인. ")
-                                .append("업무 자체 부족 공수와 구분하며 개별 프로젝트 기여량은 미확인. ");
+                        context.append("대상 업무 담당자의 전체 배정 업무에 필요한 시간이 분석 기간의 가용 시간을 초과합니다. ")
+                                .append("업무 자체의 공수 부족과는 별개이며, 프로젝트별 영향은 확인되지 않았습니다. ");
                     }
                     if (task.ownAdditionalDelayWorkdays() > 0) {
-                        context.append("자체 추가 지연 ").append(task.ownAdditionalDelayWorkdays()).append("영업일. ");
+                        context.append("해당 업무의 자체 추가 예상 지연은 ").append(task.ownAdditionalDelayWorkdays()).append("영업일입니다. ");
                     }
                     if (task.affectedSuccessors() > 0 || task.affectedMilestones() > 0) {
-                        context.append("영향 후행 업무 ").append(task.affectedSuccessors())
-                                .append("건, 마일스톤 ").append(task.affectedMilestones()).append("건. ");
+                        context.append("영향이 예상되는 후행 업무는 ").append(task.affectedSuccessors())
+                                .append("건, 마일스톤은 ").append(task.affectedMilestones()).append("건입니다. ");
                     }
                     return context.toString();
                 }).collect(java.util.stream.Collectors.joining());
@@ -344,24 +372,33 @@ public class RiskMitigationExplanationService {
                 .findFirst()
                 .map(alt -> {
                     var after = alt.after();
-                    String result = " 적용 후 남는 위험: 지연 발생 " + after.delayedCount()
+                    String result = " 적용 후 남을 것으로 예상되는 위험은 지연 발생 " + after.delayedCount()
                             + "건, 지연 위험 " + after.delayRiskCount()
                             + "건, 진행 부진 " + after.progressBehindCount()
-                            + "건, 과부하 " + after.overloadedCount() + "명.";
+                            + "건, 과부하 " + after.overloadedCount() + "명입니다.";
                     if (alt.beforeWorkload().highestKnownLoadPct() != null
                             && alt.afterWorkload().highestKnownLoadPct() != null) {
-                        result += " 최고 확인 부하율 "
+                        result += " 최고 확인 부하율의 예상 변화는 "
                                 + alt.beforeWorkload().highestKnownLoadPct().stripTrailingZeros().toPlainString()
                                 + "% → "
                                 + alt.afterWorkload().highestKnownLoadPct().stripTrailingZeros().toPlainString()
-                                + "%.";
+                                + "%입니다.";
                     }
                     if (!alt.countIncreases().isEmpty()) {
                         result += " 일부 판정별 건수가 증가했으므로 상태 전환과 대응 후 남는 위험을 함께 확인하세요.";
                     }
                     if (alt.personnel().stream().anyMatch(p -> p.afterLoad() != null
                             && p.afterLoad().capacityStatus() == RiskMitigationDecisionSupport.CapacityStatus.EXHAUSTED)) {
-                        result += " 지원 인력의 분석 기간 내 가용 공수가 소진됩니다.";
+                        result += " 투입 인력 중 분석 기간 내 추가 업무를 맡을 여유가 없는 인력이 있습니다.";
+                    }
+                    if (alt.personnel().stream().anyMatch(p -> p.afterLoad() != null
+                            && p.afterLoad().capacityStatus() == RiskMitigationDecisionSupport.CapacityStatus.AVAILABLE)) {
+                        result += " 투입 인력 중 분석 기간 내 추가 업무 여유가 남는 인력이 있습니다.";
+                    }
+                    if (alt.affectedPeople().stream().anyMatch(p -> p.beforeLoad() != null && p.afterLoad() != null
+                            && p.beforeLoad().capacityStatus() == RiskMitigationDecisionSupport.CapacityStatus.OVERLOADED
+                            && p.afterLoad().capacityStatus() == RiskMitigationDecisionSupport.CapacityStatus.EXHAUSTED)) {
+                        result += " 영향 인력 중 과부하가 해소되지만 추가 업무 여유는 없는 인력이 있습니다.";
                     }
                     if (alt.personnel().stream().anyMatch(p -> p.actorMatch()
                             != RiskMitigationDecisionSupport.ActorMatch.SAME_ACTOR)) {
@@ -374,6 +411,34 @@ public class RiskMitigationExplanationService {
                 }).orElse("");
     }
 
+    // Facts are derived from exact server values; absent comparisons never mean unchanged.
+    static String direction(String name, Number before, Number after) {
+        if (before == null || after == null) return name + "의 변화는 확인할 수 없습니다. ";
+        int cmp = new java.math.BigDecimal(after.toString())
+                .compareTo(new java.math.BigDecimal(before.toString()));
+        return name + (cmp < 0 ? " 감소가 예상됩니다. " : cmp > 0 ? " 증가가 예상됩니다. " : " 변화는 없습니다. ");
+    }
+
+    static String simulationDirections(Assessment a) {
+        return direction("종합 위험 점수", a.beforeScore(), a.afterScore())
+                + direction("프로젝트 종료 지연", a.beforeDelayDays(), a.afterDelayDays());
+    }
+
+    private static String workloadDirections(RecommendationView analysis, RankedResponse item) {
+        String candidateId = item.assessment().candidate().candidateId();
+        return analysis.decisionSupport().taskGroups().stream()
+                .flatMap(group -> group.alternatives().stream())
+                .filter(alt -> alt.candidateId().equals(candidateId))
+                .findFirst().map(alt ->
+                        direction("최고 확인 부하율", alt.beforeWorkload().highestKnownLoadPct(),
+                                alt.afterWorkload().highestKnownLoadPct())
+                        + direction("과부하 인원", alt.before().overloadedCount(), alt.after().overloadedCount())
+                        + direction("지연 발생 업무 수", alt.before().delayedCount(), alt.after().delayedCount())
+                        + direction("지연 위험 업무 수", alt.before().delayRiskCount(), alt.after().delayRiskCount())
+                        + direction("진행 부진 업무 수", alt.before().progressBehindCount(), alt.after().progressBehindCount()))
+                .orElse("대안별 인력 부하 변화는 확인할 수 없습니다. ");
+    }
+
     private static String quantifiedEffect(final Assessment assessment) {
         final String support = assessment.candidate().changes().stream()
                 .filter(change -> change.type() == ChangeType.SUPPORT)
@@ -382,14 +447,14 @@ public class RiskMitigationExplanationService {
                 .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add)
                 .stripTrailingZeros().toPlainString();
 
-        return ("0".equals(support) ? "" : "지원 공수 " + support + " MD. ")
-                + "가상 적용 시 위험 점수 " + assessment.displayBeforeScore()
+        return ("0".equals(support) ? "" : "지원 공수는 " + support + " MD입니다. ")
+                + "가상 적용 시 위험 점수는 " + assessment.displayBeforeScore()
                 + "점 → " + assessment.displayAfterScore() + "점"
                 + " (예상 감소 " + assessment.displayRiskReduction() + "점), "
-                + "예상 종료일 " + assessment.beforeExpectedEnd()
+                + "예상 종료일은 " + assessment.beforeExpectedEnd()
                 + " → " + assessment.afterExpectedEnd()
-                + ", 예상 지연 " + assessment.beforeDelayDays()
-                + " → " + assessment.afterDelayDays() + "영업일. "
+                + ", 예상 지연은 " + assessment.beforeDelayDays()
+                + " → " + assessment.afterDelayDays() + "영업일입니다. "
                 + "각 대안은 단독 적용 결과이며 실제 개선을 보장하지 않습니다.";
     }
 
