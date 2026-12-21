@@ -242,6 +242,8 @@ org.wonik
 | DELETE | `/api/projects/{projectId}/members/{userId}` | PM | 멤버 제외. 마지막 PM·게이트 승인자는 409 |
 | GET | `/api/projects/{projectId}/members/histories` | USER·EXECUTIVE | 멤버 이력(커서, id 내림차순). 공개 범위는 상세와 같음 |
 | PUT | `/api/admin/projects/pm` | SYSTEM_ADMIN | PM 재지정(활성 PM이 하나도 없을 때만). `projectCode`, `newPmUserId`. 응답은 재지정 후 PM 목록(`pms`) |
+| POST | `/api/projects/{projectId}/complete` | PM | 프로젝트 완료(SCRUM-133). `{version}` → 200 상세(`status=COMPLETED`, version +1). 완료되지 않은 말단 업무가 있으면 409 `PROJECT_HAS_ACTIVE_TASKS`, version 불일치 409 `CONCURRENT_MODIFICATION`. 이미 완료면 version을 보지 않고 현재 상세. 감사 로그 `PROJECT_COMPLETED` |
+| POST | `/api/projects/{projectId}/reopen` | PM | 완료한 프로젝트를 다시 진행(SCRUM-133). `{version}` → 200 상세(`status=IN_PROGRESS`, version +1). 완료 상태가 아니면 바꾸지 않고 현재 상세. 감사 로그 `PROJECT_REOPENED` |
 | GET | `/api/projects/{projectId}/phases` | USER·EXECUTIVE | 사용자 정의 단계·게이트를 순서대로 조회. 공개 범위는 상세와 같고 단계가 없으면 빈 배열 |
 | POST | `/api/projects/{projectId}/phases` | PM | 단계 추가(최대 20개) |
 | PATCH | `/api/projects/{projectId}/phases/{phaseId}` | PM | 단계 이름 변경 |
@@ -337,7 +339,7 @@ org.wonik
 - 상세 응답은 운영 방식과 무관한 공통 정보만 담고, 운영 방식별 구조는 별도 API로 조회한다(폭포수: `/phases`, 애자일은 FR-PRJ-10에서 별도 API 추가). 운영 방식이 늘어도 상세 계약이 바뀌지 않게 하기 위해서다. FE는 `methodology`로 어느 구조 API를 부를지 고른다(목록에도 있어 상세와 병렬 호출 가능).
 - 멤버는 인원 제한이 없어 상세에 넣지 않고 커서 목록(`/members`)으로 따로 조회한다. 커서가 id만 담으므로 역할순이 아니라 등록순(id 오름차순)이다. 생성 직후에는 생성자 PM이 첫 행이지만 PM은 여러 명일 수 있어 FE는 `actor`나 상세의 `pms`로 PM을 구분한다.
 - 목록 정렬은 최신 생성순 하나만 제공한다. 종료일·이름순 정렬과 리스크 등급 필터(FR-AIR-06)는 후속.
-- 프로젝트 상태(`PLANNED`·`IN_PROGRESS`·`ON_HOLD`·`COMPLETED`·`CANCELLED`, 생성 시 `PLANNED`)는 명세에 정의가 없어 팀 확정 전 초안이다. 상태 변경 API는 없다.
+- 프로젝트 상태(`PLANNED`·`IN_PROGRESS`·`ON_HOLD`·`COMPLETED`·`CANCELLED`, 생성 시 `PLANNED`)는 명세에 정의가 없어 팀 확정 전 초안이다. 상태 변경 API는 PM의 완료(`COMPLETED`)·다시 진행(`IN_PROGRESS`)뿐이다(SCRUM-133). 완료 조건은 삭제(FR-PRJ-18)와 같이 완료되지 않은 말단 업무가 없는 것이며 단계 상태는 보지 않는다. 권한은 단계 시작·완료와 같고(PM + `PROJECT_SETTINGS` 행위 권한, 보관 프로젝트 불가), 완료 뒤에도 수정은 막지 않는다(상태 표시만 바뀜).
 
 ### 멤버·역할 관리 규칙 (FR-PRJ-04)
 
