@@ -44,7 +44,7 @@ import lombok.extern.slf4j.Slf4j;
  * 재사용은 FE가 타임아웃으로 끊긴 뒤 같은 요청을 다시 보내는 경우를 위한 것이다. 서버는 타임아웃과 무관하게 생성을 끝까지 마치므로
  * 저장된 초안이 있다. 재사용 조건은 같은 요청자·프로젝트·입력 지문, DRAFT 상태, reuse-window 안의 생성이다.
  * 동시에 같은 요청이 두 번 오면 둘 다 AI를 부른다(진행 중 요청 공유는 하지 않는다).
- * 요청 원문은 길고 민감할 수 있어 어디에도 저장하지 않고 감사 로그에 길이만 남긴다.
+ * 요청 원문은 길고 민감할 수 있어 어디에도 저장하지 않고 감사 로그에 길이와 첨부 개수만 남긴다.
  */
 @Slf4j
 @Service
@@ -164,6 +164,7 @@ public class WbsDraftGenerationService {
 			.value("purposeLength", lengthOf(command.projectPurpose()))
 			.value("requirementsLength", lengthOf(command.requirementsText()))
 			.value("noteCount", command.noteIds().size())
+			.value("knowledgeCount", command.knowledgeIds().size())
 			.value("outcome", outcome);
 		if (proposal != null) {
 			changes.value("proposedTaskCount", proposal.taskCount())
