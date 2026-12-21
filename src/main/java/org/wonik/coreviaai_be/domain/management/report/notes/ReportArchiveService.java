@@ -38,8 +38,10 @@ class ReportArchiveService {
         return view(a,detail,full);
     }
     private View view(ReportArchive a,boolean detail,boolean full){
-        return new View(a.id,a.kind,a.title,detail&&a.kind!=Kind.RISK?(full?a.body:PeriodRisk.shared(a.body)):null,a.periodStart,a.periodEnd,a.authorId,
-            a.publishedAt,a.noteId,a.revision,a.publishedAt==null&&a.usedPersonal,a.ranked,detail?a.metrics:null,List.of(),ReportNotes.tag(a.kind),a.kind==Kind.RISK?"PDF":"HTML",a.riskSnapshotId,a.riskBaseDate);
+        String body=detail&&a.kind!=Kind.RISK?(full?a.body:PeriodRisk.shared(a.body)):null;
+        if(body!=null&&full&&a.kind!=Kind.MEETING&&features.existsByProjectIdAndFeature(a.projectId,ProjectFeature.WBS))body=ReportRiskAppendix.attach(body,a.metrics);
+        return new View(a.id,a.kind,a.title,body,a.periodStart,a.periodEnd,a.authorId,
+            a.publishedAt,a.noteId,a.revision,a.publishedAt==null&&a.usedPersonal,a.ranked,detail&&a.kind!=Kind.RISK&&!ReportRiskAppendix.stored(a.metrics)?a.metrics:null,List.of(),ReportNotes.tag(a.kind),a.kind==Kind.RISK?"PDF":"HTML",a.riskSnapshotId,a.riskBaseDate);
     }
 
     @Transactional
@@ -50,6 +52,12 @@ class ReportArchiveService {
     @Transactional
     public View draft(long user,long project,Kind kind,LocalDate week,List<Long> ids,ReportNotes.Input input,
                       Result result,AuditActor actor){
+        return draft(user,project,kind,week,ids,input,result,actor,"");
+    }
+
+    @Transactional
+    public View draft(long user,long project,Kind kind,LocalDate week,List<Long> ids,ReportNotes.Input input,
+                      Result result,AuditActor actor,String riskSupplement){
         access.requireWritable(access.getVisibleProject(user,project));
         if(!notes.load(user,project,kind,week,ids).equals(input))throw new CustomException(ErrorCode.REQUEST_ID_CONFLICT);
         if(result.markdown().length()>50000)throw new CustomException(ErrorCode.INVALID_QUERY_RANGE);
@@ -62,9 +70,30 @@ class ReportArchiveService {
             notes.member(user,project).getName(),
             kind==Kind.PROGRESS?em.find(org.wonik.global.user.entity.User.class,user).getName():"",
             a.periodStart,a.periodEnd,LocalDate.now(clock.withZone(ZoneId.of("Asia/Seoul"))));
+        if(kind!=Kind.MEETING&&access.canViewRiskDetails(user,project)){
+            String annex=ReportRiskAppendix.pack(riskSupplement);
+            if(annex!=null&&ReportRiskAppendix.attach(a.body,annex).length()<=50000)a.metrics=annex;
+            else if(annex!=null){
+                String conclusion=ReportRiskAppendix.conclusionOnly(ReportRiskAppendix.unpack(annex));
+                if(!conclusion.isBlank()){
+                    // Preserve the full conclusion and the source/date from
+                    // the stored manual analysis when the entire annex is too large.
+                    int marker=riskSupplement.lastIndexOf("### 별도 저장된 수동 리스크 분석");
+                    String prefix="";
+                    if(marker>=0){
+                        int linkEnd=riskSupplement.indexOf("/pdf)",marker);
+                        if(linkEnd>=0)prefix=riskSupplement.substring(marker,linkEnd+5)+"\n\n";
+                    }
+                    String reduced=ReportRiskAppendix.pack("상세 표는 원본 리스크 분석 보고서에서 확인해 주세요.\n\n"+prefix+conclusion);
+                    if(reduced!=null&&ReportRiskAppendix.attach(a.body,reduced).length()<=50000)a.metrics=reduced;
+                }
+                if(a.metrics==null&&a.body.length()+150<50000)
+                    a.metrics=ReportRiskAppendix.pack("상세 내용은 본문 한도로 원본 리스크 보고서에서 확인해 주세요.");
+            }
+        }
         if(a.body.length()>50000)throw new CustomException(ErrorCode.INVALID_QUERY_RANGE);
         a.ranked=result.ranked();a.usedPersonal=input.notes().stream().anyMatch(Source::personal);
-        if(a.metrics!=null && a.body.length()+a.metrics.length()+1>50000)
+        if(a.metrics!=null && (ReportRiskAppendix.stored(a.metrics)?ReportRiskAppendix.attach(a.body,a.metrics).length():a.body.length()+a.metrics.length()+1)>50000)
             throw new CustomException(ErrorCode.INVALID_QUERY_RANGE);
         a.createdAt=clock.instant();
         if(kind==Kind.WEEKLY && actor!=null)audit.record(actor,org.wonik.global.audit.AuditAction.AI_WEEKLY_REPORT_REQUESTED,
@@ -140,9 +169,12 @@ class ReportArchiveService {
         access.requireWritable(access.getVisibleProject(user,project));
         if(a.kind==Kind.RISK)throw new CustomException(ErrorCode.INVALID_QUERY_RANGE);
         if(a.revision!=revision||!confirmed)throw new CustomException(ErrorCode.REQUEST_ID_CONFLICT);
-        if(a.metrics!=null && body.length()+a.metrics.length()+1>50000)
+        String editable=ReportRiskAppendix.stored(a.metrics)?ReportRiskAppendix.without(body):body;
+        if(ReportRiskAppendix.stored(a.metrics)&&editable.contains(ReportRiskAppendix.unpack(a.metrics)))
             throw new CustomException(ErrorCode.INVALID_QUERY_RANGE);
-        a.title=title.strip();a.body=body.strip();
+        if(a.metrics!=null && (ReportRiskAppendix.stored(a.metrics)?ReportRiskAppendix.attach(editable,a.metrics).length():editable.length()+a.metrics.length()+1)>50000)
+            throw new CustomException(ErrorCode.INVALID_QUERY_RANGE);
+        a.title=title.strip();a.body=editable.strip();
         if(a.publishedAt==null)a.publishedAt=clock.instant();
         em.flush();return view(a,true,user);
     }
@@ -155,6 +187,11 @@ class ReportArchiveService {
 
     @Transactional
     public View storePdf(long user,long project,long snapshot,LocalDate base,LocalDate start,LocalDate end,String title,byte[] pdf){
+        return storePdf(user,project,snapshot,base,start,end,title,pdf,"");
+    }
+
+    @Transactional
+    public View storePdf(long user,long project,long snapshot,LocalDate base,LocalDate start,LocalDate end,String title,byte[] pdf,String riskMarkdown){
         notes.member(user,project);
         requireRisk(user,project);
         access.getManagedProject(user,project);
@@ -166,6 +203,7 @@ class ReportArchiveService {
         a.title=title.strip();a.periodStart=start;a.periodEnd=end;
         a.riskSnapshotId=snapshot;a.riskBaseDate=base;
         a.body=Base64.getEncoder().encodeToString(pdf);
+        a.metrics=ReportRiskAppendix.pack(riskMarkdown);
         a.createdAt=clock.instant();a.publishedAt=a.createdAt;
         em.persist(a);em.flush();return view(a,false,user);
     }
