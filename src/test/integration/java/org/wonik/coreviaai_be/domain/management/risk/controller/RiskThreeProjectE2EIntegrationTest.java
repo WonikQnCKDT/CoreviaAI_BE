@@ -345,7 +345,7 @@ class RiskThreeProjectE2EIntegrationTest extends ProjectApiTestSupport {
         assertThat(noChange.get("simulation").get("riskReduction").decimalValue()).isZero();
 
         List<Map<String, Object>> increase = List.of(body("type", "ESTIMATED_MD",
-                "taskId", f.taskIds().get(0), "estimatedMd", new BigDecimal("20")));
+                "taskId", f.taskIds().get(0), "estimatedHours", new BigDecimal("160")));
         JsonNode worse = readResponse(postJson(base + "/scenarios", f.pm(),
                 body("requestId", newRequestId(), "name", "공수 증가", "changes", increase)));
         assertThat(worse.get("simulation").get("riskReduction").decimalValue()).isNegative();

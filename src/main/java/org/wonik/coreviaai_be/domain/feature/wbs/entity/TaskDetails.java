@@ -36,6 +36,12 @@ public record TaskDetails(
 		this(name, description, assigneeUserId == null ? Set.of() : Set.of(assigneeUserId), startDate, endDate, estimatedEffort);
 	}
 
+	public static TaskDetails fromHours(final String name, final String description, final Long assigneeUserId,
+		final LocalDate startDate, final LocalDate endDate, final BigDecimal hours) {
+		return new TaskDetails(name, description, assigneeUserId == null ? Set.of() : Set.of(assigneeUserId),
+			startDate, endDate, null, hours);
+	}
+
 	public TaskDetails {
 		if (estimatedHours != null) {
 			if (estimatedEffort != null) {
