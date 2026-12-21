@@ -141,6 +141,10 @@ class RiskReportPdfRendererTest {
                 java.util.Map.of("TASK_A", data.tasks().get(0).taskId()),
                 java.util.Map.of("PERSON_A", data.persons().get(0).result().personId()),
                 java.util.List.of(), "OPTIONS_AVAILABLE", rec.decisionSupport().diagnostics());
+        String markdown=renderer.conclusionMarkdown(data,view);
+        assertThat(markdown).contains("결론 — 종합 판단 및 후속 조치", "AI 분석 의견 (LLM", "대안 비교",
+                "판단 근거", "우선 검토 근거", "실제 기술 역량 확인", "완료 계획을 확인합니다.", "우선 검토 대안 미선택")
+                .doesNotContain("TASK_A","PERSON_A");
         try (var pdf = Loader.loadPDF(renderer.render(data, view))) {
             String text = new PDFTextStripper().getText(pdf);
             assertThat(text).contains("AI 분석 의견 (LLM)", "잔여 공수", "완료 계획을 확인합니다.")
@@ -149,6 +153,9 @@ class RiskReportPdfRendererTest {
         var stale = new org.wonik.coreviaai_be.domain.management.risk.service.RiskMitigationProjectAdvisory.View(
                 data.snapshotId() + 1, "READY", "LLM", advice, view.taskRefs(), view.personRefs(),
                 view.optionRefs(), view.candidateAvailability(), view.candidateDiagnostics());
+        assertThat(renderer.conclusionMarkdown(data,stale))
+                .contains("재사용 가능한 검증된 LLM 의견이 확인되지 않았습니다.", "PM 후속 조치")
+                .doesNotContain("대안 비교","완료 계획을 확인합니다.");
         try (var pdf = Loader.loadPDF(renderer.render(data, stale))) {
             assertThat(new PDFTextStripper().getText(pdf)).doesNotContain("AI 분석 의견 (LLM)");
         }

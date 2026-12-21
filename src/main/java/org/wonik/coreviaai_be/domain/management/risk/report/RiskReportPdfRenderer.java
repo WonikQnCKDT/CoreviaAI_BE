@@ -2100,6 +2100,119 @@ public class RiskReportPdfRenderer {
 
 
 
+    /**
+     * Markdown companion of the conclusion and validated project advisory.
+     * Uses the same snapshot/diagnostics/option checks and alias restoration
+     * as the PDF. Never calls a model or computes a new risk assessment.
+     */
+    public String conclusionMarkdown(RiskReportData data, RiskMitigationProjectAdvisory.View supplied) {
+        var advisory = matchingAdvisory(data, supplied);
+        var summary = data.score().summary();
+        var rec = data.recommendations();
+        boolean noAttention = data.score().riskScore() != null && data.score().riskScore() == 0
+                && data.tasks().stream().noneMatch(row -> needsAttention(row.result()))
+                && data.persons().stream().noneMatch(row -> row.result().judgment() == OverloadJudge.Judgment.OVERLOAD_RISK);
+        boolean hasOptions = rec != null && (!rec.recommendations().isEmpty()
+                || !rec.decisionSupport().combinationSearch().options().isEmpty());
+        StringBuilder out = new StringBuilder("### 결론 — 종합 판단 및 후속 조치\n\n");
+        out.append("**1. 종합 분석 의견**\n\n")
+                .append("- 프로젝트 위험 점수: ").append(score(data.score().riskScore()))
+                .append(" (").append(grade(data.score().riskScore())).append(")\n")
+                .append("- 지연 발생 ").append(summary.delayOccurred()).append("건 / 지연 위험 ")
+                .append(summary.delayRisk()).append("건 / 진행 부진 ").append(summary.progressBehind()).append("건\n")
+                .append("- 과부하 위험 담당자 ").append(summary.overloadedCount()).append(" / ").append(data.persons().size()).append("명 / 프로젝트 종료 영향 업무 ")
+                .append(summary.projectEndImpact()).append(" / ").append(data.tasks().size()).append("건\n")
+                .append("- 계획 종료일: ").append(date(data.projectPlannedEnd())).append(" / 예상 종료일: ")
+                .append(date(data.projectExpectedEnd())).append(" / 예상 종료 지연: ")
+                .append(data.projectExpectedEnd() == null ? "미산정" : data.projectDelayDays() + "영업일").append("\n\n");
+        BigDecimal highest = data.persons().stream().map(row -> row.result().w04()).filter(Objects::nonNull)
+                .max(BigDecimal::compareTo).orElse(null);
+        BigDecimal excess = data.persons().stream().anyMatch(row -> row.result().w03() == null) ? null
+                : data.persons().stream().map(row -> row.result().w03().max(BigDecimal.ZERO)).reduce(BigDecimal.ZERO, BigDecimal::add);
+        out.append("- 최고 확인 부하율: ").append(percent(highest)).append(" / 초과 공수: ").append(md(excess)).append("\n\n");
+        if (advisory != null) {
+            out.append("**AI 분석 의견 (LLM · 저장 시 검증된 의견)**\n\n")
+                .append(mdConclusionText(advisoryText(data, advisory, advisory.advice().rootCause()))).append("\n\n")
+                .append("**AI 대응안 비교 및 선정 근거**\n\n")
+                .append(mdConclusionText(advisoryText(data, advisory, advisory.advice().priorityReason()))).append("\n\n")
+                .append(mdConclusionText(advisoryText(data, advisory, advisory.advice().alternativeTradeoffs()))).append("\n\n")
+                .append("**판단 근거**\n\n")
+                .append(mdConclusionText(advisoryText(data, advisory, advisory.advice().decisionBasis()))).append("\n\n")
+                .append("**적용 전 확인 조건**\n\n")
+                .append(mdConclusionText(advisoryText(data, advisory, advisory.advice().preconditions()))).append("\n\n");
+        } else {
+            out.append("저장 시 재사용 가능한 검증된 LLM 의견이 확인되지 않았습니다. 새로운 모델 호출 없이 서버 분석 근거와 규칙 기반 권고를 제공합니다.\n\n");
+        }
+        out.append("**2. 권고 대응안**\n\n");
+        if (hasOptions) {
+            var chosen = advisory == null ? null : advisory.optionRefs().stream()
+                    .filter(ref -> ref.alias().equals(advisory.advice().preferredOption())).findFirst().orElse(null);
+            if (chosen != null && chosen.combinationId() != null) {
+                var c = rec.decisionSupport().combinationSearch().options().stream()
+                        .filter(o -> chosen.combinationId().equals(o.combinationId())).findFirst().orElseThrow();
+                out.append("- LLM 우선 검토: 복합 대응안\n- 위험 점수: ")
+                        .append(score(c.beforeScore())).append(" → ").append(score(c.afterScore()))
+                        .append(" / 변화: ").append(reduction(c.displayRiskReduction()))
+                        .append(" / 예상 종료일: ").append(date(c.expectedEnd())).append("\n");
+            } else if (!rec.recommendations().isEmpty()) {
+                var first = rec.recommendations().get(0);
+                if (chosen != null && chosen.candidateId() != null)
+                    first = rec.recommendations().stream().filter(o -> chosen.candidateId().equals(o.assessment().candidate().candidateId())).findFirst().orElse(first);
+                var a = first.assessment();
+                out.append("- ").append(chosen != null && chosen.candidateId() != null ? "LLM 우선 검토: " : "엔진 기준 우선 검토 대안: ")
+                        .append(mdConclusionText(a.candidate().title())).append("\n- 위험 점수: ")
+                        .append(score(a.displayBeforeScore())).append(" → ").append(score(a.displayAfterScore()))
+                        .append(" / 변화: ").append(reduction(a.displayRiskReduction())).append("\n- 예상 종료 지연: ")
+                        .append(a.beforeDelayDays()).append(" → ").append(a.afterDelayDays()).append("영업일 / 예상 종료일: ")
+                        .append(date(a.afterExpectedEnd())).append("\n");
+            } else {
+                out.append("- 검증된 복합 대응안이 있습니다. 위 복합 대응안 표의 결과를 비교해 주세요.\n");
+            }
+            if (advisory != null && "NONE".equals(advisory.advice().preferredOption()))
+                out.append("- LLM 의견: 우선 검토 대안 미선택\n");
+        } else if (noAttention) {
+            out.append("현재 추가 조치 대상이 없습니다. 기존 계획을 유지하고 진척 업데이트를 확인해 주세요.\n");
+        } else {
+            out.append(mdConclusionText(recommendationsMessage(data))).append("\n\n")
+                    .append(mdConclusionText(noOptionConclusion(data))).append("\n");
+        }
+        if (!data.scenarios().isEmpty()) {
+            var saved = data.scenarios().stream().sorted(java.util.Comparator
+                    .comparing((org.wonik.coreviaai_be.domain.management.risk.service.RiskScenarioService.ScenarioView sc)
+                            -> sc.simulation().riskReduction(), java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder()))
+                    .thenComparing(sc -> sc.scenarioId())).findFirst().orElseThrow();
+            var sim = saved.simulation();
+            out.append("\n- 저장 시나리오: ").append(mdConclusionText(saved.name())).append("\n")
+                    .append("- 위험 점수: ").append(score(sim.before().riskScore())).append(" → ").append(score(sim.after().riskScore()))
+                    .append(" / 변화: ").append(reduction(sim.displayRiskReduction()))
+                    .append(" / 종료 지연: ").append(sim.before().projectDelayDays()).append(" → ")
+                    .append(sim.after().projectDelayDays()).append("영업일 / 예상 종료일: ")
+                    .append(date(sim.after().projectExpectedEnd())).append(" / 적용 후 과부하 위험: ")
+                    .append(sim.after().overloadedCount()).append("명\n");
+        }
+        out.append("\n**3. PM 후속 조치**\n\n");
+        if (advisory != null) {
+            for (String step : advisoryText(data, advisory, advisory.advice().pmNextSteps()).split("(?<=[.!?])\\s+")) {
+                if (!step.isBlank()) out.append("- ").append(mdConclusionText(step)).append("\n");
+            }
+        } else if (noAttention) {
+            out.append("- 기존 계획 유지 및 다음 진척 업데이트를 확인해 주세요.\n");
+        } else {
+            out.append("- 남은 업무 및 부족 공수, 선행 업무 완료 일정을 확인해 주세요.\n")
+                    .append(hasOptions ? "- 지원 인력의 실제 역량 및 가용 공수를 확인해 주세요.\n"
+                            : "- 추가 인력 확보 또는 기존 업무 범위 조정을 검토해 주세요.\n")
+                    .append("- 마감일 및 변경 범위 협의 후 재분석해 주세요.\n");
+        }
+        return out.append("\n대응 방안은 가상 결과이며, 실제 변경은 PM 결정 후 반영됩니다.\n").toString();
+    }
+
+    private static String mdConclusionText(String value) {
+        return value == null ? "" : value.replaceAll("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]", " ")
+                .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                .replace("\\", "\\\\").replace("*", "\\*").replace("_", "\\_")
+                .replace("[", "\\[").replace("]", "\\]").replace("`", "\\`");
+    }
+
     private RiskMitigationProjectAdvisory.View matchingAdvisory(RiskReportData data,
             RiskMitigationProjectAdvisory.View advisory) {
         if (advisory == null || data.recommendations() == null
