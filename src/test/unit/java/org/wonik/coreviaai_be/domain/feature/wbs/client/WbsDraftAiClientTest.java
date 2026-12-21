@@ -105,7 +105,7 @@ class WbsDraftAiClientTest {
 			List.of(new AiWbsDraftStage(null, List.of(task))), List.of(), null, null, null, null, null));
 
 		final WbsDraftContext context = new WbsDraftContext(1L, "구매 시스템", null, null,
-			List.of(), List.of(), List.of(), List.of(), new GenerateWbsDraftCommand(null, "발주 등록", List.of(), null, List.of(), List.of()));
+			List.of(), List.of(), List.of(), List.of(), new GenerateWbsDraftCommand(null, "발주 등록", List.of(), null, List.of(), List.of(), List.of()));
 
 		final WbsDraftProposal proposal = client.generate(context);
 
@@ -143,7 +143,7 @@ class WbsDraftAiClientTest {
 		return new WbsDraftContext(1L, "구매 시스템", startDate, endDate, PHASES,
 			List.of(new DraftExistingTask(10L, "기존 작업", WbsTaskStatus.TODO)),
 			List.of(new DraftTeamMember(11L, "개발자", ProjectActor.DEVELOPER)),
-			List.of(), new GenerateWbsDraftCommand(null, "발주 등록", List.of(), null, List.of(), List.of()));
+			List.of(), new GenerateWbsDraftCommand(null, "발주 등록", List.of(), null, List.of(), List.of(), List.of()));
 	}
 
 	private static AiWbsDraftResult emptyResult() {

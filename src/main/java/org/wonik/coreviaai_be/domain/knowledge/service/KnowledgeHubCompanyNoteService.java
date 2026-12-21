@@ -35,6 +35,17 @@ public class KnowledgeHubCompanyNoteService {
 		return noteRepository.findPublishedNotes(NoteOwnerType.COMPANY);
 	}
 
+	/**
+	 * 회사 노트 한 건을 읽는다(AI WBS 초안 근거 자료 등). 읽기는 로그인한 사용자 모두 가능해 권한은 따로 검사하지 않는다.
+	 * 개인 노트이거나 없는 번호면 KNOWLEDGE_COMPANY_NOTE_NOT_FOUND라서 개인 노트가 이 경로로 읽히지 않는다.
+	 */
+	@Transactional(readOnly = true)
+	public Note get(final Long noteId) {
+		return noteRepository.findById(noteId)
+			.filter(note -> !note.isPersonal())
+			.orElseThrow(() -> new CustomException(ErrorCode.KNOWLEDGE_COMPANY_NOTE_NOT_FOUND));
+	}
+
 	@Transactional(readOnly = true)
 	public boolean isReadOnlyFor(final Long userId) {
 		return !adminPolicy.isKnowledgeHubAdmin(userId);

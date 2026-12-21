@@ -61,7 +61,7 @@ class WbsDraftInputFingerprintTest {
 		final List<String> constraints,
 		final String instruction
 	) {
-		return new GenerateWbsDraftCommand(purpose, requirements, constraints, instruction, List.of(), List.of());
+		return new GenerateWbsDraftCommand(purpose, requirements, constraints, instruction, List.of(), List.of(), List.of());
 	}
 
 	@Test
