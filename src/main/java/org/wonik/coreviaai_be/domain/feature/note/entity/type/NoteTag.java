@@ -14,6 +14,7 @@ public enum NoteTag {
 			case WORKLOG -> Set.of(WORKLOG);
 			case MEETING -> Set.of(MEETING);
 			case WEEKLY_REPORT -> Set.of(WEEKLY_REPORT);
+			case PROGRESS_REPORT -> Set.of(PROGRESS_REPORT);
 			case CUSTOM, BLANK -> Set.of();
 		};
 	}
