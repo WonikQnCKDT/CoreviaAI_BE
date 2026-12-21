@@ -90,24 +90,24 @@ class ReportTemplateLayoutTest {
             - 단위 테스트 통과
             """,true);
         check(!text.contains("이전 작성자") && text.contains("| 재고 관리 | 2026-12-20 ~ 2026-12-20 | 홍길동 |"));
-        check(text.contains("| 단위 테스트 | — | 통과 | — |"));
+        check(text.contains("## 누적 실적\n\n- 단위 테스트 통과"));
         check(text.contains("## 향후 계획") && text.contains("## 누적 실적"));
     }
 
     @Test void preserveConflictsAndComputeDecimalGap(){
         var md=draft(Kind.WEEKLY,"## 금주 실적\n출고 API 70%\n출고 API 85%\n목표 95%\n## 이슈\nQA 필요 공수 7.2MD, 가용 공수 5MD",false);
         check(md.contains("출고 API 수치가 달라")&&md.contains("70% / 85%")&&!md.contains("77.5%"));
-        check(md.contains("2.2MD 부족")&&md.contains("| 출고 API | 85% | — | — |"));
-        check(md.contains("| 목표 95% | — | — | — |"));
+        check(md.contains("2.2MD가 부족합니다")&&md.contains("| 출고 API | 70% / 85% | 수치가 달라 확인 필요 |"));
+        check(md.contains("- 목표 95%")&&!md.contains("| 목표 | 95% |"));
     }
     @Test void explicitOwnerOnly(){
         var md=draft(Kind.MEETING,"## 논의 내용\n전환 보류\n## 할 일\n점검, 담당: 이현, 기한: 2026-12-25\n검증 예정",false);
-        check(md.contains("| 점검 | 이현 | 2026-12-25 |")&&md.contains("| 검증 예정 | — | — |"));
-        check(md.contains("확인 필요: 전환 보류")&&md.contains("## 결정 사항\n\n미기재"));
+        check(md.contains("| 점검 | 이현 | 2026-12-25 |")&&md.contains("- 검증 예정")&&!md.contains("| 검증 예정 | 이현 |"));
+        check(md.contains("## 연결 안건 미확인 — 논의 내용\n\n- 전환 보류")&&md.contains("## 결정 사항\n\n미기재"));
     }
     @Test void negativeStatusAndCapacity(){
         var md=draft(Kind.PROGRESS,"## 누적 실적\n복구 미완료\n테스트 80% 진행 중\n## 이슈\nQA 필요 공수 4MD, 가용 공수 5MD",false);
-        check(md.contains("| 복구 | — | 미완료 | — |")&&md.contains("| 테스트 | 80% | 진행 중 | — |"));
-        check(!md.contains("MD 부족"));
+        check(md.contains("- 복구 미완료")&&md.contains("| 테스트 | 80% | 진행 중 | — |")&&!md.contains("- 복구 완료"));
+        check(!md.contains("MD 부족")&&!md.contains("MD가 부족합니다"));
     }
 }

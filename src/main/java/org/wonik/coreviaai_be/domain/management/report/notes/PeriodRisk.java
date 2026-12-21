@@ -6,7 +6,8 @@ import java.util.function.ToLongFunction;
 import java.util.stream.Collectors;
 
 /** Daily snapshots describe states, not additive incidents. */
-record PeriodRisk(LocalDate start, LocalDate end, List<Day> days, boolean full) {
+record PeriodRisk(LocalDate start, LocalDate end, List<Day> days, boolean full, Long latestSnapshotId) {
+    PeriodRisk(LocalDate start,LocalDate end,List<Day> days,boolean full){this(start,end,days,full,null);}
     record Day(LocalDate date,long delayed,long atRisk,long behind,Long overload,
                long project,long milestone,long successor,int slip) {}
     PeriodRisk {
@@ -64,6 +65,11 @@ record PeriodRisk(LocalDate start, LocalDate end, List<Day> days, boolean full) 
     String detail(){
         StringBuilder b=new StringBuilder("## AI 리스크 분석 결과\n").append(context()).append("\n");
         if(available()){
+            var last=days.get(days.size()-1);
+            b.append("\n마지막 공식 분석에서 지연 발생 업무 ").append(last.delayed())
+                .append("건, 지연 위험 업무 ").append(last.atRisk()).append("건, 진행 부진 업무 ")
+                .append(last.behind()).append("건이 확인됐습니다. 프로젝트 예상 종료 지연은 ")
+                .append(last.slip()).append("영업일입니다.\n\n");
             lines().values().forEach(s->b.append("- ").append(s).append("\n"));
             if(!lines().containsKey("R2"))b.append("- 업무 과부하 · ").append(full?"분석 자료 없음":"상세 조회 권한 필요").append("\n");
         }else b.append("- 해당 기간의 위험 여부를 판단할 수 없습니다.\n");
