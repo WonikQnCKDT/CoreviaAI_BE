@@ -47,6 +47,33 @@ import org.wonik.coreviaai_be.domain.management.risk.service.RiskSimulationServi
 
 class RiskReportPdfRendererTest {
 
+    @Test
+    void resolvesKoreanParticlesAfterRestoringAliasesWithoutCallingLlm() {
+        var names = java.util.Map.of(
+                "TASK_A", "A API 개발",
+                "TASK_B", "B 화면 연동",
+                "TASK_C", "자료 조사",
+                "TASK_D", "API",
+                "PERSON_A", "creator01 이름",
+                "PERSON_B", "김예지",
+                "OPTION_A", "단독 대안 전체 순위 1 (A API 개발)");
+        assertThat(RiskReportPdfRenderer.resolveAdvisoryAliases(
+                "TASK_A는 TASK_B와 연결됩니다. PERSON_A가 확인하고 PERSON_B은 검토합니다.", names))
+                .isEqualTo("A API 개발은 B 화면 연동과 연결됩니다. creator01 이름이 확인하고 김예지는 검토합니다.");
+        assertThat(RiskReportPdfRenderer.resolveAdvisoryAliases(
+                "TASK_B를 TASK_A으로 연결하고 TASK_C을 확인합니다. OPTION_A는 검토합니다.", names))
+                .isEqualTo("B 화면 연동을 A API 개발로 연결하고 자료 조사를 확인합니다. 단독 대안 전체 순위 1 (A API 개발)은 검토합니다.");
+        assertThat(RiskReportPdfRenderer.resolveAdvisoryAliases(
+                "TASK_A에서 PERSON_A의 계획을 확인합니다. TASK_D은 검토합니다.", names))
+                .isEqualTo("A API 개발에서 creator01 이름의 계획을 확인합니다. API 업무는 검토합니다.");
+        assertThat(RiskReportPdfRenderer.resolveAdvisoryAliases(
+                "TASK_A와 TASK_B를 검토하고 TASK_C과 연결합니다. PERSON_A로도 확인합니다.", names))
+                .isEqualTo("A API 개발과 B 화면 연동을 검토하고 자료 조사와 연결합니다. creator01 이름으로도 확인합니다.");
+        assertThat(RiskReportPdfRenderer.resolveAdvisoryAliases(
+                "TASK_A 이외의 업무와 이름은 변경하지 않습니다.", names))
+                .isEqualTo("A API 개발 이외의 업무와 이름은 변경하지 않습니다.");
+    }
+
     private static final Long PROJECT_ID = 1L;
 
     private static final Long SNAPSHOT_ID = 101L;
@@ -114,6 +141,10 @@ class RiskReportPdfRendererTest {
                 java.util.Map.of("TASK_A", data.tasks().get(0).taskId()),
                 java.util.Map.of("PERSON_A", data.persons().get(0).result().personId()),
                 java.util.List.of(), "OPTIONS_AVAILABLE", rec.decisionSupport().diagnostics());
+        String markdown=renderer.conclusionMarkdown(data,view);
+        assertThat(markdown).contains("결론 — 종합 판단 및 후속 조치", "AI 분석 의견 (LLM", "대안 비교",
+                "판단 근거", "우선 검토 근거", "실제 기술 역량 확인", "완료 계획을 확인합니다.", "우선 검토 대안 미선택")
+                .doesNotContain("TASK_A","PERSON_A");
         try (var pdf = Loader.loadPDF(renderer.render(data, view))) {
             String text = new PDFTextStripper().getText(pdf);
             assertThat(text).contains("AI 분석 의견 (LLM)", "잔여 공수", "완료 계획을 확인합니다.")
@@ -122,6 +153,9 @@ class RiskReportPdfRendererTest {
         var stale = new org.wonik.coreviaai_be.domain.management.risk.service.RiskMitigationProjectAdvisory.View(
                 data.snapshotId() + 1, "READY", "LLM", advice, view.taskRefs(), view.personRefs(),
                 view.optionRefs(), view.candidateAvailability(), view.candidateDiagnostics());
+        assertThat(renderer.conclusionMarkdown(data,stale))
+                .contains("재사용 가능한 검증된 LLM 의견이 확인되지 않았습니다.", "PM 후속 조치")
+                .doesNotContain("대안 비교","완료 계획을 확인합니다.");
         try (var pdf = Loader.loadPDF(renderer.render(data, stale))) {
             assertThat(new PDFTextStripper().getText(pdf)).doesNotContain("AI 분석 의견 (LLM)");
         }

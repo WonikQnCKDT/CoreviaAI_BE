@@ -184,7 +184,9 @@ public class GovernedChatModel implements ChatModel {
 				}
 				final OpenAIServiceException serviceException = findCause(exception, OpenAIServiceException.class);
 				if (serviceException != null && !RETRYABLE_STATUS.contains(serviceException.statusCode())) {
-					log.warn("LLM 호출이 거절되었습니다. status={}, model={}", serviceException.statusCode(), prepared.model());
+					log.warn("LLM 호출이 거절되었습니다. status={}, providerCode={}, providerType={}, model={}",
+                        serviceException.statusCode(), safeErrorIdentifier(serviceException.code().orElse(null)),
+                        safeErrorIdentifier(serviceException.type().orElse(null)), prepared.model());
 					throw new CustomException(ErrorCode.AI_NOT_READY);
 				}
 				if (serviceException == null && !isIoFailure(exception)) {
@@ -291,6 +293,13 @@ public class GovernedChatModel implements ChatModel {
 		}
 		return response;
 	}
+
+    // No response body, prompt, headers or arbitrary exception messages in operational logs.
+    private static String safeErrorIdentifier(String value) {
+        if (value == null || !value.matches("[A-Za-z][A-Za-z0-9_.-]{0,63}")
+                || value.toLowerCase(Locale.ROOT).startsWith("sk-")) return "UNKNOWN";
+        return value;
+    }
 
 	private static boolean isHttpUrl(final String baseUrl) {
 		if (baseUrl == null || baseUrl.isBlank()) {
