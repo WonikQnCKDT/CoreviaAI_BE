@@ -11,16 +11,17 @@ import org.wonik.coreviaai_be.domain.feature.wbs.entity.WbsTask;
 import org.wonik.coreviaai_be.domain.feature.wbs.service.command.UpdateWbsTaskCommand;
 
 import jakarta.validation.constraints.AssertTrue;
-import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Null;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 
 /**
- * 작업·하위작업 기본 필드 수정. 모든 필드를 보낸 값으로 덮어쓴다(비운 설명·담당자·예상 공수는 지움).
+ * 작업·하위작업 기본 필드 수정. 시간이 비어 있으면 기존 공수를 유지한다. 삭제는 clearEstimatedHours=true.
  * 하위작업이 있는 작업의 기간은 하위작업 기간으로 산출되므로 조회한 값을 그대로 보내야 한다(다르면 400).
  * version은 조회 응답 값이며, 그 사이 다른 변경이 있었으면 409로 거부한다.
  */
@@ -47,18 +48,28 @@ public record UpdateWbsTaskRequest(
 	@NotNull(message = "종료일을 입력해 주세요")
 	LocalDate endDate,
 
-	@DecimalMin(value = "0.1", message = "예상 공수는 0.1인일 이상이어야 합니다")
-	@Digits(integer = 5, fraction = 1, message = "예상 공수는 99999.9인일 이하, 소수 첫째 자리까지 입력해 주세요")
+	@Null(message = "MD를 직접 지정할 수 없습니다. 예상 시간(estimatedHours)을 입력해 주세요")
 	BigDecimal estimatedEffort,
 
 	@NotNull(message = "수정할 작업의 version을 입력해 주세요")
 	@PositiveOrZero(message = "version은 0 이상이어야 합니다")
-	Long version
-) {
+	Long version,
+	@Positive(message = "예상 시간은 0보다 커야 합니다")
+	@DecimalMax(value = "799999.2", message = "예상 시간은 799999.2시간 이하로 입력해 주세요")
+	@Digits(integer = 6, fraction = 30, message = "예상 시간은 소수 30자리까지 입력해 주세요")
+	BigDecimal estimatedHours,
 
+	Boolean clearEstimatedHours
+) {
 	public UpdateWbsTaskCommand toCommand() {
 		return new UpdateWbsTaskCommand(phaseId, new TaskDetails(name.strip(), DraftText.trimToNull(description),
-			assignees(), startDate, endDate, estimatedEffort), version);
+			assignees(), startDate, endDate, null, estimatedHours), version,
+			estimatedHours == null && !Boolean.TRUE.equals(clearEstimatedHours));
+	}
+
+	@AssertTrue(message = "예상 시간 입력과 삭제는 동시에 요청할 수 없습니다")
+	public boolean isHoursChangeValid() {
+		return estimatedHours == null || !Boolean.TRUE.equals(clearEstimatedHours);
 	}
 
 	@AssertTrue(message = "담당자 ID를 중복 지정할 수 없습니다")

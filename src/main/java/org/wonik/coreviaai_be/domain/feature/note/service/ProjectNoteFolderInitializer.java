@@ -17,7 +17,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class ProjectNoteFolderInitializer implements ProjectDefaultDataInitializer {
 
-	private static final List<String> DEFAULT_FOLDERS = List.of("업무일지", "회의록", "주간보고서");
+	private static final List<String> DEFAULT_FOLDERS = List.of("업무일지", "회의록", "주간보고서", "진행보고서");
 
 	private final ProjectFeatureAssignmentRepository featureRepository;
 	private final NoteFolderRepository folderRepository;

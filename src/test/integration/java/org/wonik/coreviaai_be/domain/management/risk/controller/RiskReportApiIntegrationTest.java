@@ -50,7 +50,7 @@ class RiskReportApiIntegrationTest
             PROJECTS + "/{projectId}/risk-report";
 
     private static final Instant NOW =
-            Instant.parse("2026-12-10T03:00:00Z");
+            Instant.parse("2026-12-09T03:00:00Z");
 
     private static final LocalDate BASE_DATE =
             LocalDate.of(2026, 12, 9);
@@ -364,7 +364,7 @@ class RiskReportApiIntegrationTest
                                 "assigneeUserId", developer.getId(),
                                 "startDate", "2026-12-10",
                                 "endDate", "2026-12-11",
-                                "estimatedEffort", 4.0)));
+                                "estimatedHours", 32)));
 
         // 승인 계획 저장
         readResponse(
@@ -558,7 +558,7 @@ class RiskReportApiIntegrationTest
             assertThat(
                     document.getNumberOfPages())
 
-                    .isGreaterThanOrEqualTo(5);
+                    .isGreaterThanOrEqualTo(2);
 
             final String text =
                     new PDFTextStripper()

@@ -8,16 +8,17 @@ import org.wonik.coreviaai_be.domain.feature.wbs.entity.WbsTask;
 import org.wonik.coreviaai_be.domain.feature.wbs.service.command.DraftTaskCommand;
 
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Null;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 /**
  * 반영할 작업 한 개. 요청 순서가 표시 순서다. phaseId는 AI 제안 단계 또는 PM이 검토 화면에서 바꾼 단계다.
- * 기간은 프로젝트 기간이 있으면 그 안이어야 하고(서비스 검증), 예상 공수는 인일 단위 소수 첫째 자리까지다.
+ * 기간은 프로젝트 기간이 있으면 그 안이어야 하고(서비스 검증), 예상 소요 시간은 시간 단위다.
  */
 public record ApplyDraftTaskRequest(
 	@Positive(message = "단계 ID를 확인해 주세요")
@@ -40,9 +41,13 @@ public record ApplyDraftTaskRequest(
 	@NotNull(message = "작업 종료일을 입력해 주세요")
 	LocalDate endDate,
 
-	@DecimalMin(value = "0.1", message = "예상 공수는 0.1인일 이상이어야 합니다")
-	@Digits(integer = 5, fraction = 1, message = "예상 공수는 소수 첫째 자리까지 입력해 주세요")
+	@Null(message = "MD를 직접 지정할 수 없습니다. 예상 시간(estimatedHours)을 입력해 주세요")
 	BigDecimal estimatedPersonDays,
+
+	@Positive(message = "예상 시간은 0보다 커야 합니다")
+	@DecimalMax(value = "799999.2", message = "예상 시간은 799999.2시간 이하로 입력해 주세요")
+	@Digits(integer = 6, fraction = 30, message = "예상 시간은 소수 30자리까지 입력해 주세요")
+	BigDecimal estimatedHours,
 
 	@Positive(message = "담당자 ID를 확인해 주세요")
 	Long assigneeUserId,
@@ -62,7 +67,7 @@ public record ApplyDraftTaskRequest(
 			DraftText.trimToNull(description),
 			startDate,
 			endDate,
-			estimatedPersonDays,
+			estimatedHours,
 			assigneeUserId,
 			dependencies == null ? List.of() : dependencies,
 			subtasks == null ? List.of() : subtasks.stream().map(ApplyDraftSubtaskRequest::toCommand).toList()

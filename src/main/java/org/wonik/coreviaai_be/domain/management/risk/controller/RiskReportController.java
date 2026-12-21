@@ -20,11 +20,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import org.wonik.coreviaai_be.domain.management.risk.report.RiskReportData;
-import org.wonik.coreviaai_be.domain.management.risk.report.RiskReportPdfRenderer;
-
-import org.wonik.coreviaai_be.domain.management.risk.service.RiskReportService;
-
+import org.wonik.coreviaai_be.domain.management.risk.service.RiskReportPdfService;
 import org.wonik.global.jwt.LoginUser;
 
 /**
@@ -38,9 +34,7 @@ import org.wonik.global.jwt.LoginUser;
 @RequiredArgsConstructor
 public class RiskReportController {
 
-    private final RiskReportService reportService;
-
-    private final RiskReportPdfRenderer pdfRenderer;
+    private final RiskReportPdfService pdfService;
 
     /**
      * 프로젝트 리스크 분석 보고서를 다운로드한다.
@@ -60,25 +54,16 @@ public class RiskReportController {
 
     ) throws IOException {
 
-        // 기존 프로젝트 조회 및 상세 분석 권한 검증.
-        // 선택한 분석 스냅샷을 기준으로 보고서 데이터를 구성한다.
-        final RiskReportData data =
-                reportService.find(
-                        viewer.userId(),
-                        projectId,
-                        snapshotId);
-
-        // 메모리에서 PDF 생성
-        final byte[] pdf =
-                pdfRenderer.render(data);
+        final var document = pdfService.generate(viewer.userId(), projectId, snapshotId);
+        final byte[] pdf = document.bytes();
 
         // 프로젝트명 대신 검증된 식별자를 사용하여
         // 파일명 충돌 및 특수문자 문제를 방지한다.
         final String filename =
                 "CoreviaAI_Risk_Report_"
-                        + data.projectId()
+                        + document.projectId()
                         + "_"
-                        + data.snapshotId()
+                        + document.snapshotId()
                         + ".pdf";
 
         final ContentDisposition disposition =

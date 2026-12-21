@@ -33,7 +33,7 @@ class RiskScenarioComparisonApiIntegrationTest
         extends ProjectApiTestSupport {
 
     private static final Instant NOW =
-            Instant.parse("2026-12-10T03:00:00Z");
+            Instant.parse("2026-12-09T03:00:00Z");
 
     private static final LocalDate BASE =
             LocalDate.of(2026, 12, 9);
@@ -80,7 +80,7 @@ class RiskScenarioComparisonApiIntegrationTest
                                 "assigneeUserId", developer.getId(),
                                 "startDate", "2026-12-10",
                                 "endDate", "2026-12-11",
-                                "estimatedEffort", 4.0)));
+                                "estimatedHours", 32)));
 
         // 기준 계획 승인
         readResponse(
@@ -613,8 +613,7 @@ class RiskScenarioComparisonApiIntegrationTest
                                                 "taskId",
                                                 taskId,
 
-                                                "estimatedMd",
-                                                effort)))));
+                                                "estimatedHours", effort * 8)))));
     }
 
     private JsonNode compare(

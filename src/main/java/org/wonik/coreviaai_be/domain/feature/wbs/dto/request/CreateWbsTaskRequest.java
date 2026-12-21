@@ -15,16 +15,17 @@ import org.wonik.coreviaai_be.domain.feature.wbs.entity.type.TaskType;
 import org.wonik.coreviaai_be.domain.feature.wbs.service.command.CreateWbsTaskCommand;
 
 import jakarta.validation.constraints.AssertTrue;
-import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Null;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 /**
  * 작업·하위작업 등록. parentTaskId를 비우면 최상위 작업, 넣으면 그 작업의 하위작업이 된다.
- * 예상 공수는 인일, 소수 첫째 자리까지(NUMERIC(6,1)).
+ * 예상 소요 시간만 입력받고 저장 공수는 서버가 계산한다.
  * 업무 상세 필드(FR-TSK-01) taskType·priority·completionCriteria는 선택이며, 비우면 TASK·MEDIUM·없음으로 등록한다.
  * requestId는 같은 등록의 재전송을 식별하는 클라이언트 생성 UUID이며 필수다.
  */
@@ -57,8 +58,7 @@ public record CreateWbsTaskRequest(
 	@NotNull(message = "종료일을 입력해 주세요")
 	LocalDate endDate,
 
-	@DecimalMin(value = "0.1", message = "예상 공수는 0.1인일 이상이어야 합니다")
-	@Digits(integer = 5, fraction = 1, message = "예상 공수는 99999.9인일 이하, 소수 첫째 자리까지 입력해 주세요")
+	@Null(message = "MD를 직접 지정할 수 없습니다. 예상 시간(estimatedHours)을 입력해 주세요")
 	BigDecimal estimatedEffort,
 
 	TaskType taskType,
@@ -66,16 +66,19 @@ public record CreateWbsTaskRequest(
 	TaskPriority priority,
 
 	@Size(max = WbsTask.COMPLETION_CRITERIA_MAX_LENGTH, message = "완료 조건은 2000자 이하로 입력해 주세요")
-	String completionCriteria
+	String completionCriteria,
+	@Positive(message = "예상 시간은 0보다 커야 합니다")
+	@DecimalMax(value = "799999.2", message = "예상 시간은 799999.2시간 이하로 입력해 주세요")
+	@Digits(integer = 6, fraction = 30, message = "예상 시간은 소수 30자리까지 입력해 주세요")
+	BigDecimal estimatedHours
 ) {
-
 	public CreateWbsTaskCommand toCommand() {
 		final TaskAttributes attributes = new TaskAttributes(
 			taskType == null ? TaskAttributes.DEFAULT.taskType() : taskType,
 			priority == null ? TaskAttributes.DEFAULT.priority() : priority,
 			DraftText.trimToNull(completionCriteria));
 		return new CreateWbsTaskCommand(phaseId, parentTaskId, new TaskDetails(name.strip(), DraftText.trimToNull(description),
-			assignees(), startDate, endDate, estimatedEffort), attributes);
+			assignees(), startDate, endDate, null, estimatedHours), attributes);
 	}
 
 	@AssertTrue(message = "담당자 ID를 중복 지정할 수 없습니다")

@@ -1,5 +1,6 @@
 package org.wonik.coreviaai_be.domain.feature.note.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.time.LocalDate;
@@ -85,21 +86,19 @@ public interface NoteRepository extends JpaRepository<Note, Long> {
 	List<Note> findPageByTag(@Param("userId") Long userId, @Param("tag") NoteTag tag,
 		@Param("cursorId") Long cursorId, Pageable pageable);
 
-	/** 질문자가 소유한 개인 노트(프로젝트 폴더 제외)를 제목·본문 부분 일치로 찾는다. pattern은 escape 된 LIKE다. */
+	/**
+	 * 질문자가 소유한 개인 노트(프로젝트 폴더 제외)를 ID로 다시 읽는다.
+	 * 의미 검색 hit는 권한 확인 전 후보이므로, 호출자가 이 범위로 거른 뒤에만 결과에 쓴다.
+	 */
 	@Query("""
 		select n from Note n
 		where n.userId = :userId
+		  and n.id in :ids
 		  and n.ownerType = org.wonik.coreviaai_be.domain.feature.note.entity.type.NoteOwnerType.PERSONAL
 		  and not exists (select f.id from NoteFolder f where f.id = n.folderId and f.projectId is not null)
-		  and (
-		    lower(n.title) like lower(:pattern) escape '\\'
-		    or lower(coalesce(n.content, '')) like lower(:pattern) escape '\\'
-		  )
-		order by n.id desc
 		""")
-	List<Note> searchOwnedPersonal(
+	List<Note> findOwnedPersonalByIds(
 		@Param("userId") Long userId,
-		@Param("pattern") String pattern,
-		Pageable pageable
+		@Param("ids") Collection<Long> ids
 	);
 }

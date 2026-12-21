@@ -27,7 +27,7 @@ class WorklogTaskApiIntegrationTest extends ProjectApiTestSupport {
     private long addTask(Long parent, String name) throws Exception {
         return readResponse(postJson("/api/projects/" + project + "/wbs/tasks", loginAs(creator),
             body("requestId", UUID.randomUUID(), "parentTaskId", parent, "name", name, "assigneeUserId", developer.getId(),
-                "startDate", "2026-12-01", "endDate", "2026-12-03", "estimatedEffort", 1.0)))
+                "startDate", "2026-12-01", "endDate", "2026-12-03", "estimatedHours", 8)))
             .get("taskId").asLong();
     }
     private long version(long id) {
