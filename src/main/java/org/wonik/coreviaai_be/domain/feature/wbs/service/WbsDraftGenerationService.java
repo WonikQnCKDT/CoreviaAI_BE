@@ -165,6 +165,7 @@ public class WbsDraftGenerationService {
 			.value("requirementsLength", lengthOf(command.requirementsText()))
 			.value("noteCount", command.noteIds().size())
 			.value("knowledgeCount", command.knowledgeIds().size())
+			.value("companyCount", command.companyNoteIds().size())
 			.value("outcome", outcome);
 		if (proposal != null) {
 			changes.value("proposedTaskCount", proposal.taskCount())
