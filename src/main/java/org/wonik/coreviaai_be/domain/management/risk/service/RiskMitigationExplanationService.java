@@ -372,7 +372,7 @@ public class RiskMitigationExplanationService {
                 .findFirst()
                 .map(alt -> {
                     var after = alt.after();
-                    String result = " 적용 후 남을 것으로 예상되는 위험은 지연 발생 " + after.delayedCount()
+                    String result = " 적용 후 남는 위험(예상)은 지연 발생 " + after.delayedCount()
                             + "건, 지연 위험 " + after.delayRiskCount()
                             + "건, 진행 부진 " + after.progressBehindCount()
                             + "건, 과부하 " + after.overloadedCount() + "명입니다.";
