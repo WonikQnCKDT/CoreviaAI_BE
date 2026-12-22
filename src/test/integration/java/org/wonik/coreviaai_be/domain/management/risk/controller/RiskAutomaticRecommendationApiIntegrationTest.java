@@ -1,6 +1,9 @@
 package org.wonik.coreviaai_be.domain.management.risk.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -40,6 +43,7 @@ class RiskAutomaticRecommendationApiIntegrationTest extends ProjectApiTestSuppor
         var base = LocalDate.of(2026, 12, 9);
         clock.setInstant(now);
         var createBody = validCreateBody("RISK-AUTO-RECOMMEND");
+        createBody.put("endDate", "2026-12-18");
         createBody.put("members", List.of(member(developer.getId(), "DEVELOPER"),
                 member(outsider.getId(), "DEVELOPER")));
         long projectId = createProject(createBody);
@@ -54,7 +58,17 @@ class RiskAutomaticRecommendationApiIntegrationTest extends ProjectApiTestSuppor
                 "requestId", newRequestId(), "parentTaskId", null, "name", "지원 인력 업무",
                 "assigneeUserId", outsider.getId(), "startDate", "2026-12-17",
                 "endDate", "2026-12-18", "estimatedHours", 8)));
-        readResponse(postJson(root + "/risk-baseline", pm, body("expectedVersion", 0)));
+        clearInvocations(riskRecalcQueue);
+        expectError(postJson(root + "/risk-baseline/analyze", viewer, body()), ErrorCode.PROJECT_PM_ONLY);
+        var request = readResponse(postJson(root + "/risk-baseline/analyze", pm, body()));
+        assertThat(request.get("baselineVersion").asInt()).isEqualTo(1);
+        assertThat(request.get("requestedAt").isNull()).isFalse();
+        var again = readResponse(postJson(root + "/risk-baseline/analyze", pm, body()));
+        assertThat(again.get("baselineVersion").asInt()).isEqualTo(1);
+        verify(riskRecalcQueue, times(2)).enqueueInputChanged(projectId);
+        assertThat(readResponse(getAs(pm, root + "/risk-baseline")).get("version").asInt()).isEqualTo(1);
+        // 접수만으로 분석 완료나 수동 분석 이력이 생성되지 않는다.
+        assertThat(readResponse(getAs(pm, root + "/risk-score")).isNull()).isTrue();
 
         var input = inputLoader.load(projectId, base).orElseThrow();
         var result = RiskEngine.compute(input);
@@ -84,6 +98,13 @@ class RiskAutomaticRecommendationApiIntegrationTest extends ProjectApiTestSuppor
         assertThat(score.get("riskScore").isNull()).isFalse();
         assertThat(score.get("analysisInput")).isNull();
 
+        var history = readResponse(getAs(viewer, root + "/risk-score/history?size=1"));
+        assertThat(history.get("items").get(0).get("analysisVersion").asLong()).isEqualTo(2L);
+        assertThat(history.get("items").get(0).get("snapshotId").asLong()).isEqualTo(id);
+        var older = readResponse(getAs(viewer, root + "/risk-score/history?size=1&cursor="
+                + history.get("nextCursor").asString()));
+        assertThat(older.get("items").get(0).get("analysisVersion").asLong()).isEqualTo(1L);
+        assertThat(older.get("items").get(0).get("snapshotId").asLong()).isEqualTo(legacy);
         long count = snapshots.count();
         String storedInput = stored.getAnalysisInput();
         String path = root + "/risk-analyses/" + id;
@@ -93,6 +114,21 @@ class RiskAutomaticRecommendationApiIntegrationTest extends ProjectApiTestSuppor
         assertThat(rec.get("startDate").asString()).isEqualTo(input.analysisPeriod().startDate().toString());
         assertThat(rec.get("endDate").asString()).isEqualTo(input.analysisPeriod().endDate().toString());
         assertThat(rec.get("analysisInput")).isNull();
+        assertThat(rec.get("scoreAvailable").asBoolean()).isTrue();
+        // FE가 추천에서 받은 changes를 수정하지 않고 가상 시뮬레이션으로 넘기는 계약.
+        var recommendations = rec.get("recommendations");
+        assertThat(recommendations.size()).isPositive();
+        for (int index = 0; index < recommendations.size(); index++) {
+            var assessment = recommendations.get(index).get("assessment");
+            var selected = readResponse(postJson(path + "/simulations", viewer,
+                    body("changes", assessment.get("candidate").get("changes"))));
+            assertThat(selected.get("snapshotId").asLong()).isEqualTo(id);
+            assertThat(selected.get("before").get("riskScore")).isEqualTo(assessment.get("displayBeforeScore"));
+            assertThat(selected.get("after").get("riskScore")).isEqualTo(assessment.get("displayAfterScore"));
+            assertThat(selected.get("displayRiskReduction")).isEqualTo(assessment.get("displayRiskReduction"));
+            assertThat(selected.get("after").get("projectExpectedEnd")).isEqualTo(assessment.get("afterExpectedEnd"));
+            assertThat(selected.get("after").get("projectDelayDays")).isEqualTo(assessment.get("afterDelayDays"));
+        }
         assertThat(readResponse(getAs(viewer, path + "/scenarios")).get("items").size()).isZero();
 
         var changes = List.of(body("type", "ESTIMATED_MD", "taskId", taskId, "estimatedHours", 16));
@@ -123,5 +159,13 @@ class RiskAutomaticRecommendationApiIntegrationTest extends ProjectApiTestSuppor
         assertThat(snapshots.findById(id).orElseThrow().getAnalysisInput()).isEqualTo(storedInput);
         assertThat(inputLoader.load(projectId, base).orElseThrow().projectTasks())
                 .containsExactlyInAnyOrderElementsOf(input.projectTasks());
+
+        // 별도의 가상 분석을 저장해도 공식 위험 추이의 회차와 최신 포인터를 바꾸지 않는다.
+        snapshotWriter.saveManual(input, creator.getId(), RiskRecalcWorker.RULE_VERSION, now.plusSeconds(1));
+        var afterManual = readResponse(getAs(viewer, root + "/risk-score/history?size=10"));
+        assertThat(afterManual.get("items").size()).isEqualTo(2);
+        assertThat(afterManual.get("items").get(0).get("analysisVersion").asLong()).isEqualTo(2L);
+        assertThat(afterManual.get("items").get(0).get("snapshotId").asLong()).isEqualTo(id);
+        assertThat(snapshots.findLatestForProject(projectId).orElseThrow().getId()).isEqualTo(id);
     }
 }

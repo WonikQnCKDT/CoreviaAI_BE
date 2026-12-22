@@ -13,6 +13,8 @@ import org.wonik.coreviaai_be.domain.project.entity.type.ProjectFeature;
 import org.wonik.coreviaai_be.domain.project.policy.ProjectAccessPolicy;
 import org.wonik.coreviaai_be.domain.project.repository.ProjectFeatureAssignmentRepository;
 import org.wonik.coreviaai_be.domain.management.risk.engine.input.ApprovedPlan;
+import org.wonik.coreviaai_be.domain.management.risk.engine.input.RiskInput;
+import org.wonik.coreviaai_be.domain.project.entity.Project;
 import org.wonik.coreviaai_be.domain.management.risk.entity.RiskBaseline;
 import org.wonik.coreviaai_be.domain.management.risk.recalc.RiskInputLoader;
 import org.wonik.coreviaai_be.domain.management.risk.recalc.RiskRecalcQueue;
@@ -45,25 +47,60 @@ public class RiskBaselineService {
 
     @Transactional
     public BaselineView approve(final Long viewerId, final Long projectId, final int expectedVersion) {
-        accessPolicy.getManagedProject(viewerId, projectId);
-        requireWbs(projectId);
-        // WBS 변경 및 worker와 동일한 대기열 잠금 순서. 실패 시 요청도 함께 롤백된다.
-        recalcQueue.enqueueInputChanged(projectId);
-        final var project = accessPolicy.getManagedProjectForUpdate(viewerId, projectId);
-        // 최초 권한 조회에서 영속성 컨텍스트에 적재된 프로젝트의 최신 값을 다시 읽는다.
-        entityManager.refresh(project);
-        accessPolicy.requireWritable(project);
-        requireWbs(projectId);
+        final var project = lockAndQueue(viewerId, projectId);
         int currentVersion = baselineRepository.findFirstByProjectIdOrderByVersionDesc(projectId)
                 .map(RiskBaseline::getVersion).orElse(0);
         if (currentVersion != expectedVersion) {
             throw new CustomException(ErrorCode.CONCURRENT_MODIFICATION);
         }
+        // 기존 승인 API의 검증 순서와 오류 계약을 유지한다.
         if (project.getEndDate() == null) {
             throw incomplete();
         }
+        return createBaseline(viewerId, projectId, project, currentVersion, loadCurrentInput(projectId));
+    }
+
+    /**
+     * PM의 공식 분석 요청. 최초 요청에서만 비교 기준을 확정하고 이후 기존 분모를 유지한다.
+     * 워커에 맡기므로 수동 분석 기록·LLM 호출·실제 WBS 변경은 발생하지 않는다.
+     */
+    @Transactional
+    public AnalysisRequestView requestAnalysis(final Long viewerId, final Long projectId) {
+        final var project = lockAndQueue(viewerId, projectId);
+        final var existing = baselineRepository.findFirstByProjectIdOrderByVersionDesc(projectId);
+        final var input = loadCurrentInput(projectId);
+        if (input.projectTasks().isEmpty()) {
+            throw incomplete();
+        }
+        final int version = existing.isPresent()
+                ? existing.get().getVersion()
+                : createBaseline(viewerId, projectId, project, 0, input).version();
+        // 대기열 잠금을 획득한 뒤의 시각. 이후 저장된 공식 결과만 완료로 판단한다.
+        return new AnalysisRequestView(version, clock.instant());
+    }
+
+    private Project lockAndQueue(final Long viewerId, final Long projectId) {
+        accessPolicy.getManagedProject(viewerId, projectId);
+        requireWbs(projectId);
+        // WBS 변경 및 worker와 동일한 대기열 잠금 순서. 실패 시 요청도 함께 롤백된다.
+        recalcQueue.enqueueInputChanged(projectId);
+        final var project = accessPolicy.getManagedProjectForUpdate(viewerId, projectId);
+        entityManager.refresh(project);
+        accessPolicy.requireWritable(project);
+        requireWbs(projectId);
+        return project;
+    }
+
+    private RiskInput loadCurrentInput(final Long projectId) {
         LocalDate baseDate = LocalDate.now(clock.withZone(ZoneId.of("Asia/Seoul"))).minusDays(1);
-        final var input = inputLoader.load(projectId, baseDate).orElseThrow(RiskBaselineService::incomplete);
+        return inputLoader.load(projectId, baseDate).orElseThrow(RiskBaselineService::incomplete);
+    }
+
+    private BaselineView createBaseline(final Long viewerId, final Long projectId, final Project project,
+            final int currentVersion, final RiskInput input) {
+        if (project.getEndDate() == null) {
+            throw incomplete();
+        }
         int taskCount = input.projectTasks().size();
         int assigneeCount = (int) input.projectTasks().stream()
                 .flatMap(t -> t.assigneeIds().stream()).distinct().count();
@@ -74,6 +111,9 @@ public class RiskBaselineService {
                 assigneeCount, input.milestones().size());
         return BaselineView.from(baselineRepository.save(
                 new RiskBaseline(projectId, plan, viewerId, clock.instant())));
+    }
+
+    public record AnalysisRequestView(int baselineVersion, Instant requestedAt) {
     }
 
     private void requireWbs(final Long projectId) {
