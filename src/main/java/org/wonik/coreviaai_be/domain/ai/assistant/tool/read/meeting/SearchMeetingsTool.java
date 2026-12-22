@@ -98,7 +98,7 @@ public class SearchMeetingsTool {
 		period는 ANY(기본, 기간 제한 없음), THIS_WEEK(월~일), LAST_WEEK, THIS_MONTH, LAST_MONTH, CUSTOM 중 하나이며 날짜는 한국 시간 기준입니다.
 		특정 날짜를 물으면 CUSTOM으로 from과 to에 그 날짜(yyyy-MM-dd)를 보냅니다. 어느 날짜인지 알 수 없으면 사용자에게 먼저 물어보세요.
 		결과의 excerpt는 검색어가 회의 본문에만 있을 때 붙는 본문 일부입니다. 회의록의 담당자·작성자·참석자는 알려 주지 않습니다.
-		결과가 없고 complete가 true면 "그 조건의 회의록이 없다"고 답하세요. complete가 false나 hasMore가 true면 일부만 본 것이니 '전체'라고 말하지 말고, 더 보려면 검색어나 기간을 좁히라고 안내하세요.""")
+		결과가 없고 complete가 true면 이 회의 기능에는 그 조건의 회의록이 없다는 뜻입니다. '회의록' 태그를 붙여 프로젝트 노트로 올린 회의록일 수 있으니, 없다고 답하기 전에 search_project_notes로도 찾아 보세요. complete가 false나 hasMore가 true면 일부만 본 것이니 '전체'라고 말하지 말고, 더 보려면 검색어나 기간을 좁히라고 안내하세요.""")
 	public String searchMeetings(
 		@ToolParam(description = "프로젝트 ID. 비우거나 0이면 현재 화면의 프로젝트", required = false) @Nullable final Long projectId,
 		@ToolParam(description = "회의록에서 찾을 단어. 날짜나 기간만 묻는 질문이면 비움", required = false) @Nullable final String query,
