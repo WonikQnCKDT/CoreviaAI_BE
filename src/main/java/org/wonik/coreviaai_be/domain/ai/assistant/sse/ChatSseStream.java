@@ -1,10 +1,14 @@
 package org.wonik.coreviaai_be.domain.ai.assistant.sse;
 
 import java.io.IOException;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.springframework.http.MediaType;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import org.wonik.coreviaai_be.domain.ai.aiagent.service.result.AgentOutcome;
+import org.wonik.global.common.exception.ErrorCode;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -13,6 +17,8 @@ import lombok.extern.slf4j.Slf4j;
 public class ChatSseStream {
 
     private final SseEmitter emitter;
+    private final String requestId = UUID.randomUUID().toString();
+    private final long startedNanos = System.nanoTime();
 
     private final AtomicBoolean connected =
             new AtomicBoolean(true);
@@ -26,15 +32,49 @@ public class ChatSseStream {
         }
 
         this.emitter = new SseEmitter(timeoutMillis);
+        log.debug("assistant.stream requestId={} event=started", requestId);
 
-        emitter.onCompletion(() -> connected.set(false));
+        emitter.onCompletion(() -> disconnect("closed"));
 
         emitter.onTimeout(() -> {
-            connected.set(false);
+            disconnect("timeout");
             emitter.complete();
         });
 
-        emitter.onError(error -> connected.set(false));
+        emitter.onError(error -> disconnect("disconnected"));
+    }
+
+    private void disconnect(final String event) {
+        if (connected.getAndSet(false)) {
+            log.debug("assistant.stream requestId={} event={} elapsedMs={}", requestId, event, elapsedMillis());
+        }
+    }
+
+    private long elapsedMillis() {
+        return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos);
+    }
+
+    public void sendStart(final Long sessionId, final Long userMessageId) {
+        send(ChatSseEventType.START, new ChatSsePayload.Start(requestId, sessionId, userMessageId));
+    }
+
+    public void sendProgress(final ChatProgressStage stage) {
+        if (send(ChatSseEventType.PROGRESS, new ChatSsePayload.Progress(stage, stage.getMessage()))
+                && stage == ChatProgressStage.GENERATING) {
+            log.debug("assistant.stream requestId={} event=first_model_text elapsedMs={}", requestId, elapsedMillis());
+        }
+    }
+
+    public void sendDone(final Long sessionId, final AgentOutcome outcome, final boolean aiGenerated) {
+        if (send(ChatSseEventType.DONE, new ChatSsePayload.Done(requestId, sessionId))) {
+            log.debug("assistant.stream requestId={} event=done outcome={} aiGenerated={} elapsedMs={}",
+                    requestId, outcome, aiGenerated, elapsedMillis());
+        }
+    }
+
+    public void sendError(final ErrorCode code) {
+        log.debug("assistant.stream requestId={} event=error code={} elapsedMs={}", requestId, code.name(), elapsedMillis());
+        send(ChatSseEventType.ERROR, new ChatSsePayload.Error(code.name(), code.getMessage()));
     }
 
     /** Controller에서 반환할 SSE 연결 객체. */
@@ -67,12 +107,7 @@ public class ChatSseStream {
 
         } catch (final IOException | IllegalStateException exception) {
 
-            connected.set(false);
-
-            log.debug(
-                    "챗봇 SSE 이벤트 전송 실패. eventType={}",
-                    eventType
-            );
+            disconnect("send_failed");
 
             return false;
         }

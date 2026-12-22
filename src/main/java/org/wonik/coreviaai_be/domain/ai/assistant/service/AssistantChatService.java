@@ -90,18 +90,17 @@ public class AssistantChatService {
 		final Duration lockTtl = chatDeadlinePolicy.getRequestTimeout().plusSeconds(5);
 		final ChatSseStream stream = new ChatSseStream(lockTtl.toMillis());
 		if (!chatRequestLock.tryAcquire(session.getId(), lockToken, lockTtl)) {
-			stream.send(ChatSseEventType.ERROR, errorPayload(ErrorCode.CHAT_REQUEST_IN_PROGRESS));
+			stream.sendError(ErrorCode.CHAT_REQUEST_IN_PROGRESS);
 			stream.complete();
 			return stream.getEmitter();
 		}
 		final var userMessage = chatMessageService.saveUserMessage(actor, session.getId(), question.strip());
 		final Instant deadline = chatDeadlinePolicy.createDeadline();
-		final String requestId = UUID.randomUUID().toString();
-		stream.send(ChatSseEventType.START, new ChatSsePayload.Start(requestId, session.getId(), userMessage.getId()));
+		stream.sendStart(session.getId(), userMessage.getId());
 		final boolean accepted = chatRequestExecutor.submit(stream, deadline, () -> {
 			try {
 				answer(actor, session.getId(), userMessage.getId(), question.strip(), currentNoteId, currentProjectId,
-					deadline, requestId, stream);
+					deadline, stream);
 			} finally {
 				chatRequestLock.release(session.getId(), lockToken);
 			}
@@ -120,10 +119,9 @@ public class AssistantChatService {
 		final Long currentNoteId,
 		final Long currentProjectId,
 		final Instant deadline,
-		final String requestId,
 		final ChatSseStream stream
 	) {
-		stream.send(ChatSseEventType.PROGRESS, progress(ChatProgressStage.PREPARING));
+		stream.sendProgress(ChatProgressStage.PREPARING);
 		final ChatConversationResult prepared = chatConversationService.prepareConversation(actor, sessionId, userMessageId);
 		if (prepared == null) {
 			throw new CustomException(ErrorCode.AI_GENERATION_FAILED);
@@ -157,7 +155,7 @@ public class AssistantChatService {
 			toSources(result.sources()),
 			pending,
 			toNavigation(result.navigation())));
-		stream.send(ChatSseEventType.DONE, new ChatSsePayload.Done(requestId, sessionId));
+		stream.sendDone(sessionId, result.outcome(), result.aiGenerated());
 	}
 
 	private static List<AgentMessage> toMessages(final ChatConversationResult prepared) {
@@ -199,7 +197,7 @@ public class AssistantChatService {
 					case GENERATING -> ChatProgressStage.GENERATING;
 					case VERIFYING -> ChatProgressStage.VERIFYING;
 				};
-				stream.send(ChatSseEventType.PROGRESS, AssistantChatService.progress(progress));
+				stream.sendProgress(progress);
 			}
 
 			@Override
@@ -209,14 +207,6 @@ public class AssistantChatService {
 				}
 			}
 		};
-	}
-
-	private static ChatSsePayload.Progress progress(final ChatProgressStage stage) {
-		return new ChatSsePayload.Progress(stage, stage.getMessage());
-	}
-
-	private static ChatSsePayload.Error errorPayload(final ErrorCode errorCode) {
-		return new ChatSsePayload.Error(errorCode.name(), errorCode.getMessage());
 	}
 
 	private void recordAudit(final AuditActor actor, final int questionLength, final String outcome) {
