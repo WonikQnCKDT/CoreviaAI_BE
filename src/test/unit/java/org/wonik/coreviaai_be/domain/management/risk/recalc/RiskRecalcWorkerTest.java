@@ -86,17 +86,18 @@ class RiskRecalcWorkerTest {
 
 		assertThat(worker().runBatch(BATCH)).isZero();
 		verify(requestRepository, never()).deleteClaimed(any(), any());
-		verify(snapshotWriter, never()).save(any(), any(), any());
+		verify(snapshotWriter, never()).saveAutomatic(any(), any(), any(), any());
 	}
 
 	@Test
 	void 성공하면_전날_기준일로_계산해_저장하고_대기_항목을_지운다() {
 		claimBatch(claim(7L, 1L));
-		when(inputLoader.load(1L, LocalDate.parse("2026-12-09"))).thenReturn(Optional.of(oneTaskInput()));
+		RiskInput original = oneTaskInput();
+		when(inputLoader.load(1L, LocalDate.parse("2026-12-09"))).thenReturn(Optional.of(original));
 
 		assertThat(worker().runBatch(BATCH)).isEqualTo(1);
 
-		verify(snapshotWriter).save(any(), eq(RiskRecalcWorker.RULE_VERSION), eq(CLOCK.instant()));
+		verify(snapshotWriter).saveAutomatic(eq(original), any(), eq(RiskRecalcWorker.RULE_VERSION), eq(CLOCK.instant()));
 		verify(requestRepository).deleteClaimed(7L, REQUESTED_AT);
 		verify(requestRepository, never()).markFailed(any(), any());
 	}
@@ -108,7 +109,7 @@ class RiskRecalcWorkerTest {
 
 		assertThat(worker().runBatch(BATCH)).isEqualTo(1);
 
-		verify(snapshotWriter, never()).save(any(), any(), any());
+		verify(snapshotWriter, never()).saveAutomatic(any(), any(), any(), any());
 		verify(requestRepository).deleteClaimed(7L, REQUESTED_AT);
 	}
 
@@ -122,7 +123,7 @@ class RiskRecalcWorkerTest {
 
 		verify(requestRepository).markFailed(eq(7L), any());
 		verify(requestRepository, never()).deleteClaimed(eq(7L), any());
-		verify(snapshotWriter).save(any(), eq(RiskRecalcWorker.RULE_VERSION), eq(CLOCK.instant()));
+		verify(snapshotWriter).saveAutomatic(any(), any(), eq(RiskRecalcWorker.RULE_VERSION), eq(CLOCK.instant()));
 		verify(requestRepository).deleteClaimed(8L, REQUESTED_AT);
 	}
 
@@ -130,7 +131,7 @@ class RiskRecalcWorkerTest {
 	void 저장이_실패하면_배치를_롤백하는_예외가_나고_상위에서_실패를_기록한다() {
 		claimBatch(claim(7L, 1L));
 		when(inputLoader.load(eq(1L), any())).thenReturn(Optional.of(oneTaskInput()));
-		when(snapshotWriter.save(any(), any(), any())).thenThrow(new IllegalStateException("db down"));
+		when(snapshotWriter.saveAutomatic(any(), any(), any(), any())).thenThrow(new IllegalStateException("db down"));
 
 		assertThat(worker().runBatch(BATCH)).isEqualTo(1);
 

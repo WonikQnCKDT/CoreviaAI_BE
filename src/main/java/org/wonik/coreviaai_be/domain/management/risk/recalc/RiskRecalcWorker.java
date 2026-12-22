@@ -118,7 +118,7 @@ public class RiskRecalcWorker {
 				continue;
 			}
 			if (outcome.result() != null) {
-				snapshotWriter.save(outcome.result(), RULE_VERSION, now);
+				snapshotWriter.saveAutomatic(outcome.input(), outcome.result(), RULE_VERSION, now);
 			} else {
 				log.info("Risk recalc skipped (no calculable input): projectId={}", claim.projectId());
 			}
@@ -138,26 +138,28 @@ public class RiskRecalcWorker {
 		final List<Future<RiskResult>> computes = new ArrayList<>();
 		final List<Integer> computeIndex = new ArrayList<>();
 		final Outcome[] slots = new Outcome[claims.size()];
+		final RiskInput[] inputs = new RiskInput[claims.size()];
 		for (int i = 0; i < claims.size(); i++) {
 			try {
 				final Optional<RiskInput> input = await(loads.get(i));
 				if (input.isEmpty()) {
-					slots[i] = new Outcome(claims.get(i), null, null);
+					slots[i] = new Outcome(claims.get(i), null, null, null);
 					continue;
 				}
 				final RiskInput ready = input.get();
+				inputs[i] = ready;
 				computes.add(calcPool.submit(() -> RiskEngine.compute(ready)));
 				computeIndex.add(i);
 			} catch (final RuntimeException ex) {
-				slots[i] = new Outcome(claims.get(i), null, ex);
+				slots[i] = new Outcome(claims.get(i), null, null, ex);
 			}
 		}
 		for (int k = 0; k < computes.size(); k++) {
 			final int i = computeIndex.get(k);
 			try {
-				slots[i] = new Outcome(claims.get(i), await(computes.get(k)), null);
+				slots[i] = new Outcome(claims.get(i), inputs[i], await(computes.get(k)), null);
 			} catch (final RuntimeException ex) {
-				slots[i] = new Outcome(claims.get(i), null, ex);
+				slots[i] = new Outcome(claims.get(i), null, null, ex);
 			}
 		}
 		for (final Outcome outcome : slots) {
@@ -185,6 +187,6 @@ public class RiskRecalcWorker {
 	}
 
 	/** 항목 하나의 처리 결과. result와 failure는 동시에 채워지지 않는다. 둘 다 null이면 계산할 입력이 없다. */
-	private record Outcome(Claim claim, RiskResult result, RuntimeException failure) {
+	private record Outcome(Claim claim, RiskInput input, RiskResult result, RuntimeException failure) {
 	}
 }
