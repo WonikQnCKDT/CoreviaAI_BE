@@ -17,8 +17,15 @@ public record RiskScoreResponse(
 	Integer riskScore,
 	Basis scoreBasis,
 	RiskDashboardSummary summary,
-	java.util.List<RiskTaskDetailResponse> tasks
+	java.util.List<RiskTaskDetailResponse> tasks,
+	boolean simulationAvailable
 ) {
+
+	public RiskScoreResponse(Long projectId, Long snapshotId, LocalDate baseDate, Instant calculatedAt,
+		String ruleVersion, Integer riskScore, Basis scoreBasis, RiskDashboardSummary summary,
+		java.util.List<RiskTaskDetailResponse> tasks) {
+		this(projectId, snapshotId, baseDate, calculatedAt, ruleVersion, riskScore, scoreBasis, summary, tasks, false);
+	}
 
 	public RiskScoreResponse(Long projectId, Long snapshotId, LocalDate baseDate, Instant calculatedAt,
 		String ruleVersion, Integer riskScore, Basis scoreBasis) {
