@@ -82,7 +82,7 @@ public class RiskSimulationService {
     }
 
     /**
-     * 기존 수동 분석 입력을 복원한다.
+     * 저장된 자동·수동 분석 입력을 복원한다.
      *
      * 현재 WBS로 입력을 다시 만들지 않아
      * 분석 시점이 서로 다른 결과를 비교하지 않는다.
@@ -90,8 +90,7 @@ public class RiskSimulationService {
     RiskInput restoreInput(
             final RiskSnapshot snapshot) {
 
-        if (!snapshot.isManualAnalysis()
-                || snapshot.getAnalysisInput() == null) {
+        if (!snapshot.hasAnalysisInput()) {
 
             throw new CustomException(
                     ErrorCode.RISK_SNAPSHOT_NOT_FOUND);
@@ -255,7 +254,7 @@ public class RiskSimulationService {
     }
 
     /**
-     * 동일 프로젝트의 저장된 수동 분석 결과만 허용한다.
+     * 동일 프로젝트의 입력이 저장된 자동·수동 분석만 허용한다.
      */
     RiskSnapshot requireSnapshot(
             final Long projectId,
@@ -263,9 +262,8 @@ public class RiskSimulationService {
 
         return snapshots
 
-                .findByProjectIdAndIdAndAnalysisRequestedByIsNotNull(
-                        projectId,
-                        snapshotId)
+                .findByProjectIdAndId(projectId, snapshotId)
+                .filter(RiskSnapshot::hasAnalysisInput)
 
                 .orElseThrow(() ->
                         new CustomException(

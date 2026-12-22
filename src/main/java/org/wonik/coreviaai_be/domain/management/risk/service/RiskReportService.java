@@ -117,7 +117,7 @@ public class RiskReportService {
                         snapshot.getId(),
                         true);
 
-        // 수동 분석의 원본 입력 복원
+        // 저장된 분석의 원본 입력 복원
         final RiskInput original =
                 readOriginalInput(snapshot);
 
@@ -150,7 +150,7 @@ public class RiskReportService {
                         projectId,
                         taskResults);
 
-        // 수동 분석 당시 업무 정보
+        // 저장된 분석 당시 업무 정보
         final Map<Long, TaskInput> originalTasks =
                 original == null
                         ? Map.of()
@@ -168,7 +168,7 @@ public class RiskReportService {
                         loads,
                         originalTasks,
                         currentTasks,
-                        snapshot.isManualAnalysis());
+                        original != null);
 
         final List<RiskReportData.TaskRow> taskRows =
                 taskResults.stream()
@@ -177,7 +177,7 @@ public class RiskReportService {
                                 currentTasks,
                                 originalTasks,
                                 personNames,
-                                snapshot.isManualAnalysis()))
+                                original != null))
                         .toList();
 
         final List<RiskReportData.PersonRow> personRows =
@@ -195,8 +195,7 @@ public class RiskReportService {
         RiskMitigationRecommendationService.RecommendationView
                 recommendations = null;
 
-        if (snapshot.isManualAnalysis()
-                && original != null
+        if (original != null
                 && score.riskScore() != null
                 && RiskRecalcWorker.RULE_VERSION.equals(
                         snapshot.getRuleVersion())) {
@@ -214,7 +213,7 @@ public class RiskReportService {
 
         long totalScenarioCount = 0;
 
-        if (snapshot.isManualAnalysis()) {
+        if (original != null) {
 
             final var page =
                     scenarioService.findPage(
@@ -285,7 +284,7 @@ public class RiskReportService {
     }
 
     /**
-     * 저장된 수동 분석 입력을 복원한다.
+     * 저장된 자동·수동 분석 입력을 복원한다.
      *
      * 현재 WBS 데이터를 사용해 과거 입력을
      * 새롭게 구성하지 않는다.
@@ -293,8 +292,7 @@ public class RiskReportService {
     private RiskInput readOriginalInput(
             final RiskSnapshot snapshot) {
 
-        if (!snapshot.isManualAnalysis()
-                || snapshot.getAnalysisInput() == null) {
+        if (!snapshot.hasAnalysisInput()) {
 
             return null;
         }
@@ -436,7 +434,7 @@ public class RiskReportService {
             final List<PersonLoadResult> loads,
             final Map<Long, TaskInput> originalTasks,
             final Map<Long, WbsTask> currentTasks,
-            final boolean manualAnalysis) {
+            final boolean hasStoredInput) {
 
         final Set<Long> personIds =
                 new HashSet<>();
@@ -444,7 +442,7 @@ public class RiskReportService {
         loads.forEach(load ->
                 personIds.add(load.personId()));
 
-        if (manualAnalysis) {
+        if (hasStoredInput) {
 
             originalTasks.values()
                     .forEach(task ->
@@ -484,7 +482,7 @@ public class RiskReportService {
             final Map<Long, WbsTask> currentTasks,
             final Map<Long, TaskInput> originalTasks,
             final Map<Long, String> personNames,
-            final boolean manualAnalysis) {
+            final boolean hasStoredInput) {
 
         final WbsTask current =
                 currentTasks.get(result.taskId());
@@ -501,9 +499,9 @@ public class RiskReportService {
 
         final java.time.LocalDate plannedEnd;
 
-        if (manualAnalysis) {
+        if (hasStoredInput) {
 
-            // 수동 분석은 실제 분석 당시 데이터 사용
+            // 입력이 저장된 분석은 실제 분석 당시 데이터 사용
             assigneeIds =
                     original == null
                             ? Set.of()
@@ -516,7 +514,7 @@ public class RiskReportService {
 
         } else {
 
-            // 자동 분석의 업무 표시 정보는 현재 WBS 참조
+            // 과거 입력 미저장 분석의 표시 정보는 현재 WBS 참조
             assigneeIds =
                     current == null
                             ? Set.of()
