@@ -176,6 +176,24 @@ public class Project extends BaseTimeEntity {
 		inactiveNotifiedAt = null;
 	}
 
+	/** PM이 프로젝트를 완료로 표시한다(SCRUM-133). 이미 완료면 바꾸지 않고 false. */
+	public boolean complete() {
+		if (status == ProjectStatus.COMPLETED) {
+			return false;
+		}
+		status = ProjectStatus.COMPLETED;
+		return true;
+	}
+
+	/** 완료한 프로젝트를 다시 진행 중으로 되돌린다(SCRUM-133). 완료 상태가 아니면 바꾸지 않고 false. */
+	public boolean reopen() {
+		if (status != ProjectStatus.COMPLETED) {
+			return false;
+		}
+		status = ProjectStatus.IN_PROGRESS;
+		return true;
+	}
+
 	/** PM이 삭제한 프로젝트 표시(FR-PRJ-18 소프트 삭제). 목록·상세 조회에서 숨긴다. */
 	public void markDeleted(final Instant at) {
 		if (deletedAt == null) {
