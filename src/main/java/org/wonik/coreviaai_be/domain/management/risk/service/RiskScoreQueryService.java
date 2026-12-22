@@ -17,6 +17,7 @@ import org.wonik.coreviaai_be.domain.management.risk.engine.input.RiskAnalysisPe
 import org.wonik.coreviaai_be.domain.management.risk.engine.result.RiskScoreBasis;
 import org.wonik.coreviaai_be.domain.management.risk.entity.RiskSnapshot;
 import org.wonik.coreviaai_be.domain.management.risk.repository.RiskSnapshotRepository;
+import org.wonik.coreviaai_be.domain.management.risk.recalc.RiskRecalcWorker;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
 
@@ -100,7 +101,9 @@ public class RiskScoreQueryService {
 
                 includeTasks
                         ? dashboard.tasks(snapshot.getId())
-                        : null);
+                        : null,
+                full && snapshot.hasAnalysisInput()
+                        && RiskRecalcWorker.RULE_VERSION.equals(snapshot.getRuleVersion()));
     }
 
     /**
