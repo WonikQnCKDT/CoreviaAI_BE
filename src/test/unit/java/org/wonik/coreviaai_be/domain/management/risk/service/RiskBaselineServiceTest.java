@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -90,6 +91,46 @@ class RiskBaselineServiceTest {
         prepare(null);
         when(repository.findFirstByProjectIdOrderByVersionDesc(1L)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.approve(11L, 1L, 0)).isInstanceOf(CustomException.class);
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void firstAnalysisInitializesOnceAndLaterRequestsKeepApprovedVersion() {
+        LocalDate end = LocalDate.of(2026, 12, 18);
+        LocalDate base = LocalDate.of(2026, 12, 9);
+        prepare(end);
+        var tasks = List.of(new TaskInput(1, 1, Set.of(11L), base, end, BigDecimal.ONE, 45, false));
+        when(loader.load(1L, base)).thenReturn(Optional.of(
+                new RiskInput(1, end, base, tasks, tasks, List.of(), List.of())));
+        var existing = new RiskBaseline(1L, new ApprovedPlan(1, end, 1, 1, 0), 11L, clock.instant());
+        when(repository.findFirstByProjectIdOrderByVersionDesc(1L))
+                .thenReturn(Optional.empty(), Optional.of(existing));
+        when(repository.save(any(RiskBaseline.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        assertThat(service.requestAnalysis(11L, 1L).baselineVersion()).isEqualTo(1);
+        var second = service.requestAnalysis(11L, 1L);
+        assertThat(second.baselineVersion()).isEqualTo(1);
+        assertThat(second.requestedAt()).isEqualTo(clock.instant());
+        verify(repository, times(1)).save(any());
+        verify(queue, times(2)).enqueueInputChanged(1L);
+    }
+
+    @Test
+    void firstAnalysisWithoutCalculableInputDoesNotInitializeBaseline() {
+        prepare(LocalDate.of(2026, 12, 18));
+        when(repository.findFirstByProjectIdOrderByVersionDesc(1L)).thenReturn(Optional.empty());
+        when(loader.load(1L, LocalDate.of(2026, 12, 9))).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.requestAnalysis(11L, 1L))
+                .isInstanceOfSatisfying(CustomException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.RISK_BASELINE_INCOMPLETE));
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void analysisRequestByNonPmCannotQueueOrCreateBaseline() {
+        when(access.getManagedProject(11L, 1L)).thenThrow(new CustomException(ErrorCode.PROJECT_PM_ONLY));
+        assertThatThrownBy(() -> service.requestAnalysis(11L, 1L)).isInstanceOf(CustomException.class);
+        verify(queue, never()).enqueueInputChanged(1L);
         verify(repository, never()).save(any());
     }
 
