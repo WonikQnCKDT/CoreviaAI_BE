@@ -132,6 +132,7 @@ class RiskScoreQueryServiceTest {
                 PROJECT,
                 PageRequest.of(0, 21)))
                 .thenReturn(List.of(row));
+        when(snapshots.countOfficialThrough(PROJECT, AT, 9L)).thenReturn(1L);
 
         var current =
                 service.find(VIEWER, PROJECT, null);
@@ -157,6 +158,8 @@ class RiskScoreQueryServiceTest {
 
         assertThat(history.items().get(0).planVersion())
                 .isEqualTo("V1");
+
+        assertThat(history.items().get(0).analysisVersion()).isEqualTo(1L);
 
         assertThat(history.hasNext())
                 .isFalse();
@@ -206,6 +209,7 @@ class RiskScoreQueryServiceTest {
                 PROJECT,
                 PageRequest.of(0, 3)))
                 .thenReturn(List.of(latest, second, third));
+        when(snapshots.countOfficialThrough(PROJECT, AT, 11L)).thenReturn(2L);
 
         var first =
                 service.history(
@@ -220,6 +224,8 @@ class RiskScoreQueryServiceTest {
         assertThat(first.items())
                 .extracting(item -> item.snapshotId())
                 .containsExactly(12L, 11L);
+        assertThat(first.items()).extracting(item -> item.analysisVersion())
+                .containsExactly(3L, 2L);
 
         when(snapshots.findScoreHistoryAfter(
                 PROJECT,
@@ -227,6 +233,7 @@ class RiskScoreQueryServiceTest {
                 11L,
                 PageRequest.of(0, 3)))
                 .thenReturn(List.of(third));
+        when(snapshots.countOfficialThrough(PROJECT, AT, 10L)).thenReturn(1L);
 
         var next =
                 service.history(
@@ -238,6 +245,7 @@ class RiskScoreQueryServiceTest {
         assertThat(next.items())
                 .extracting(item -> item.snapshotId())
                 .containsExactly(10L);
+        assertThat(next.items().get(0).analysisVersion()).isEqualTo(1L);
 
         assertThat(next.hasNext())
                 .isFalse();
