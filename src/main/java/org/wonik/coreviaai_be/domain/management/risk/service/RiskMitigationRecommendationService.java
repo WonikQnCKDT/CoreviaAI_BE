@@ -26,7 +26,7 @@ import org.wonik.coreviaai_be.domain.management.risk.entity.RiskSnapshot;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 수동 리스크 분석 결과 기반 자동 대응 방안 조회.
+ * 자동·수동 리스크 분석 결과 기반 대응 방안 조회.
  *
  * 기존 시뮬레이션 접근 권한 및 분석 입력 복원
  * 기능을 재사용한다.
@@ -41,7 +41,7 @@ public class RiskMitigationRecommendationService {
     private final ProjectMemberRepository projectMembers;
 
     /**
-     * 저장된 수동 리스크 분석 결과를 기준으로
+     * 저장된 재현 가능한 리스크 분석 결과를 기준으로
      * 자동 대응 방안을 생성한다.
      */
     @Transactional(readOnly = true)
@@ -50,12 +50,12 @@ public class RiskMitigationRecommendationService {
             final Long projectId,
             final Long snapshotId) {
 
-        // 프로젝트 가시성 및 내부 PM 권한 검증
+        // 프로젝트 가시성 및 리스크 상세 열람 권한 검증
         simulationService.requireAccess(
                 viewerId,
                 projectId);
 
-        // 요청 프로젝트에 속한 수동 분석 결과인지 검증
+        // 요청 프로젝트에 속한 재현 가능한 분석인지 검증
         final RiskSnapshot snapshot =
                 simulationService.requireSnapshot(
                         projectId,
