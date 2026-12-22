@@ -254,6 +254,8 @@ class RiskScoreApiIntegrationTest extends ProjectApiTestSupport {
 
         assertThat(ids(page1))
                 .containsExactly(third, second);
+        assertThat(page1.get("items").get(0).get("analysisVersion").asLong()).isEqualTo(3L);
+        assertThat(page1.get("items").get(1).get("analysisVersion").asLong()).isEqualTo(2L);
 
         assertThat(page1.get("items").get(0)
                 .get("riskScore").asInt())
@@ -279,6 +281,7 @@ class RiskScoreApiIntegrationTest extends ProjectApiTestSupport {
 
         assertThat(ids(page2))
                 .containsExactly(first);
+        assertThat(page2.get("items").get(0).get("analysisVersion").asLong()).isEqualTo(1L);
 
         assertThat(page2.get("items").get(0)
                 .get("riskScore").isNull())

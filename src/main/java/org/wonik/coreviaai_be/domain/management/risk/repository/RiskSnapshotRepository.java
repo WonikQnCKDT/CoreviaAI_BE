@@ -79,6 +79,19 @@ public interface RiskSnapshotRepository
             @Param("snapshotId") Long snapshotId,
             Pageable pageable);
 
+    /** 프로젝트별 공식 분석 회차: 조회 페이지의 가장 오래된 스냅샷까지의 저장 건수. */
+    @Query("""
+            select count(s) from RiskSnapshot s
+            where s.projectId = :projectId
+            and s.analysisRequestedBy is null
+            and (s.calculatedAt < :calculatedAt
+                or (s.calculatedAt = :calculatedAt and s.id <= :snapshotId))
+            """)
+    long countOfficialThrough(
+            @Param("projectId") Long projectId,
+            @Param("calculatedAt") Instant calculatedAt,
+            @Param("snapshotId") Long snapshotId);
+
     /**
      * PM이 실행한 수동 분석 이력.
      */
