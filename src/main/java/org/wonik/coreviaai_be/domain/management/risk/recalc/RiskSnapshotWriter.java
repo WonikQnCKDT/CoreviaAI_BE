@@ -49,7 +49,7 @@ public class RiskSnapshotWriter {
     private final ObjectMapper objectMapper;
 
     /**
-     * 기존 자동 분석 결과 저장.
+     * 기존 결과 전용 스냅샷 저장 호환 경로. 신규 자동 워커는 saveAutomatic을 사용한다.
      */
     @Transactional
     public long save(
@@ -57,18 +57,30 @@ public class RiskSnapshotWriter {
             final String ruleVersion,
             final Instant calculatedAt) {
 
-        final var period =
-                RiskAnalysisPeriod.defaultFor(
-                        result.baseDate());
+        return saveOfficial(result, ruleVersion, calculatedAt,
+                RiskAnalysisPeriod.defaultFor(result.baseDate()), null);
+    }
 
-        final long snapshotId =
-                persist(
-                        result,
-                        ruleVersion,
-                        calculatedAt,
-                        period,
-                        null,
-                        null);
+    /** 워커가 계산에 사용한 동일 입력을 결과와 원자적으로 저장한다. 재계산하지 않는다. */
+    @Transactional
+    public long saveAutomatic(
+            final RiskInput input,
+            final RiskResult result,
+            final String ruleVersion,
+            final Instant calculatedAt) {
+
+        if (input.projectId() != result.projectId()
+                || !input.baseDate().equals(result.baseDate())
+                || !input.projectPlannedEnd().equals(result.projectPlannedEnd())) {
+            throw new IllegalArgumentException("자동 분석 입력과 결과가 일치하지 않습니다.");
+        }
+        return saveOfficial(result, ruleVersion, calculatedAt, input.analysisPeriod(),
+                objectMapper.writeValueAsString(input));
+    }
+
+    private long saveOfficial(final RiskResult result, final String ruleVersion,
+            final Instant calculatedAt, final RiskAnalysisPeriod period, final String analysisInput) {
+        final long snapshotId = persist(result, ruleVersion, calculatedAt, period, null, analysisInput);
 
         // 자동 분석에 한해서 최신 분석 포인터를 옮긴다.
         latestRepository

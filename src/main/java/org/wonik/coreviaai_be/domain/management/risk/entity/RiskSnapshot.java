@@ -89,7 +89,7 @@ public class RiskSnapshot {
     private Long analysisRequestedBy;
 
     /**
-     * 수동 분석 당시의 엔진 입력.
+     * 자동 또는 수동 분석 당시의 엔진 입력.
      *
      * 다른 프로젝트의 공수 계산용 데이터가 포함될 수 있으므로
      * API 응답으로 직접 노출하지 않는다.
@@ -178,18 +178,14 @@ public class RiskSnapshot {
             analysisPeriod.validateFor(baseDate);
         }
 
-        if (analysisRequestedBy == null
-                && analysisInput != null) {
-
+        if (analysisInput != null
+                && (analysisPeriod == null || analysisInput.isBlank())) {
             throw new IllegalArgumentException(
-                    "자동 분석에 수동 분석 입력을 저장할 수 없습니다.");
+                    "분석 입력을 저장하려면 분석 기간과 유효한 입력이 필요합니다.");
         }
 
         if (analysisRequestedBy != null
-                && (analysisRequestedBy <= 0
-                || analysisPeriod == null
-                || analysisInput == null
-                || analysisInput.isBlank())) {
+                && (analysisRequestedBy <= 0 || analysisInput == null)) {
 
             throw new IllegalArgumentException(
                     "수동 분석 저장 정보가 올바르지 않습니다.");
@@ -219,6 +215,12 @@ public class RiskSnapshot {
 
         this.analysisInput =
                 analysisInput;
+    }
+
+    /** 기존 결과 전용 스냅샷과 재현 가능한 분석을 구분한다. */
+    public boolean hasAnalysisInput() {
+        return analysisInput != null && !analysisInput.isBlank()
+                && analysisStartDate != null && analysisEndDate != null;
     }
 
     /**
