@@ -4,6 +4,7 @@ import org.wonik.coreviaai_be.domain.management.risk.engine.calc.RiskScoreCalcul
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 
@@ -176,10 +177,16 @@ public class RiskScoreQueryService {
                         ? rows.subList(0, size)
                         : rows;
 
-        final var items =
-                visibleRows.stream()
-                        .map(this::toHistoryItem)
-                        .toList();
+        final var items = new ArrayList<RiskScoreHistoryResponse.Item>(visibleRows.size());
+        if (!visibleRows.isEmpty()) {
+            // 페이지가 바뀌어도 동일 스냅샷의 회차가 바뀌지 않도록 전체 공식 이력을 센다.
+            final var oldest = visibleRows.get(visibleRows.size() - 1);
+            final long oldestVersion = snapshots.countOfficialThrough(
+                    projectId, oldest.getCalculatedAt(), oldest.getId());
+            for (int i = 0; i < visibleRows.size(); i++) {
+                items.add(toHistoryItem(visibleRows.get(i), oldestVersion + visibleRows.size() - 1 - i));
+            }
+        }
 
         final String nextCursor = hasNext
 
@@ -196,7 +203,7 @@ public class RiskScoreQueryService {
     }
 
     private RiskScoreHistoryResponse.Item toHistoryItem(
-            final RiskSnapshot row) {
+            final RiskSnapshot row, final long analysisVersion) {
 
         final var basis = readBasis(row);
 
@@ -214,7 +221,7 @@ public class RiskScoreQueryService {
                         ? null
                         : basis.scoreVersion(),
 
-                row.getRuleVersion());
+                row.getRuleVersion(), analysisVersion);
     }
 
     private RiskScoreBasis readBasis(
