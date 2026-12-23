@@ -105,7 +105,7 @@ public class TaskElaborationService {
 			acceptedFields.add("completionCriteria");
 		}
 		taskDetailService.applyAcceptedElaboration(actor, projectId, taskId, description, completionCriteria);
-		draft.accept();
+		draft.accept(description, completionCriteria);
 		auditLogger.record(
 			actor,
 			AuditAction.AI_TASK_ELABORATION_ACCEPTED,

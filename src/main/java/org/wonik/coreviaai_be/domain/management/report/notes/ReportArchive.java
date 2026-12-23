@@ -22,6 +22,8 @@ class ReportArchive {
     Instant publishedAt;
     boolean usedPersonal;
     boolean ranked;
+    /** 처음 저장할 때 AI 초안 본문을 고쳤는지(NFR-11 수정률) */
+    boolean modified;
     Long noteId;
     Long riskSnapshotId;
     LocalDate riskBaseDate;

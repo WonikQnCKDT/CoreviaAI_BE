@@ -191,6 +191,24 @@ class MissingTaskElaborationIntegrationTest extends ProjectApiTestSupport {
 		assertTaskText(otherTask, "qa-desc", "qa-criteria");
 	}
 
+	@Test
+	@DisplayName("AI 문장을 그대로 모두 수락하면 수정 아님, 고치거나 한 칸만 수락하면 수정으로 남긴다(NFR-11)")
+	void acceptRecordsWhetherProposalWasModified() throws Exception {
+		final long taskId = createTask(pm, "수정률 업무", developer.getId(), "before", "before");
+		assertThat(acceptAndReadModified(taskId,
+			body("description", "정리된 목표\n결과물", "completionCriteria", "조건"))).isFalse();
+		assertThat(acceptAndReadModified(taskId,
+			body("description", "정리된 목표\n결과물 보완", "completionCriteria", "조건"))).isTrue();
+		assertThat(acceptAndReadModified(taskId, body("completionCriteria", "조건"))).isTrue();
+	}
+
+	private Boolean acceptAndReadModified(final long taskId, final Map<String, Object> request) throws Exception {
+		final long draftId = requestDraft(developerCookie, taskId);
+		postJson(taskRoot(taskId) + "/elaborations/" + draftId + "/accept", developerCookie, request)
+			.andExpect(status().isOk());
+		return jdbcTemplate.queryForObject("select modified from task_elaboration_drafts where id = ?", Boolean.class, draftId);
+	}
+
 	private void assertTaskText(final long taskId, final String description, final String criteria) throws Exception {
 		final JsonNode task = readResponse(
 			getAs(developerCookie, "/api/projects/{projectId}/tasks/{taskId}", projectId, taskId));

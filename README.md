@@ -228,6 +228,7 @@ org.wonik
 | PATCH | `/api/admin/i18n/labels/{labelId}` | SYSTEM_ADMIN | 문구 수정(세 언어 덮어쓰기 + `version`, 다르면 409). 라벨 키 변경·삭제 API 없음. 바뀐 언어마다 감사 로그 `I18N_LABEL_CHANGED` |
 | GET | `/api/admin/error-logs` | SYSTEM_ADMIN | 에러 로그 목록(커서, 최신순, 스택 제외). `cursor`, `size`, `from`(포함)·`to`(제외) ISO-8601 UTC, `errorType`(예외 클래스 정확히 일치), `apiPath`(경로 앞부분 일치). from ≥ to면 400 `INVALID_PERIOD` |
 | GET | `/api/admin/error-logs/{errorLogId}` | SYSTEM_ADMIN | 에러 로그 상세(마스킹된 스택 트레이스 포함). 없으면 404 `ERROR_LOG_NOT_FOUND`. 수정·삭제 API 없음 |
+| GET | `/api/admin/ai-proposal-statistics` | SYSTEM_ADMIN | AI 제안 승인률·수정률(NFR-11). `from`(포함)·`to`(제외) ISO-8601 UTC, 생략하면 최근 30일. WBS 초안·업무 구체화·보고서 초안·챗봇 노트 제안별 수와 전체 합계. 개인별 값 없음. 잘못된 기간 400 |
 | GET | `/api/i18n/labels` | 불필요(공개) | 화면용 라벨 묶음 `{lang, labels: {키: 문구}}`. 언어 `lang` → `Accept-Language` → ko, 번역 누락은 한국어. 비밀번호 변경 강제 세션도 허용 |
 | GET·PUT | `/api/me/language` | 로그인 사용자 | 본인의 저장 언어(`ko`·`en`·`zh-TW`, null이면 ko) 조회·변경. PUT은 `version` 낙관적 잠금과 감사 로그를 사용 |
 | GET | `/api/me/language/labels` | 로그인 사용자 | 저장된 사용자 언어로 라벨 묶음 조회. 응답은 `no-store` |

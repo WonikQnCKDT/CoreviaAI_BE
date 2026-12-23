@@ -174,6 +174,9 @@ class ReportArchiveService {
             throw new CustomException(ErrorCode.INVALID_QUERY_RANGE);
         if(a.metrics!=null && (ReportRiskAppendix.stored(a.metrics)?ReportRiskAppendix.attach(editable,a.metrics).length():editable.length()+a.metrics.length()+1)>50000)
             throw new CustomException(ErrorCode.INVALID_QUERY_RANGE);
+        // 리스크 상세 권한이 없는 작성자는 가린 본문(shared)을 받으므로 그 본문 그대로면 수정이 아니다.
+        if(a.publishedAt==null)a.modified=!editable.strip().equals(a.body.strip())
+            &&!editable.strip().equals(PeriodRisk.shared(a.body).strip());
         a.title=title.strip();a.body=editable.strip();
         if(a.publishedAt==null)a.publishedAt=clock.instant();
         em.flush();return view(a,true,user);

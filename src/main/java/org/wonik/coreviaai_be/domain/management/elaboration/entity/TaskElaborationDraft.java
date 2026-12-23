@@ -57,6 +57,10 @@ public class TaskElaborationDraft {
 	@Column(nullable = false, length = 20)
 	private TaskElaborationStatus status;
 
+	/** 수락할 때 AI 문장을 고쳤거나 일부 칸만 받아들였는지(NFR-11 수정률) */
+	@Column(nullable = false)
+	private boolean modified;
+
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
@@ -95,9 +99,21 @@ public class TaskElaborationDraft {
 			projectId, taskId, requestedBy, goal, deliverable, completionConditions, questions, createdAt);
 	}
 
-	public void accept() {
+	/** 사람이 최종으로 받아들인 문장을 AI 초안과 견줘 수정 여부를 함께 남긴다. 받아들이지 않은 칸은 null이다. */
+	public void accept(final String acceptedDescription, final String acceptedCompletionCriteria) {
 		requireDraft();
 		this.status = TaskElaborationStatus.ACCEPTED;
+		this.modified = !sameText(proposedDescription(), acceptedDescription)
+			|| !sameText(completionConditions, acceptedCompletionCriteria);
+	}
+
+	/** 화면이 업무 설명 칸에 제안하는 문장: 목표와 결과물을 줄바꿈으로 잇는다. */
+	private String proposedDescription() {
+		return goal.strip() + "\n" + deliverable.strip();
+	}
+
+	private static boolean sameText(final String proposed, final String accepted) {
+		return proposed.strip().equals(accepted == null ? "" : accepted.replace("\r\n", "\n").strip());
 	}
 
 	public void reject() {

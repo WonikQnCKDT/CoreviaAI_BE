@@ -221,6 +221,10 @@ class NoteReportIntegrationTest extends ReportRiskFixture {
         assertThrows(CustomException.class,()->archive.publish(me,p,draft.id(),draft.revision(),"보고서","내용",false));
         var saved=archive.publish(me,p,draft.id(),draft.revision(),"보고서",draft.body(),true);
         assertEquals(saved.body(),archive.read(other,p,saved.id()).body());
+        assertFalse(reportModified(saved.id()));
+        var edited=archive.draft(me,p,PROGRESS,null,ids,input,ReportEvidence.render(PROGRESS,input.notes(),facts,"1"));
+        edited=archive.publish(me,p,edited.id(),edited.revision(),"수정 저장",edited.body()+"\n- 직접 보완",true);
+        assertTrue(reportModified(edited.id()));
         assertEquals(NoteTag.PROGRESS_REPORT,archive.read(other,p,saved.id()).tag());
         assertEquals(NoteTag.PROGRESS_REPORT,archive.list(me,p,PROGRESS,"보고서",1).get(0).tag());
         assertTrue(ReportHtml.render(saved.title(),saved.body(),saved.tag().name()).contains("통합 테스트 진척률은 70%입니다."));
@@ -235,6 +239,11 @@ class NoteReportIntegrationTest extends ReportRiskFixture {
         notes.updateNote(me,copy,"재작성","개발 90%",null);
         assertEquals("개발 90%",sources.load(other,p,PROGRESS,null,List.of(copy)).notes().get(0).body());
         assertEquals(saved.body(),archive.read(me,p,saved.id()).body());
+    }
+
+    /** NFR-11 수정률: 처음 저장할 때 AI 초안 본문을 고쳤는지 */
+    private boolean reportModified(UUID id){
+        return Boolean.TRUE.equals(fixtureDb.queryForObject("select modified from project_note_reports where id=?",Boolean.class,id));
     }
 
     @Test void pageFiltersAndStableOrdering() throws Exception {
