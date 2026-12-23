@@ -26,7 +26,7 @@ import org.wonik.coreviaai_be.domain.ai.aiagent.service.result.AgentResult;
 import org.wonik.global.common.type.SystemRole;
 import org.wonik.support.ApiIntegrationTestSupport;
 
-@SpringBootTest
+@SpringBootTest(properties = "ASSISTANT_STREAM_LOG_LEVEL=DEBUG")
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @ExtendWith(OutputCaptureExtension.class)
