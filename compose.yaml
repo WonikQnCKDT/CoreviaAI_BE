@@ -45,6 +45,7 @@ services:
       AI_LLM_MODEL: ${AI_LLM_MODEL:-}
       AI_LLM_API_KEY: ${AI_LLM_API_KEY:-}
       AI_LLM_FAST_MODEL: ${AI_LLM_FAST_MODEL:-}
+      ASSISTANT_STREAM_LOG_LEVEL: ${ASSISTANT_STREAM_LOG_LEVEL:-INFO}
       # 의미 검색(RAG). 기본 꺼짐. 켤 때는 모델 폴더를 컨테이너에 읽기 전용으로 연결하고 그 안쪽 경로를 적는다
       APP_AI_RAG_ENABLED: ${APP_AI_RAG_ENABLED:-${AI_RAG_ENABLED:-false}}
       AI_RAG_ENABLED: ${AI_RAG_ENABLED:-false}
