@@ -1,5 +1,6 @@
 package org.wonik.coreviaai_be.domain.system.admin.service;
 
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -50,10 +51,10 @@ public class AdminSecurityLogService {
 			and (cast(? as varchar) is null or event_type = cast(? as varchar))
 			""" + cursorFilter + " order by occurred_at desc, source asc, id desc limit ?";
 		final List<Object> parameters = new ArrayList<>(Arrays.asList(
-			from, from, to, to, userId, userId, type, type));
+			timestamp(from), timestamp(from), timestamp(to), timestamp(to), userId, userId, type, type));
 		if (cursor != null) {
-			parameters.add(cursor.occurredAt());
-			parameters.add(cursor.occurredAt());
+			parameters.add(timestamp(cursor.occurredAt()));
+			parameters.add(timestamp(cursor.occurredAt()));
 			parameters.add(cursor.source().name());
 			parameters.add(cursor.source().name());
 			parameters.add(cursor.id());
@@ -72,5 +73,10 @@ public class AdminSecurityLogService {
 			AdminSecurityLogCursor.Source.valueOf(items.get(items.size() - 1).source()),
 			items.get(items.size() - 1).id()).encode() : null;
 		return new CursorPage<>(items, nextCursor, hasNext);
+	}
+
+	/** PostgreSQL JDBC 드라이버는 Instant를 바로 바인딩하지 못한다(테스트용 H2는 허용해 드러나지 않는다). */
+	private static Timestamp timestamp(final Instant instant) {
+		return instant == null ? null : Timestamp.from(instant);
 	}
 }
