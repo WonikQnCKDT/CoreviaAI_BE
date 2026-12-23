@@ -551,7 +551,7 @@ org.wonik
 
 ## 9. 오류 처리와 관측성
 
-- 챗봇 시연 시 `docker compose logs -f corevia-be`에서 `assistant.stream`을 찾는다. `POST /api/ai/assistant/stream` 한 건을 SSE의 `requestId`로 따라갈 수 있다. `started`는 처리 시작, `first_model_text`는 모델의 첫 답변 조각 수신, `done`은 서버의 완료 이벤트 전송을 뜻한다. 완료 줄에는 처리 결과와 `aiGenerated`, 경과 시간(ms)이 나온다. 실패하면 오류 코드나 연결 종료 사유가 나온다. 질문·답변·도구 인자·세션 ID는 이 로그에 기록하지 않는다. 전용 로거의 기본값은 DEBUG이며 `ASSISTANT_STREAM_LOG_LEVEL=INFO`로 재시작하면 끌 수 있다.
+- 챗봇 시연 시 `.env`의 `ASSISTANT_STREAM_LOG_LEVEL`을 `DEBUG`로 바꾸고 `docker compose up -d corevia-be`로 다시 띄운 뒤 `docker compose logs -f corevia-be`에서 `assistant.stream`을 찾는다. `POST /api/ai/assistant/stream` 한 건을 SSE의 `requestId`로 따라갈 수 있다. `started`는 처리 시작, `first_model_text`는 모델의 첫 답변 조각 수신, `done`은 서버의 완료 이벤트 전송을 뜻한다. 완료 줄에는 처리 결과와 `aiGenerated`, 경과 시간(ms)이 나온다. 실패하면 오류 코드나 연결 종료 사유가 나온다. 질문·답변·도구 인자·세션 ID는 이 로그에 기록하지 않는다. 전용 로거의 기본값은 INFO라 평소에는 이 로그가 나오지 않는다. 시연이 끝나면 INFO로 되돌리고 같은 명령으로 다시 띄운다.
 
 - 오류 응답은 `ErrorCode` + `ApiResponse.error`. stack trace·내부 정보는 응답에 넣지 않는다.
 - 에러 로그(FR-ADM-09): `GlobalExceptionHandler`의 최종 `Exception` 처리기가 미처리 예외를 공통 500(`INTERNAL_SERVER_ERROR`)으로 응답하고 `ErrorLogRecorder`로 `error_logs`에 남긴다. 기록은 별도 트랜잭션(REQUIRES_NEW)이라 원래 작업이 롤백돼도 남고, 기록이 실패해도 응답은 같다(실패는 애플리케이션 로그로만). 업무 예외(`CustomException`)·입력 오류·인증/권한 거부·매핑 없는 경로(공통 404 본문)·스프링 표준 4xx(처리기가 다시 던져 기본 처리)는 기록하지 않는다. 요청 본문·헤더(Authorization, Cookie)·쿼리 문자열은 저장하지 않고 사용자는 ID만 남긴다.
