@@ -394,7 +394,7 @@ public final class RiskSupportPlan {
     /**
      * 지원 공수를 반영한 예상 완료일.
      *
-     * 기존 담당자는 하루 1MD로 작업한다.
+     * 기존 담당자는 각각 하루 1MD로 잔여 공수를 균등 분담한다.
      * 지원 담당자는 지정된 영업일에 공수를 수행한다.
      * 양쪽 작업이 모두 완료된 날을 예상 완료일로 본다.
      *
@@ -446,11 +446,9 @@ public final class RiskSupportPlan {
         }
 
         final int primaryDays =
-                primaryRemaining
-                        .setScale(
-                                0,
-                                RoundingMode.CEILING)
-                        .intValueExact();
+                WorkdayCalendar.requiredWorkdays(
+                        primaryRemaining,
+                        task.assigneeIds().size());
 
         final LocalDate primaryFinish =
                 primaryDays == 0

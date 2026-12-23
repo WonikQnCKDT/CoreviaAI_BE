@@ -1,5 +1,7 @@
 package org.wonik.coreviaai_be.domain.management.risk.engine.calc;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 
@@ -35,6 +37,18 @@ public final class WorkdayCalendar {
             d = d.plusDays(1);
         }
         return d;
+    }
+
+    /**
+     * 균등 분담 기준 예상 작업일. 담당자별 하루 1MD, 양수 공수는 영업일 단위로 올림한다.
+     * 미배정 업무는 기존 예상 일정의 1인 환산값을 유지한다(실제 가용 공수는 0).
+     */
+    public static int requiredWorkdays(final BigDecimal remainingMd, final int assigneeCount) {
+        if (remainingMd.signum() <= 0) {
+            return 0;
+        }
+        return remainingMd.divide(BigDecimal.valueOf(Math.max(1, assigneeCount)), 0, RoundingMode.CEILING)
+                .intValueExact();
     }
 
     /** start를 1번째 영업일로 보고 n번째 영업일. n은 1 이상이어야 한다. */
