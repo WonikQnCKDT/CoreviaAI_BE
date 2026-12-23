@@ -1,7 +1,5 @@
 package org.wonik.coreviaai_be.domain.management.risk.engine.calc;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -225,7 +223,7 @@ public final class ImpactIndicators {
                     tasks.get(id);
 
             int i01 =
-                    remainingDays(delays.get(id));
+                    WorkdayCalendar.requiredWorkdays(delays.get(id).d07(), task.assigneeIds().size());
 
             LocalDate candidate =
                     maxDate(
@@ -504,24 +502,6 @@ public final class ImpactIndicators {
                 }
             }
         }
-    }
-
-    private static int remainingDays(
-            final DelayValues delay) {
-
-        BigDecimal d07 =
-                delay.d07();
-
-        if (d07.signum() <= 0) {
-
-            return 0;
-        }
-
-        return d07
-                .setScale(
-                        0,
-                        RoundingMode.CEILING)
-                .intValueExact();
     }
 
     private static Set<Long> reachable(
