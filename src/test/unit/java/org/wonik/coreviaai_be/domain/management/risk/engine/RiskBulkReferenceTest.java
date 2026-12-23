@@ -163,10 +163,12 @@ public class RiskBulkReferenceTest {
             String tag="T"+t.id()+" ";
             int days=t.end()-t.start()+1, elapsed=Math.min(days,positive(1-t.start()));
             int available=0, remaining=days-elapsed;
-            for(int day=Math.max(1,t.start());day<=t.end();day++) {
-                boolean occupied=false;
-                for(Job o:a) if(earlier(o,t)&&shares(o,t)&&o.progress()!=100&&o.start()<=day&&o.end()>=day) occupied=true;
-                if(!occupied) available++;
+            for(long owner:t.owners()) {
+                for(int day=Math.max(1,t.start());day<=t.end();day++) {
+                    boolean occupied=false;
+                    for(Job o:a) if(earlier(o,t)&&o.owners().contains(owner)&&o.progress()!=100&&o.start()<=day&&o.end()>=day) occupied=true;
+                    if(!occupied) available++;
+                }
             }
             BigDecimal plan=num(elapsed*100).divide(num(days),2,RoundingMode.HALF_UP);
             BigDecimal diff=num(t.progress()).subtract(plan);
@@ -187,7 +189,7 @@ public class RiskBulkReferenceTest {
             eq(caseId,tag+"D11",positive(-t.end()),d.d11());
             eq(caseId,tag+"zeroCapacity",ratio==null,d.zeroCapacity());
             eq(caseId,tag+"delay",judgment,tr.delayJudgment().name());
-            need[i]=md.setScale(0,RoundingMode.CEILING).intValueExact();
+            need[i]=md.divide(num(Math.max(1,t.owners().size())),0,RoundingMode.CEILING).intValueExact();
             for(int j=0;j<n;j++) if(earlier(a.get(j),t)&&shares(a.get(j),t)) resources[j][i]=true;
         }
         // Only immediate previous work per owner is a scheduling constraint.
