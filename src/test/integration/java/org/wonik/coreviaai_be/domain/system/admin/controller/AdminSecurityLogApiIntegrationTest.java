@@ -75,6 +75,22 @@ class AdminSecurityLogApiIntegrationTest extends AdminApiTestSupport {
 	}
 
 	@Test
+	void admin_can_filter_by_period_with_exclusive_upper_bound() throws Exception {
+		final User user = saveUser("perioduser", USER_PASSWORD, SystemRole.USER, null);
+		final Instant occurredAt = Instant.parse("2026-11-10T00:00:00Z");
+		for (int day = 0; day < 3; day++) {
+			jdbc.update("INSERT INTO login_history (user_id, login_id, result, failure_reason, ip_address, occurred_at) VALUES (?, ?, ?, ?, ?, ?)",
+				user.getId(), "perioduser", "SUCCESS", null, "192.0.2.22", occurredAt.plusSeconds(86_400L * day));
+		}
+
+		final JsonNode page = readResponse(getAs(adminCookie, SECURITY_LOGS + "?userId=" + user.getId()
+			+ "&from=2026-11-10T00:00:00Z&to=2026-11-12T00:00:00Z"));
+
+		assertThat(page.get("items").valueStream().map(row -> row.get("occurredAt").asString()).toList())
+			.containsExactly("2026-11-11T00:00:00Z", "2026-11-10T00:00:00Z");
+	}
+
+	@Test
 	void invalid_cursor_is_rejected_and_non_admin_still_cannot_query_logs() throws Exception {
 		expectError(getAs(adminCookie, SECURITY_LOGS + "?cursor=not-a-cursor"),
 			org.wonik.global.common.exception.ErrorCode.INVALID_CURSOR);
