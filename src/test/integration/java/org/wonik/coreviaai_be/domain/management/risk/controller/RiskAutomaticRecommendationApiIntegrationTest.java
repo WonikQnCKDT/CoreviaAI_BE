@@ -168,4 +168,61 @@ class RiskAutomaticRecommendationApiIntegrationTest extends ProjectApiTestSuppor
         assertThat(afterManual.get("items").get(0).get("snapshotId").asLong()).isEqualTo(id);
         assertThat(snapshots.findLatestForProject(projectId).orElseThrow().getId()).isEqualTo(id);
     }
+    @Test
+    void updatingRealWbsAssigneesRecalculatesOfficialSnapshotWithoutLlm() throws Exception {
+        var now = Instant.parse("2026-12-10T03:00:00Z");
+        var base = LocalDate.of(2026, 12, 9);
+        clock.setInstant(now);
+        var createBody = validCreateBody("RISK-MULTI-ASSIGNEE");
+        createBody.put("endDate", "2026-12-16");
+        createBody.put("members", List.of(member(developer.getId(), "DEVELOPER"),
+                member(outsider.getId(), "DEVELOPER")));
+        long projectId = createProject(createBody);
+        Cookie pm = loginAs(creator);
+        String root = PROJECTS + "/" + projectId;
+        var created = readResponse(postJson(root + "/wbs/tasks", pm, body(
+                "requestId", newRequestId(), "parentTaskId", null, "name", "공수 분담 업무",
+                "assigneeUserId", developer.getId(), "startDate", "2026-12-10",
+                "endDate", "2026-12-16", "estimatedHours", 64)));
+        long taskId = created.get("taskId").asLong();
+        var node = created.get("tasks").get(0);
+        assertThat(node.get("id").asLong()).isEqualTo(taskId);
+        readResponse(postJson(root + "/risk-baseline/analyze", pm, body()));
+        var original = inputLoader.load(projectId, base).orElseThrow();
+        var before = RiskEngine.compute(original);
+        long oldId = snapshotWriter.saveAutomatic(original, before, RiskRecalcWorker.RULE_VERSION, now);
+        var oldScore = readResponse(getAs(pm, root + "/risk-score?includeTasks=true"));
+
+        clearInvocations(riskRecalcQueue);
+        readResponse(patchJson(pm, body("name", "공수 분담 업무", "description", null,
+                "assigneeUserIds", List.of(developer.getId(), outsider.getId()),
+                "startDate", "2026-12-10", "endDate", "2026-12-16",
+                "version", node.get("version").asLong()),
+                root + "/wbs/tasks/{taskId}", taskId));
+        verify(riskRecalcQueue).enqueueInputChanged(projectId);
+        var changed = inputLoader.load(projectId, base).orElseThrow();
+        assertThat(changed.projectTasks().get(0).assigneeIds())
+                .containsExactlyInAnyOrder(developer.getId(), outsider.getId());
+        assertThat(changed.projectTasks().get(0).estimatedMd()).isEqualByComparingTo("8");
+
+        clock.setInstant(now.plusSeconds(1));
+        readResponse(postJson(root + "/risk-baseline/analyze", pm, body()));
+        var after = RiskEngine.compute(changed);
+        long newId = snapshotWriter.saveAutomatic(changed, after, RiskRecalcWorker.RULE_VERSION, now.plusSeconds(1));
+        var newScore = readResponse(getAs(pm, root + "/risk-score?includeTasks=true"));
+
+        assertThat(oldScore.get("snapshotId").asLong()).isEqualTo(oldId);
+        assertThat(newScore.get("snapshotId").asLong()).isEqualTo(newId);
+        assertThat(newScore.get("riskScore").asInt()).isLessThan(oldScore.get("riskScore").asInt());
+        assertThat(before.tasks().get(0).delay().d08()).isEqualByComparingTo("5");
+        assertThat(after.tasks().get(0).delay().d08()).isEqualByComparingTo("10");
+        assertThat(after.tasks().get(0).impact().i01()).isEqualTo(4);
+        assertThat(after.persons()).hasSize(2).allSatisfy(p -> {
+            assertThat(p.w01()).isEqualByComparingTo("4");
+            assertThat(p.w04()).isEqualByComparingTo("80");
+        });
+        assertThat(readResponse(getAs(pm, root + "/risk-score?includeTasks=true&snapshotId=" + oldId)))
+                .isEqualTo(oldScore);
+    }
+
 }

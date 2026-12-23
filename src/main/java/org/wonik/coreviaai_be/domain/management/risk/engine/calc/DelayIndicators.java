@@ -4,8 +4,10 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.wonik.coreviaai_be.domain.management.risk.engine.input.TaskInput;
 
@@ -54,7 +56,7 @@ public final class DelayIndicators {
         BigDecimal d07 = md.multiply(HUNDRED.subtract(progress)).divide(HUNDRED, SCALE, RoundingMode.HALF_UP);
 
         // D08: 잔여 가용 공수(MD). 아래 availableDays 참고.
-        BigDecimal d08 = BigDecimal.valueOf(availableDays(task, baseDate, projectTasks));
+        BigDecimal d08 = BigDecimal.valueOf(availablePersonDays(task, baseDate, projectTasks));
         // D09: 공수 부족량(MD) = D07 − D08. 양수이면 부족, 음수이면 여유.
         BigDecimal d09 = d07.subtract(d08);
 
@@ -79,31 +81,39 @@ public final class DelayIndicators {
     }
 
     /**
-     * D08: 잔여 가용 공수(MD). 남은 계획 기간(기준일 다음 날~종료일, 시작 전이면 시작일부터)의 영업일 중,
-     * 담당자가 같은 프로젝트에서 먼저 맡은 미완료 업무에 쓰이지 않는 날의 수다. 하루 1MD로 본다.
-     * 먼저 맡은 업무는 시작일이 빠르거나, 시작일이 같으면 ID가 작은 업무다. 다른 프로젝트의 업무는 빼지 않는다
-     * (담당자 전체 부하는 W 지표에서 본다). 미배정 업무는 0이다.
+     * D08: 담당자별 잔여 가용 영업일 × 1MD의 합계.
+     * 같은 프로젝트에서 먼저 맡은 미완료 업무와 겹치는 날은 해당 담당자에게만 제외한다.
+     * 먼저 맡은 업무는 시작일이 빠르거나, 시작일이 같으면 ID가 작은 업무다.
+     * 다른 프로젝트 부하는 W 지표에서 계산하며 미배정 업무의 가용 공수는 0이다.
      */
-    private static int availableDays(final TaskInput task, final LocalDate baseDate,
-                                     final List<TaskInput> projectTasks) {
-		if (task.assigneeIds().isEmpty()) {
+    private static int availablePersonDays(final TaskInput task, final LocalDate baseDate,
+                                           final List<TaskInput> projectTasks) {
+        if (task.assigneeIds().isEmpty()) {
             return 0;
         }
         LocalDate windowStart = maxDate(baseDate.plusDays(1), task.startDate());
         List<LocalDate> window = workdaysBetween(windowStart, task.endDate());
-        Set<LocalDate> occupied = new HashSet<>();
+        Map<Long, Set<LocalDate>> occupied = new HashMap<>();
         for (TaskInput other : projectTasks) {
             if (other.id() == task.id() || other.completed()
-					|| java.util.Collections.disjoint(task.assigneeIds(), other.assigneeIds())
                     || !isEarlier(other, task)) {
                 continue;
             }
-            occupied.addAll(workdaysBetween(maxDate(windowStart, other.startDate()), other.endDate()));
+            for (Long assignee : other.assigneeIds()) {
+                if (task.assigneeIds().contains(assignee)) {
+                    occupied.computeIfAbsent(assignee, key -> new HashSet<>())
+                            .addAll(workdaysBetween(maxDate(windowStart, other.startDate()),
+                                    minDate(task.endDate(), other.endDate())));
+                }
+            }
         }
         int free = 0;
-        for (LocalDate day : window) {
-            if (!occupied.contains(day)) {
-                free++;
+        for (Long assignee : task.assigneeIds()) {
+            Set<LocalDate> busy = occupied.getOrDefault(assignee, Set.of());
+            for (LocalDate day : window) {
+                if (!busy.contains(day)) {
+                    free++;
+                }
             }
         }
         return free;
