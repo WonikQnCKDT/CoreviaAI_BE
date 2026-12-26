@@ -48,6 +48,7 @@ import org.wonik.aiserver.llm.AiGovernanceProperties;
 import org.wonik.aiserver.llm.AiLlmProperties;
 import org.wonik.aiserver.llm.GovernedChatModel;
 import org.wonik.aiserver.llm.PromptGovernance;
+import org.wonik.aiserver.llm.StreamChunkIdFiller;
 import org.wonik.aiserver.llm.tool.AgentToolNames;
 import org.wonik.aiserver.llm.tool.ToolResultLimiter;
 import org.wonik.aiserver.rag.api.DocumentChunkIndex;
@@ -558,6 +559,7 @@ class AssistantToolIntentEvalLiveTest {
 				.timeout(properties.readTimeout())
 				.maxRetries(0)
 				.build())
+			.httpClientBuilderCustomizer(new StreamChunkIdFiller())
 			.build();
 		final GovernedChatModel[] self = new GovernedChatModel[1];
 		self[0] = new GovernedChatModel(openAi, properties, Clock.systemUTC(), Sleeper.SYSTEM,
