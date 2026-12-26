@@ -31,6 +31,7 @@ import org.wonik.coreviaai_be.domain.ai.assistant.collector.ToolCallCollector;
 import org.wonik.coreviaai_be.domain.ai.assistant.collector.ToolContextKeys;
 import org.wonik.coreviaai_be.domain.ai.assistant.config.AssistantToolSet;
 import org.wonik.coreviaai_be.domain.ai.assistant.policy.AssistantTextMasker;
+import org.wonik.coreviaai_be.domain.ai.assistant.policy.EmphasisMarkFilter;
 import org.wonik.global.audit.AuditActor;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
@@ -93,6 +94,7 @@ public class ToolCallingAiAgentService implements AiAgentService {
 		final AiChatRequest chatRequest = toChatRequest(request);
 		final AtomicBoolean generating = new AtomicBoolean();
 		final StringBuilder answer = new StringBuilder();
+		final EmphasisMarkFilter emphasis = new EmphasisMarkFilter();
 		final Duration remaining = Duration.between(clock.instant(), request.deadline());
 		try {
 			chatModel.streamWithTools(
@@ -108,9 +110,14 @@ public class ToolCallingAiAgentService implements AiAgentService {
 						: AgentStage.SEARCHING);
 				}),
 				remaining,
-				text -> appendDelta(progress, generating, answer, text, request));
+				text -> appendDelta(progress, generating, answer, emphasis.accept(text), request));
 		} catch (RuntimeException exception) {
 			throw unwrap(exception);
+		}
+		final String rest = emphasis.finish();
+		if (!rest.isEmpty()) {
+			answer.append(rest);
+			notifyDelta(progress, rest);
 		}
 		notifyStage(progress, AgentStage.VERIFYING);
 		return toResult(answer.toString().strip(), decide(toolNames), collector);
@@ -268,4 +275,4 @@ public class ToolCallingAiAgentService implements AiAgentService {
 			// 글자 조각 전송 실패는 최종 답 저장을 멈추지 않는다.
 		}
 	}
-}	
+}
