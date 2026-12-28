@@ -2,7 +2,7 @@
 
 ## 1. 개요
 
-CoreviaAI(원익큐앤씨 전사 AI 협업관리 웹앱)의 백엔드 API다. 요구사항 기준은 Confluence [요구사항명세 최종안 : 전사관리](https://jnu-team-aaptc1y6.atlassian.net/wiki/spaces/CoreviaAI/pages/38731798)다.
+CoreviaAI(원익큐앤씨 전사 AI 협업관리 웹앱)의 백엔드 API다.
 
 기술 stack: Java 17, Spring Boot 4.1.2, jjwt 0.13.0, PostgreSQL, Redis 7.4
 
