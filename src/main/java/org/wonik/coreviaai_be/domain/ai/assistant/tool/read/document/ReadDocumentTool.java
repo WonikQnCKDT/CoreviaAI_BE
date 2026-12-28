@@ -33,6 +33,7 @@ import org.wonik.coreviaai_be.domain.feature.wbs.entity.WbsTask;
 import org.wonik.coreviaai_be.domain.feature.wbs.service.TaskDetailService;
 import org.wonik.coreviaai_be.domain.feature.wbs.service.result.TaskDetail;
 import org.wonik.coreviaai_be.domain.knowledge.service.KnowledgeHubBrowseService;
+import org.wonik.coreviaai_be.domain.knowledge.service.KnowledgeHubCompanyNoteService;
 import org.wonik.coreviaai_be.domain.knowledge.service.result.KnowledgeHubEntryView;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
@@ -45,6 +46,7 @@ import org.wonik.global.common.time.BusinessCalendar;
  * <li>노트: 화면이 노트를 여는 {@link NoteService#getNote}와 같은 규칙이다. 소유자와 공유받은 사람만 읽는다.
  * sourceId를 비우면 사용자가 지금 보고 있는 노트다.</li>
  * <li>지식 허브: {@link KnowledgeHubBrowseService#getPublished}가 열람 권한과 공개 상태를 확인하고 승인된 버전만 준다.</li>
+ * <li>전사 공용 문서: 관리자가 직접 쓴 문서로 {@link KnowledgeHubCompanyNoteService#get}으로 읽는다. 로그인한 사용자 모두 읽을 수 있다.</li>
  * <li>회의록: 회의록 화면과 같은 {@link MeetingService#get}으로 읽는다.</li>
  * <li>업무: 업무 상세 화면과 같은 {@link TaskDetailService#find}로 읽는다. 설명과 완료 조건을 본문으로 준다.</li>
  * </ul>
@@ -72,7 +74,7 @@ public class ReadDocumentTool {
 	static final int RESULT_LIMIT = ToolResultLimiter.DEFAULT_MAX_CHARS - 100;
 
 	enum DocumentType {
-		NOTE, KB, MEETING, TASK
+		NOTE, KB, COMPANY_NOTE, MEETING, TASK
 	}
 
 	/** 읽어 온 문서 한 건. error가 있으면 실패다. firstPageOnly는 첫 조각에만 붙이는 항목이다. */
@@ -91,6 +93,7 @@ public class ReadDocumentTool {
 
 	private final NoteService noteService;
 	private final KnowledgeHubBrowseService knowledgeService;
+	private final KnowledgeHubCompanyNoteService companyNoteService;
 	private final MeetingService meetingService;
 	private final TaskDetailService taskDetailService;
 	private final ProjectDataGuard projectDataGuard;
@@ -99,6 +102,7 @@ public class ReadDocumentTool {
 	public ReadDocumentTool(
 		final NoteService noteService,
 		final KnowledgeHubBrowseService knowledgeService,
+		final KnowledgeHubCompanyNoteService companyNoteService,
 		final MeetingService meetingService,
 		final TaskDetailService taskDetailService,
 		final ProjectDataGuard projectDataGuard,
@@ -106,6 +110,7 @@ public class ReadDocumentTool {
 	) {
 		this.noteService = noteService;
 		this.knowledgeService = knowledgeService;
+		this.companyNoteService = companyNoteService;
 		this.meetingService = meetingService;
 		this.taskDetailService = taskDetailService;
 		this.projectDataGuard = projectDataGuard;
@@ -114,7 +119,7 @@ public class ReadDocumentTool {
 
 	@Tool(name = AgentToolNames.READ_DOCUMENT, description = """
 		노트, 지식 허브 문서, 회의록, 업무 한 건의 본문을 읽어 옵니다. 검색 결과는 일부만 보여 주므로, 요약하거나 내용을 자세히 답해야 할 때 이 도구로 본문을 읽으세요.
-		sourceType은 NOTE(노트), KB(지식 허브 문서), MEETING(회의록), TASK(업무 설명)이고, sourceId는 검색 결과의 id입니다.
+		sourceType은 NOTE(노트), KB(지식 허브 승인 문서), COMPANY_NOTE(지식 허브 전사 공용 문서), MEETING(회의록), TASK(업무 설명)이고, sourceId는 검색 결과의 id입니다.
 		NOTE는 sourceId를 비우면 사용자가 지금 보고 있는 노트를 읽습니다("지금 보고 있는 노트 요약해 줘").
 		MEETING과 TASK는 projectId가 필요합니다. 검색 결과에 projectId가 있으면 그 값을 쓰고, 비우거나 0으로 보내면 현재 화면의 프로젝트를 씁니다. 프로젝트를 이름으로 말하면 먼저 search_projects로 ID를 찾으세요.
 		어떤 문서인지 알 수 없으면 추측하지 말고 먼저 검색하거나 사용자에게 물어보세요.
@@ -122,7 +127,7 @@ public class ReadDocumentTool {
 		KB 문서는 승인된 버전만 읽습니다. 회의록과 업무의 작성자·참석자·담당자·댓글은 알려 주지 않습니다. 회의록의 결정 사항·할 일, 업무의 완료 조건·기간은 첫 조각에만 들어 있습니다.
 		NOT_FOUND는 문서가 없거나 볼 수 없다는 뜻이니, 있다고 가정하지 말고 사용자에게 그대로 알려 주세요.""")
 	public String readDocument(
-		@ToolParam(description = "문서 종류: NOTE, KB, MEETING, TASK") final String sourceType,
+		@ToolParam(description = "문서 종류: NOTE, KB, COMPANY_NOTE, MEETING, TASK") final String sourceType,
 		@ToolParam(description = "문서 ID(검색 결과의 id). NOTE는 비우면 지금 보고 있는 노트", required = false) @Nullable final Long sourceId,
 		@ToolParam(description = "MEETING, TASK일 때 프로젝트 ID. 비우거나 0이면 현재 화면의 프로젝트", required = false) @Nullable final Long projectId,
 		@ToolParam(description = "이어 읽을 시작 위치. 처음은 0이고, 이어 읽을 때는 앞 결과의 nextOffset", required = false) @Nullable final Integer offset,
@@ -144,6 +149,7 @@ public class ReadDocumentTool {
 		final Loaded loaded = switch (type) {
 			case NOTE -> loadNote(userId, sourceId, toolContext);
 			case KB -> loadKnowledge(userId, sourceId);
+			case COMPANY_NOTE -> loadCompanyNote(sourceId);
 			case MEETING -> loadMeeting(userId, sourceId, projectId, toolContext);
 			case TASK -> loadTask(userId, sourceId, projectId, toolContext);
 		};
@@ -214,6 +220,26 @@ public class ReadDocumentTool {
 			new AgentSource(AgentSourceType.KB, entry.registrationId(), sourceTitle(entry.title(), "지식 허브 문서"),
 				entry.versionNo(), null),
 			head, Map.of(), masker.mask(entry.content()));
+	}
+
+	private Loaded loadCompanyNote(final @Nullable Long sourceId) {
+		if (sourceId == null || sourceId <= 0) {
+			return Loaded.failed("SOURCE_ID_REQUIRED");
+		}
+		final Note note;
+		try {
+			note = companyNoteService.get(sourceId);
+		} catch (CustomException exception) {
+			return Loaded.failed(exception.getErrorCode() == ErrorCode.KNOWLEDGE_COMPANY_NOTE_NOT_FOUND
+				? "NOT_FOUND" : "DOCUMENT_UNAVAILABLE");
+		}
+		final Map<String, Object> head = new LinkedHashMap<>();
+		head.put("kind", AgentSourceType.COMPANY_NOTE.name());
+		head.put("id", note.getId());
+		head.put("title", shorten(masker.mask(note.getTitle()), TITLE_LENGTH));
+		return new Loaded(null,
+			new AgentSource(AgentSourceType.COMPANY_NOTE, note.getId(), sourceTitle(note.getTitle(), "전사 공용 문서"), null, null),
+			head, Map.of(), masker.mask(note.getContent()));
 	}
 
 	private Loaded loadMeeting(

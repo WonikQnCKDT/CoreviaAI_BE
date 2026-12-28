@@ -126,7 +126,7 @@ public class ProposeNoteDraftTool {
 
 	private static String label(final AgentSourceType type) {
 		return switch (type) {
-			case KB -> "지식 허브";
+			case KB, COMPANY_NOTE -> "지식 허브";
 			case NOTE -> "노트";
 			case FILE -> "파일";
 			case PERSONAL_EVENT -> "개인 일정";
