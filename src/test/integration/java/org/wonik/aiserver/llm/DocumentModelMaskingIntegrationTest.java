@@ -47,6 +47,7 @@ import org.wonik.coreviaai_be.domain.feature.wbs.entity.WbsTask;
 import org.wonik.coreviaai_be.domain.feature.wbs.service.TaskDetailService;
 import org.wonik.coreviaai_be.domain.feature.wbs.service.result.TaskDetail;
 import org.wonik.coreviaai_be.domain.knowledge.service.KnowledgeHubBrowseService;
+import org.wonik.coreviaai_be.domain.knowledge.service.KnowledgeHubCompanyNoteService;
 import org.wonik.coreviaai_be.domain.knowledge.service.result.KnowledgeHubEntryView;
 import org.wonik.global.audit.AuditActor;
 import org.wonik.global.audit.AuditLogger;
@@ -101,8 +102,8 @@ class DocumentModelMaskingIntegrationTest {
 	}
 
 	private Prompt invokeDocumentTool(final String kind) {
-		final ReadDocumentTool tool = new ReadDocumentTool(notes, knowledge, meetings, tasks, guard,
-			new AssistantTextMasker("가상상호"));
+		final ReadDocumentTool tool = new ReadDocumentTool(notes, knowledge, mock(KnowledgeHubCompanyNoteService.class),
+			meetings, tasks, guard, new AssistantTextMasker("가상상호"));
 		final GuardedToolCallback callback = new GuardedToolCallback(ToolCallbacks.from(tool)[0],
 			new ToolResultLimiter(ToolResultLimiter.DEFAULT_MAX_CHARS),
 			new AuditingToolCallback(mock(AuditLogger.class), mock(TransactionTemplate.class)));

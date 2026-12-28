@@ -11,6 +11,9 @@ public enum AgentSourceType {
 	/** 지식 허브 문서. sourceId = 지식 허브 등록 ID(knowledge_hub_registrations.id). 노트 ID가 아니다 */
 	KB,
 
+	/** 관리자가 직접 쓴 지식 허브 전사 공용 문서(회사 노트). sourceId = notes.id. 등록 ID가 아니라서 KB와 섞지 않는다 */
+	COMPANY_NOTE,
+
 	/** 노트. sourceId = notes.id */
 	NOTE,
 

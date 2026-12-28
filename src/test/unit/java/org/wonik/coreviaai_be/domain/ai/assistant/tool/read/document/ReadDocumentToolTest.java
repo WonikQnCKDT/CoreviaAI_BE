@@ -41,6 +41,7 @@ import org.wonik.coreviaai_be.domain.feature.wbs.entity.type.WbsTaskStatus;
 import org.wonik.coreviaai_be.domain.feature.wbs.service.TaskDetailService;
 import org.wonik.coreviaai_be.domain.feature.wbs.service.result.TaskDetail;
 import org.wonik.coreviaai_be.domain.knowledge.service.KnowledgeHubBrowseService;
+import org.wonik.coreviaai_be.domain.knowledge.service.KnowledgeHubCompanyNoteService;
 import org.wonik.coreviaai_be.domain.knowledge.service.result.KnowledgeHubEntryView;
 import org.wonik.global.common.exception.CustomException;
 import org.wonik.global.common.exception.ErrorCode;
@@ -53,11 +54,13 @@ class ReadDocumentToolTest {
 
 	private final NoteService noteService = mock(NoteService.class);
 	private final KnowledgeHubBrowseService knowledgeService = mock(KnowledgeHubBrowseService.class);
+	private final KnowledgeHubCompanyNoteService companyNoteService = mock(KnowledgeHubCompanyNoteService.class);
 	private final MeetingService meetingService = mock(MeetingService.class);
 	private final TaskDetailService taskDetailService = mock(TaskDetailService.class);
 	private final ProjectDataGuard projectDataGuard = mock(ProjectDataGuard.class);
 	private final ReadDocumentTool tool = new ReadDocumentTool(
-		noteService, knowledgeService, meetingService, taskDetailService, projectDataGuard, new AssistantTextMasker(""));
+		noteService, knowledgeService, companyNoteService, meetingService, taskDetailService, projectDataGuard,
+		new AssistantTextMasker(""));
 
 	/** 기본은 프로젝트 데이터를 볼 수 있는 사용자. 시스템 관리자 테스트만 바꾼다. */
 	@BeforeEach
@@ -212,6 +215,36 @@ class ReadDocumentToolTest {
 			.thenThrow(new CustomException(ErrorCode.KNOWLEDGE_REGISTRATION_NOT_FOUND));
 
 		assertThat(tool.readDocument("KB", 99L, null, null, context(new ToolCallCollector())))
+			.isEqualTo("{\"error\":\"NOT_FOUND\"}");
+	}
+
+	@Test
+	@DisplayName("전사 공용 문서는 본문을 읽고 COMPANY_NOTE 출처로 남긴다")
+	void readsCompanyNote() {
+		final Note note = mock(Note.class);
+		when(note.getId()).thenReturn(21L);
+		when(note.getTitle()).thenReturn("네이버 오픈 API 종류");
+		when(note.getContent()).thenReturn("검색, 지도, 번역");
+		when(companyNoteService.get(21L)).thenReturn(note);
+		final ToolCallCollector collector = new ToolCallCollector();
+
+		final String result = tool.readDocument("COMPANY_NOTE", 21L, null, null, context(collector));
+
+		assertThat(result)
+			.contains("\"kind\":\"COMPANY_NOTE\",\"id\":21,\"title\":\"네이버 오픈 API 종류\"")
+			.contains("\"content\":\"검색, 지도, 번역\"");
+		assertThat(collector.sources()).containsExactly(
+			new AgentSource(AgentSourceType.COMPANY_NOTE, 21L, "네이버 오픈 API 종류", null, null));
+	}
+
+	@Test
+	@DisplayName("전사 공용 문서는 ID가 꼭 필요하고, 없는 문서는 NOT_FOUND다")
+	void companyNoteErrors() {
+		assertThat(tool.readDocument("COMPANY_NOTE", null, null, null, context(new ToolCallCollector())))
+			.isEqualTo("{\"error\":\"SOURCE_ID_REQUIRED\"}");
+		when(companyNoteService.get(99L)).thenThrow(new CustomException(ErrorCode.KNOWLEDGE_COMPANY_NOTE_NOT_FOUND));
+
+		assertThat(tool.readDocument("COMPANY_NOTE", 99L, null, null, context(new ToolCallCollector())))
 			.isEqualTo("{\"error\":\"NOT_FOUND\"}");
 	}
 
