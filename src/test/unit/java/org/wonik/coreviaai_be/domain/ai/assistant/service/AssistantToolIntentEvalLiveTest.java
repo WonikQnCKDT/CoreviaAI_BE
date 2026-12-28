@@ -76,6 +76,8 @@ import org.wonik.coreviaai_be.domain.ai.assistant.tool.read.worklog.SearchWorklo
 import org.wonik.coreviaai_be.domain.ai.assistant.tool.write.note.ProposeNoteDraftTool;
 import org.wonik.coreviaai_be.domain.knowledge.service.KnowledgeEvidenceFinder;
 import org.wonik.coreviaai_be.domain.knowledge.service.KnowledgeHubBrowseService;
+import org.wonik.coreviaai_be.domain.knowledge.service.KnowledgeHubCompanyNoteFinder;
+import org.wonik.coreviaai_be.domain.knowledge.service.KnowledgeHubCompanyNoteService;
 import org.wonik.coreviaai_be.domain.feature.meeting.entity.type.ActionItemStatus;
 import org.wonik.coreviaai_be.domain.feature.meeting.entity.type.MeetingItemSource;
 import org.wonik.coreviaai_be.domain.feature.meeting.service.MeetingService;
@@ -592,7 +594,7 @@ class AssistantToolIntentEvalLiveTest {
 		final List<ToolCallback> tools = new ArrayList<>();
 		final AssistantTextMasker masker = new AssistantTextMasker("");
 		for (final ToolCallback callback : ToolCallbacks.from(
-			new SearchKnowledgeTool(mock(KnowledgeEvidenceFinder.class), masker),
+			new SearchKnowledgeTool(mock(KnowledgeEvidenceFinder.class), mock(KnowledgeHubCompanyNoteFinder.class), masker),
 			new SearchNotesTool(mock(NoteRepository.class), mock(NoteAccessPolicy.class),
 				mock(DocumentChunkIndex.class), masker),
 			new SearchProjectNotesTool(projectNoteService(), readableNotePolicy(), mock(ProjectAccessPolicy.class),
@@ -602,8 +604,8 @@ class AssistantToolIntentEvalLiveTest {
 			new SearchWorklogsTool(worklogRepository(), worklogTaskService(), CLOCK, masker),
 			new SearchProjectsTool(projectQueryService(), guard, masker),
 			new SearchMeetingsTool(meetingService(), guard, CLOCK, masker),
-			new ReadDocumentTool(noteService(), mock(KnowledgeHubBrowseService.class), meetingService(),
-				taskDetailService(), guard, masker),
+			new ReadDocumentTool(noteService(), mock(KnowledgeHubBrowseService.class),
+				mock(KnowledgeHubCompanyNoteService.class), meetingService(), taskDetailService(), guard, masker),
 			new GetProjectStatusTool(weeklyReportService(), guard, CLOCK, masker),
 			new GetProjectRisksTool(riskScoreQueryService(), riskDetectionQueryService(), guard, CLOCK, masker),
 			new GetRiskRecommendationsTool(riskRecommendationService(), riskDetectionQueryService(), manualSnapshotRepository(),
